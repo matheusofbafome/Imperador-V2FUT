@@ -69,7 +69,9 @@ export function parsePostgresUrl(
     if (!ALLOWED_PARAMS.has(key))
       throw new Error(`DATABASE_URL contém o parâmetro não suportado "${key}". Use apenas sslmode, sslrootcert e application_name.`);
   const sslmode = url.searchParams.get('sslmode') ?? (options.requireTls ? '' : 'disable');
-  const loopback = LOOPBACK.has(url.hostname);
+  const isReplitInternal =
+    Boolean(process.env.REPL_ID || process.env.REPLIT_DEPLOYMENT) && url.hostname === 'helium';
+  const loopback = LOOPBACK.has(url.hostname) || isReplitInternal;
   let tls: PostgresTls | null;
   if (sslmode === 'verify-full' || sslmode === 'verify-ca') {
     const caPath = options.caFile ?? url.searchParams.get('sslrootcert') ?? undefined;

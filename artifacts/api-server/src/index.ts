@@ -31,6 +31,26 @@ if ((effectiveEnv.V1_MODE ?? 'local') === 'local') {
 }
 effectiveEnv.V1_API_PORT = String(port);
 
+// Normalize Replit-injected DATABASE_URL in deployments (e.g. Neon sslmode=require / channel_binding).
+if (effectiveEnv.DATABASE_URL && (effectiveEnv.REPLIT_DEPLOYMENT || effectiveEnv.REPL_ID)) {
+  try {
+    const dbUrl = new URL(effectiveEnv.DATABASE_URL);
+    for (const key of [...dbUrl.searchParams.keys()]) {
+      if (!['sslmode', 'sslrootcert', 'application_name'].includes(key)) {
+        dbUrl.searchParams.delete(key);
+      }
+    }
+    const isInternal = ['127.0.0.1', 'localhost', '::1', '[::1]', 'helium'].includes(dbUrl.hostname);
+    const sslmode = dbUrl.searchParams.get('sslmode');
+    if (!isInternal && (!sslmode || sslmode === 'require' || sslmode === 'prefer')) {
+      dbUrl.searchParams.set('sslmode', 'verify-full');
+    }
+    effectiveEnv.DATABASE_URL = dbUrl.toString();
+  } catch {
+    // Let loadServerConfig report invalid DATABASE_URL cleanly.
+  }
+}
+
 let config;
 try {
   config = loadServerConfig(effectiveEnv, fileURLToPath(new URL('../../../private/imperador-v2-data/', import.meta.url)));
