@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Plus, Zap } from "lucide-react";
 import type {
   AutomationDefinition,
   AutomationPreview,
@@ -98,26 +99,29 @@ export function AutomationsPanel() {
   return (
     <section className="c-card c-pad c-section">
       <div className="c-panel-title">
-        <h2>Automações internas</h2>
-        <button className="c-secondary" onClick={() => edit(null)}>
-          Nova regra
+        <div className="c-panel-heading">
+          <Zap size={14} color="var(--gold)" />
+          <h3>Automações internas</h3>
+        </div>
+        <button className="c-secondary c-sm" onClick={() => edit(null)}>
+          <Plus size={12} /> Nova regra
         </button>
       </div>
-      <p className="c-panel-sub">
+      <p className="c-note">
         Regras geram avisos e sugestões. Ativação vale para novas ocorrências;
         situações anteriores só geram avisos após simulação e confirmação.
       </p>
       {error && editing === undefined && !preview && !activation && (
-        <p role="alert" className="c-sync">
+        <div role="alert" className="c-error" style={{ marginBottom: 12 }}>
           {error}
-        </p>
+        </div>
       )}
       {q.isLoading ? (
         <Skeleton rows={2} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : !q.data?.rules.length ? (
-        <Empty title="Nenhuma regra configurada">
+        <Empty icon={<Zap size={18} />} title="Nenhuma regra configurada">
           Comece com uma regra em pausa e confira a simulação.
         </Empty>
       ) : (
@@ -125,9 +129,15 @@ export function AutomationsPanel() {
           {q.data.rules.map((rule) => (
             <div className="c-item" key={rule.id}>
               <div className="c-item-main">
-                <strong>
-                  {rule.name} · {rule.enabled ? "Ativa" : "Pausada"}
-                </strong>
+                <div className="c-item-title">
+                  {rule.name}{" "}
+                  <span
+                    className="c-tag"
+                    data-tone={rule.enabled ? "mint" : "gold"}
+                  >
+                    {rule.enabled ? "Ativa" : "Pausada"}
+                  </span>
+                </div>
                 <div className="c-item-sub">
                   {triggers.find((t) => t.value === rule.trigger)?.label} →{" "}
                   {actions.find((a) => a.value === rule.action)?.label} · até{" "}
@@ -176,30 +186,47 @@ export function AutomationsPanel() {
           ))}
         </div>
       )}
-      <details className="c-section">
+      <details className="c-disclosure">
         <summary>
-          Histórico de execuções ({q.data?.history.length ?? 0})
+          <span>Histórico de execuções</span>
+          <span className="c-panel-sub">{q.data?.history.length ?? 0}</span>
         </summary>
-        {q.data?.history.map((r) => (
-          <p className="c-sync" key={r.id}>
-            {fmtDateTime(r.occurredAt)} ·{" "}
-            {q.data?.rules.find((x) => x.id === r.ruleId)?.name ?? "Regra"} ·{" "}
-            {r.mode === "scheduled"
-              ? "Agendada"
-              : "Confirmada pelo proprietário"}{" "}
-            · aviso salvo
-          </p>
-        ))}
+        <div className="c-disclosure-body">
+          {q.data?.history.length ? (
+            q.data.history.map((r) => (
+              <p className="c-sync" key={r.id}>
+                {fmtDateTime(r.occurredAt)} ·{" "}
+                {q.data?.rules.find((x) => x.id === r.ruleId)?.name ?? "Regra"}{" "}
+                ·{" "}
+                {r.mode === "scheduled"
+                  ? "Agendada"
+                  : "Confirmada pelo proprietário"}{" "}
+                · aviso salvo
+              </p>
+            ))
+          ) : (
+            <p className="c-note">Nenhuma execução registrada.</p>
+          )}
+        </div>
       </details>
-      <details className="c-section">
-        <summary>Falhas recentes ({q.data?.failures?.length ?? 0})</summary>
-        {q.data?.failures?.map((f) => (
-          <p className="c-sync" key={f.id}>
-            {fmtDateTime(f.occurredAt)} ·{" "}
-            {q.data?.rules.find((r) => r.id === f.ruleId)?.name ?? "Regra"} ·{" "}
-            {f.code}
-          </p>
-        ))}
+      <details className="c-disclosure">
+        <summary>
+          <span>Falhas recentes</span>
+          <span className="c-panel-sub">{q.data?.failures?.length ?? 0}</span>
+        </summary>
+        <div className="c-disclosure-body">
+          {q.data?.failures?.length ? (
+            q.data.failures.map((f) => (
+              <p className="c-sync" key={f.id}>
+                {fmtDateTime(f.occurredAt)} ·{" "}
+                {q.data?.rules.find((r) => r.id === f.ruleId)?.name ?? "Regra"}{" "}
+                · {f.code}
+              </p>
+            ))
+          ) : (
+            <p className="c-note">Nenhuma falha registrada.</p>
+          )}
+        </div>
       </details>
       <Modal
         open={editing !== undefined}

@@ -1,21 +1,20 @@
-# Imperador V2 — implementação e validação local
+# Imperador V2 — implementação e homologação no Replit
 
-Atualizado em 10/12/2026. Base GitHub `7c3dd3c5ba2e74eb1af7e5a9245272cc39cdd9b0`, branch local `codex/v2-completo`. Escopo: os 20 planos recuperados do Replit, #16–#28 e #31–#37, conforme [critérios](V2-CRITERIOS.md). O painel Replit continua sendo a autoridade dos estados oficiais; nenhum item foi marcado como concluído externamente.
+Atualizado em 10/12/2026 após Pull na `main` do projeto Replit `gerenciador-neural`. Escopo: os 20 planos (#16–#28 e #31–#37), conforme [critérios](V2-CRITERIOS.md).
 
-O código foi integrado na cópia local e validado com dados sintéticos. Isso não é aceite da instância publicada. Instruções de instalação, arquitetura, configuração e retorno ao Replit: [replit.md](../replit.md).
+O código foi integrado no Replit, ajustado ao design system V1 do Cockpit Tático e validado integralmente com banco descartável. Publicação em produção permanece aguardando aceite visual e decisão de banco/infraestrutura. Instruções de arquitetura e configuração: [replit.md](../replit.md).
 
 ## Checklist de aceite
 
-- [x] As 20 frentes têm implementação integrada na cópia local e evidências descritas abaixo.
-- [x] Validação funcional local existente: 99 testes da API e 27 de apoio da interface, tipagem, build e servidor compilado.
-- [x] Tratamento corrigido para reutilizar o desenho V1 do repositório: indicadores `Stat`, cartões `c-next`, fila com seleção, filtros e checkbox do kit, campos em duas colunas e ações compactas. Sem mudança nos comandos de gravação.
-- [x] Após essa correção: tipagem do workspace e build do cockpit aprovados; navegador confirmou rascunho após recarga, revisão com 50% de cobertura e duas tarefas ainda ativas, pulo, desktop 1280, tablet 768 e reflow 512 sem excesso horizontal. Não foi repetida a suíte completa.
-- [ ] Aceite visual de Matheus. A primeira tela de Tratamento foi rejeitada; o ajuste local não equivale a aprovação. Fidelidade estrita de todos os módulos novos à instância original do Replit ainda não foi certificada.
-- [ ] Concluir provas específicas de interface: importação por upload, arraste nativo, zoom nativo 200%, leitor de tela e Safari/iPad reais.
-- [ ] Confirmar banco/schema operacional, backup/restore e credenciais antes de homologar no Replit.
-- [ ] Fazer Pull no projeto Replit existente, homologar e publicar. Matheus autorizou a transferência da fonte para a `main` do GitHub e fará o Pull. O estado do envio deve ser conferido no histórico do repositório.
+- [x] Pull integrado na `main` do Replit com as 20 frentes (#16–#28 e #31–#37) presentes e operacionais.
+- [x] Revisão visual e de fidelidade ao Cockpit Tático V1 aplicada aos módulos novos (`Modo Geral`, `Avisos`, `Configurações` — Agentes/Portabilidade/Automações, `Calendário`, `Desenvolvimento de Projetos`, `Revisão Semanal e Metas`, `Estudos Avançados`), corrigindo paginação e acentuação em `Avisos`, alinhando componentes (`Stat`, `DarkSelect`, `DatePicker`, `.c-note`, `.c-check-grid`, `.c-disclosure`, `.c-file-input`) e validando desktop (1280×720) e tablet (1024×768) sem erros de console.
+- [x] Validação completa pós-ajustes executada no Replit: `typecheck` aprovado, `test:study-ui` (14/14), `test:finance-ui` (8/8), `test:project-ui` (5/5), API `@workspace/api-server` (99/99 em 16 suítes), `build:replit` e `test:built` aprovados.
+- [x] Estado real de banco e publicação confirmado no Replit: publicação vigente em `autoscale`/`private` (`https://Imperadorv1.replit.app`) rodando PGlite local; sem PostgreSQL de produção provisionado; PostgreSQL de dev com `0` tabelas.
+- [ ] Aceite visual de Matheus no Preview antes da publicação.
+- [ ] Provas manuais restantes fora do ambiente automatizado: upload real de arquivo na interface, arraste nativo, zoom nativo 200%, leitor de tela e Safari/iPad físico.
+- [ ] Decisão sobre infraestrutura/banco de produção (provisionar PostgreSQL + Reserved VM e configurar `V1_MODE=hosted`, `V1_SECRET_KEY`, `V1_PUBLIC_ORIGIN`) e publicação via Publish/Republish.
 
-**Conclusão:** implementação local entregue; aceite visual e homologação publicada permanecem abertos. Não declarar “tudo concluído” com base apenas nos testes automáticos.
+**Conclusão:** implementação, fidelidade visual ao Cockpit V1 e regressões completas validadas no preview descartável do Replit; aguardando aceite visual e decisão de banco/publicação de Matheus.
 
 ## Matriz dos 20 planos
 

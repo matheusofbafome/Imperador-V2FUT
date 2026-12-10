@@ -314,14 +314,14 @@ export default function Tasks() {
               onChange={setProjectFilter}
               options={projectFilterOptions}
               ariaLabel="Filtrar por projeto"
-              style={{ width: 185 }}
+              style={{ width: 170 }}
             />
             <DarkSelect
               value={priorityFilter}
               onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
               options={priorityFilterOptions}
               ariaLabel="Filtrar por prioridade"
-              style={{ width: 165 }}
+              style={{ width: 162 }}
             />
             {view === 'list' && (
               <DarkSelect
@@ -335,11 +335,11 @@ export default function Tasks() {
                   { value: 'title', label: 'Título (A–Z)' },
                 ]}
                 ariaLabel="Ordenar tarefas"
-                style={{ width: 175 }}
+                style={{ width: 146 }}
               />
             )}
-            <div className="c-search c-grow"><Search size={14} aria-hidden="true" /><input aria-label="Buscar tarefa por título" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar tarefa" data-testid="input-search-tasks" /></div>
-            <button className="c-secondary" style={{ height: 36 }} onClick={() => setSavingView(true)} title="Salvar filtro atual"><Bookmark size={13} /> Salvar visão</button>
+            <div className="c-search c-grow" style={{ minWidth: 120 }}><Search size={14} aria-hidden="true" /><input aria-label="Buscar tarefa por título" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar tarefa" data-testid="input-search-tasks" /></div>
+            <button className="c-secondary" style={{ height: 36, whiteSpace: 'nowrap' }} onClick={() => setSavingView(true)} title="Salvar filtro atual"><Bookmark size={13} /> Salvar visão</button>
           </div>
 
           {view === 'list' && (

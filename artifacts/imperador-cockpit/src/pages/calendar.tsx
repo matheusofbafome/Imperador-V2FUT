@@ -483,7 +483,7 @@ export default function Calendar() {
           }}
         />
       )}
-      <p className="c-panel-sub">
+      <p className="c-note">
         Arraste um item flexível para outro dia ou abra seus detalhes para mover
         e ajustar a duração com prévia. Itens fixos e prazos não são
         arrastáveis.

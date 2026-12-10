@@ -308,7 +308,7 @@ function FinanceInner() {
         </button>
       </PageHead>
 
-      <div className="c-toolbar">
+      <div className="c-toolbar" style={{ alignItems: "flex-end", gap: 12 }}>
         <Field label="Moeda da visão">
           <DarkSelect
             value={currency}
@@ -327,7 +327,7 @@ function FinanceInner() {
             testId="select-finance-month"
           />
         </Field>
-        <p className="c-item-sub">
+        <p className="c-note" style={{ margin: "0 0 8px", flex: "1 1 260px" }}>
           Saldos e totais permanecem separados por moeda. O mês de competência
           só existe quando informado.
         </p>

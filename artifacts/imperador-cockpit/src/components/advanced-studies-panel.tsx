@@ -222,8 +222,8 @@ export function AdvancedStudiesPanel({
     <section data-testid="panel-advanced-studies">
       <div className="c-section-head">
         <div>
-          <h2>Preparação e evidências</h2>
-          <p className="c-panel-sub">
+          <h3 className="c-subhead">Preparação e evidências</h3>
+          <p className="c-note">
             Aulas concluídas mostram exposição. Prática, avaliações e revisões
             mostram evidências distintas de aprendizagem.
           </p>
@@ -283,22 +283,22 @@ export function AdvancedStudiesPanel({
                     </b>
                   </div>
                 </div>
-                <p>
+                <p className="c-note" style={{ marginTop: 12 }}>
                   Estimativa combinada de domínio:{" "}
-                  <b>{percent(evidence.mastery.percent)}</b>.
-                </p>
-                <p className="c-panel-sub">
-                  Indicador conservador: o menor percentual entre acertos de
+                  <strong style={{ color: "var(--ink)" }}>
+                    {percent(evidence.mastery.percent)}
+                  </strong>
+                  . Indicador conservador: o menor percentual entre acertos de
                   prática, notas das avaliações e revisões Good/Easy. Só aparece
                   com os três tipos de evidência; não é garantia de domínio.
                   Conclusão de aula e tempo não entram na pontuação.
                 </p>
                 {evidence.mastery.reasons.map((reason) => (
-                  <p className="c-panel-sub" key={reason}>
+                  <p className="c-note" key={reason}>
                     {reason}
                   </p>
                 ))}
-                <p className="c-panel-sub">
+                <p className="c-sync">
                   Tempo efetivo na fonte única:{" "}
                   {fmtMinutes(evidence.effectiveSeconds / 60)}.{" "}
                   {evidence.practice.uncorrected} questão(ões) de prática ainda

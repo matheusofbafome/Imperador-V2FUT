@@ -1,5 +1,16 @@
 import { useState } from "react";
 import { useLocation, useSearch } from "wouter";
+import {
+  ArrowRight,
+  BookOpen,
+  CalendarDays,
+  FolderKanban,
+  Layers,
+  ListTodo,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
 import type {
   CalendarView,
   FinanceOverview,
@@ -20,12 +31,14 @@ import {
 import { generalCounts, generalRows } from "@/lib/general-view";
 import { formatFinanceMoney as moneyLabel } from "@/lib/finance-money";
 import {
+  DatePicker,
   Empty,
   ErrorState,
   Field,
   Modal,
   PageHead,
   Skeleton,
+  Stat,
   statusLabel,
 } from "@/components/kit";
 
@@ -155,6 +168,9 @@ export default function General() {
       .toLocaleLowerCase("pt-BR")
       .includes(search.toLocaleLowerCase("pt-BR")),
   );
+  const totalProjects = counts.reduce((sum, c) => sum + c.projects, 0);
+  const totalTasks = counts.reduce((sum, c) => sum + c.tasks, 0);
+  const totalFollowups = counts.reduce((sum, c) => sum + c.followups, 0);
   return (
     <>
       <PageHead
@@ -163,13 +179,13 @@ export default function General() {
         sub="Pessoal e profissional lado a lado. Abrir um registro mantém seu âmbito de origem."
       >
         <button className="c-secondary" onClick={() => setCreating("project")}>
-          Novo projeto
+          <FolderKanban size={14} /> Novo projeto
         </button>
         <button className="c-secondary" onClick={() => setCreating("event")}>
-          Novo compromisso
+          <CalendarDays size={14} /> Novo compromisso
         </button>
         <button className="c-primary" onClick={() => setCreating("task")}>
-          Nova tarefa
+          <Plus size={14} /> Nova tarefa
         </button>
       </PageHead>
       <div className="c-tabs" aria-label="Seções do Modo Geral">
@@ -186,24 +202,73 @@ export default function General() {
       </div>
       {section === "inicio" && (
         <>
+          <section className="c-overview">
+            <Stat
+              tone="mint"
+              icon={<FolderKanban size={13} />}
+              label="Projetos em curso"
+              value={totalProjects}
+              detail="Nos dois âmbitos"
+              testid="stat-general-projects"
+            />
+            <Stat
+              tone="sky"
+              icon={<ListTodo size={13} />}
+              label="Tarefas abertas"
+              value={totalTasks}
+              detail="Mesmos registros originais"
+              testid="stat-general-tasks"
+            />
+            <Stat
+              tone="gold"
+              icon={<Users size={13} />}
+              label="Acompanhamentos"
+              value={totalFollowups}
+              detail="Ativos no momento"
+              testid="stat-general-followups"
+            />
+            <Stat
+              tone="violet"
+              icon={<Layers size={13} />}
+              label="Âmbitos separados"
+              value={2}
+              detail="Pessoal e Profissional"
+              testid="stat-general-scopes"
+            />
+          </section>
           <div className="c-grid2">
             {counts.map((c) => (
               <section key={c.scope} className="c-card c-pad">
-                <h2>{scopeLabel(c.scope)}</h2>
-                <p>
-                  {c.projects} projetos em curso · {c.tasks} tarefas abertas ·{" "}
-                  {c.followups} acompanhamentos ativos
-                </p>
+                <div className="c-panel-title">
+                  <div className="c-panel-heading">
+                    <h3>{scopeLabel(c.scope)}</h3>
+                  </div>
+                  {badge(c.scope)}
+                </div>
+                <div className="c-kv">
+                  <span>Projetos em curso</span>
+                  <b>{c.projects}</b>
+                </div>
+                <div className="c-kv">
+                  <span>Tarefas abertas</span>
+                  <b>{c.tasks}</b>
+                </div>
+                <div className="c-kv">
+                  <span>Acompanhamentos ativos</span>
+                  <b>{c.followups}</b>
+                </div>
                 <button
                   className="c-secondary"
+                  style={{ marginTop: 14, width: "100%" }}
                   onClick={() => open(c.scope, "/")}
                 >
-                  Abrir central {scopeLabel(c.scope).toLowerCase()}
+                  Abrir central {scopeLabel(c.scope).toLowerCase()}{" "}
+                  <ArrowRight size={13} />
                 </button>
               </section>
             ))}
           </div>
-          <p className="c-panel-sub">
+          <p className="c-note" style={{ marginTop: 14 }}>
             Os indicadores contam os mesmos registros originais. Valores
             financeiros permanecem separados por âmbito e moeda.
           </p>
@@ -211,48 +276,61 @@ export default function General() {
       )}
       {["projetos", "tarefas", "acompanhamentos"].includes(section) && (
         <>
-          <Field label="Buscar nos dois âmbitos">
-            <input
-              className="c-input"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(0);
-              }}
-            />
-          </Field>
-          <p className="c-panel-sub">{filtered.length} registros</p>
-          <div className="c-list">
-            {filtered.slice(page * 25, (page + 1) * 25).map((it) => (
-              <div className="c-item" key={`${it.scope}:${it.id}`}>
-                <div className="c-item-main">
-                  <strong>{it.title}</strong>
-                  <div className="c-item-sub">{it.detail}</div>
-                </div>
-                {badge(it.scope)}
-                <button
-                  className="c-secondary c-sm"
-                  onClick={() => open(it.scope, it.path)}
-                >
-                  Abrir
-                </button>
-              </div>
-            ))}
+          <div className="c-toolbar">
+            <label className="c-search" style={{ flex: 1 }}>
+              <Search size={14} color="var(--quiet)" />
+              <input
+                aria-label="Buscar nos dois âmbitos"
+                placeholder="Buscar nos dois âmbitos…"
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(0);
+                }}
+              />
+            </label>
+            <span className="c-panel-sub">{filtered.length} registros</span>
           </div>
+          {filtered.length === 0 ? (
+            <Empty
+              icon={<Layers size={18} />}
+              title="Nenhum registro encontrado"
+            >
+              Ajuste a busca ou crie um novo registro escolhendo o âmbito.
+            </Empty>
+          ) : (
+            <div className="c-list">
+              {filtered.slice(page * 25, (page + 1) * 25).map((it) => (
+                <div className="c-item" key={`${it.scope}:${it.id}`}>
+                  <div className="c-item-main">
+                    <div className="c-item-title">{it.title}</div>
+                    <div className="c-item-sub">{it.detail}</div>
+                  </div>
+                  {badge(it.scope)}
+                  <button
+                    className="c-secondary c-sm"
+                    onClick={() => open(it.scope, it.path)}
+                  >
+                    Abrir
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {filtered.length > 25 && (
-            <div className="c-toolbar">
+            <div className="c-pagination">
               <button
-                className="c-secondary"
+                className="c-secondary c-sm"
                 disabled={page === 0}
                 onClick={() => setPage((v) => v - 1)}
               >
                 Anterior
               </button>
-              <span>
+              <span className="c-pagination-info">
                 Página {page + 1} de {Math.ceil(filtered.length / 25)}
               </span>
               <button
-                className="c-secondary"
+                className="c-secondary c-sm"
                 disabled={(page + 1) * 25 >= filtered.length}
                 onClick={() => setPage((v) => v + 1)}
               >
@@ -263,23 +341,31 @@ export default function General() {
         </>
       )}
       {section === "calendario" && <GeneralCalendar open={open} />}
-      {section === "tratamento" &&
-        scopes.map((scope) => (
-          <GeneralTreatments key={scope} scope={scope} open={open} />
-        ))}
-      {section === "avisos" &&
-        scopes.map((scope) => (
-          <GeneralNotices key={scope} scope={scope} open={open} />
-        ))}
+      {section === "tratamento" && (
+        <div className="c-grid2">
+          {scopes.map((scope) => (
+            <GeneralTreatments key={scope} scope={scope} open={open} />
+          ))}
+        </div>
+      )}
+      {section === "avisos" && (
+        <div className="c-grid2">
+          {scopes.map((scope) => (
+            <GeneralNotices key={scope} scope={scope} open={open} />
+          ))}
+        </div>
+      )}
       {section === "foco" && (
         <>
-          <p className="c-panel-sub">
+          <p className="c-note">
             Uma única execução ativa por pessoa. Estudos usam a sessão acadêmica
             original.
           </p>
-          {scopes.map((scope) => (
-            <GeneralFocus key={scope} scope={scope} open={open} />
-          ))}
+          <div className="c-grid2" style={{ marginBottom: 14 }}>
+            {scopes.map((scope) => (
+              <GeneralFocus key={scope} scope={scope} open={open} />
+            ))}
+          </div>
           <button className="c-primary" onClick={() => setCreating("focus")}>
             Escolher âmbito para iniciar foco
           </button>
@@ -287,18 +373,26 @@ export default function General() {
       )}
       {section === "financeiro" && (
         <>
-          <p className="c-panel-sub">
+          <p className="c-note">
             Sem conversão ou soma entre âmbitos e moedas.
           </p>
-          {scopes.map((scope) => (
-            <GeneralFinance key={scope} scope={scope} open={open} />
-          ))}
+          <div className="c-grid2">
+            {scopes.map((scope) => (
+              <GeneralFinance key={scope} scope={scope} open={open} />
+            ))}
+          </div>
         </>
       )}
       {section === "estudos" && (
         <section className="c-card c-pad">
-          <h2>Estudos · Pessoal</h2>
-          <p>
+          <div className="c-panel-title">
+            <div className="c-panel-heading">
+              <BookOpen size={14} color="var(--mint)" />
+              <h3>Estudos · Pessoal</h3>
+            </div>
+            {badge("pessoal")}
+          </div>
+          <p className="c-note">
             Currículos, atividades, avaliações e revisões permanecem vinculados
             ao âmbito pessoal.
           </p>
@@ -306,7 +400,7 @@ export default function General() {
             className="c-primary"
             onClick={() => open("pessoal", "/estudos")}
           >
-            Abrir Estudos pessoais
+            Abrir Estudos pessoais <ArrowRight size={13} />
           </button>
         </section>
       )}
@@ -364,13 +458,12 @@ function GeneralCalendar({ open }: { open: OpenRecord }) {
   return (
     <>
       <Field label="Semana a partir de">
-        <input
-          className="c-input"
-          type="date"
+        <DatePicker
           value={date}
-          onChange={(e) => {
-            if (e.target.value) setDate(e.target.value);
+          onChange={(v) => {
+            if (v) setDate(v);
           }}
+          clearable={false}
         />
       </Field>
       {p.isLoading || r.isLoading ? (

@@ -19,6 +19,7 @@ import {
   parseDate,
 } from "@/lib/v1-api";
 import {
+  DarkSelect,
   DatePicker,
   ErrorState,
   Field,
@@ -50,25 +51,32 @@ function Measure({
 }) {
   return (
     <section className="c-card c-pad">
-      <h3>{title}</h3>
-      <strong style={{ fontSize: 22 }}>{amount(measure)}</strong>
-      <p className="c-panel-sub">{measure.reason}</p>
+      <div className="c-panel-sub" style={{ marginBottom: 6 }}>
+        {title}
+      </div>
+      <div className="c-stat-val" style={{ marginBottom: 6 }}>
+        {amount(measure)}
+      </div>
+      <p className="c-note">{measure.reason}</p>
       {measure.status === "available" && measure.value === 0 && (
-        <p>Nenhum registro elegível neste período.</p>
+        <p className="c-note">Nenhum registro elegível neste período.</p>
       )}
       {!!measure.evidence.length && (
-        <details>
-          <summary>Ver fontes ({measure.evidence.length})</summary>
-          <ul>
+        <details className="c-disclosure">
+          <summary>
+            <span>Ver fontes</span>
+            <span className="c-panel-sub">{measure.evidence.length}</span>
+          </summary>
+          <div className="c-disclosure-body">
             {measure.evidence.map((e) => (
-              <li key={`${e.kind}:${e.id}`}>
+              <div className="c-sync" key={`${e.kind}:${e.id}`}>
                 <Link href={e.href}>{e.label}</Link> · {fmtDate(e.date)} ·{" "}
                 {measure.unit === "minutes"
                   ? fmtMinutes(Math.round(e.value))
                   : e.value}
-              </li>
+              </div>
             ))}
-          </ul>
+          </div>
         </details>
       )}
     </section>
@@ -147,7 +155,7 @@ function GoalEditor({
         </>
       }
     >
-      <p>
+      <p className="c-note">
         A meta acompanha os registros existentes. Salvar não cria tarefas nem
         altera sua agenda.
       </p>
@@ -160,26 +168,20 @@ function GoalEditor({
         />
       </Field>
       <Field label="Métrica">
-        <select
-          className="c-input"
+        <DarkSelect
           value={form.metric}
-          onChange={(e) => {
-            const metric = e.target.value as GoalMetric;
+          options={(Object.keys(metricLabels) as GoalMetric[])
+            .filter((m) => scope === "pessoal" || !m.startsWith("study_"))
+            .map((m) => ({ value: m, label: metricLabels[m] }))}
+          onChange={(value) => {
+            const metric = value as GoalMetric;
             setForm((f) => ({
               ...f,
               metric,
               subjectId: metric.startsWith("study_") ? f.subjectId : null,
             }));
           }}
-        >
-          {(Object.keys(metricLabels) as GoalMetric[])
-            .filter((m) => scope === "pessoal" || !m.startsWith("study_"))
-            .map((m) => (
-              <option key={m} value={m}>
-                {metricLabels[m]}
-              </option>
-            ))}
-        </select>
+        />
       </Field>
       <Field
         label={
@@ -198,59 +200,53 @@ function GoalEditor({
           onChange={(e) => update("target", Number(e.target.value))}
         />
       </Field>
-      <Field label="Início da meta">
-        <DatePicker value={form.from} onChange={(v) => update("from", v)} />
-      </Field>
-      <Field label="Fim da meta">
-        <DatePicker value={form.to} onChange={(v) => update("to", v)} />
-      </Field>
+      <div className="c-row">
+        <Field label="Início da meta">
+          <DatePicker value={form.from} onChange={(v) => update("from", v)} />
+        </Field>
+        <Field label="Fim da meta">
+          <DatePicker value={form.to} onChange={(v) => update("to", v)} />
+        </Field>
+      </div>
       <Field label="Projeto (opcional)">
-        <select
-          className="c-input"
+        <DarkSelect
           value={form.projectId ?? ""}
-          onChange={(e) =>
+          options={[
+            { value: "", label: "Todo o âmbito" },
+            ...(state?.projects
+              .filter((p) => !p.archivedAt || p.id === form.projectId)
+              .map((p) => ({ value: p.id, label: p.name })) ?? []),
+          ]}
+          onChange={(value) =>
             setForm((f) => ({
               ...f,
-              projectId: e.target.value || null,
+              projectId: value || null,
               subjectId: null,
             }))
           }
-        >
-          <option value="">Todo o âmbito</option>
-          {state?.projects
-            .filter((p) => !p.archivedAt || p.id === form.projectId)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-        </select>
+        />
       </Field>
       {scope === "pessoal" && form.metric.startsWith("study_") && (
         <Field label="Matéria (opcional)">
-          <select
-            className="c-input"
+          <DarkSelect
             value={form.subjectId ?? ""}
-            onChange={(e) =>
+            options={[
+              { value: "", label: "Todas as matérias" },
+              ...(state?.subjects
+                .filter((s) => !s.archivedAt || s.id === form.subjectId)
+                .map((s) => ({ value: s.id, label: s.name })) ?? []),
+            ]}
+            onChange={(value) =>
               setForm((f) => ({
                 ...f,
-                subjectId: e.target.value || null,
+                subjectId: value || null,
                 projectId: null,
               }))
             }
-          >
-            <option value="">Todas as matérias</option>
-            {state?.subjects
-              .filter((s) => !s.archivedAt || s.id === form.subjectId)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-          </select>
+          />
         </Field>
       )}
-      <p className="c-panel-sub">
+      <p className="c-note">
         O tempo confirmado é parte do estudo efetivo. As duas métricas não devem
         ser somadas. O progresso pode mudar após retificações na fonte.
       </p>
@@ -281,8 +277,8 @@ export function WeeklyReviewPanel() {
     <>
       <div className="c-toolbar">
         <div>
-          <h2>Revisão semanal e metas</h2>
-          <p className="c-panel-sub">
+          <h3 className="c-subhead">Revisão semanal e metas</h3>
+          <p className="c-note">
             Registros, limites e próximos resultados. Sem pontuar descanso.
           </p>
         </div>
@@ -332,7 +328,7 @@ export function WeeklyReviewPanel() {
                 Propor próxima semana
               </button>
             </div>
-            <p className="c-panel-sub">
+            <p className="c-note">
               A proposta abrirá para revisão. Nenhuma mudança é aplicada por
               esta leitura.
             </p>
@@ -341,6 +337,7 @@ export function WeeklyReviewPanel() {
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))",
                 gap: 12,
+                marginBottom: 14,
               }}
             >
               <Measure title="Planejamento registrado" measure={data.planned} />
@@ -359,15 +356,17 @@ export function WeeklyReviewPanel() {
             </div>
             {(data.excluded.activeFocus > 0 ||
               data.excluded.unfinishedStudy > 0) && (
-              <p role="status">
+              <p role="status" className="c-note">
                 Fora dos totais: {data.excluded.activeFocus} execução(ões) de
                 foco ativa(s) e {data.excluded.unfinishedStudy} sessão(ões) de
                 estudo em andamento ou recuperação.
               </p>
             )}
-            <section className="c-card c-pad">
-              <h3>Capacidade da agenda atual</h3>
-              <p className="c-panel-sub">
+            <section className="c-card c-pad c-section">
+              <div className="c-panel-title">
+                <h3>Capacidade da agenda atual</h3>
+              </div>
+              <p className="c-note">
                 Reservas estimadas do período com a política atual. O tempo
                 efetivo aparece separadamente acima; não reconstruímos uma
                 ocupação histórica.
@@ -376,7 +375,7 @@ export function WeeklyReviewPanel() {
                 {data.capacity.map((day) => (
                   <div className="c-item" key={day.day}>
                     <div className="c-item-main">
-                      <strong>{fmtDate(day.day)}</strong>
+                      <div className="c-item-title">{fmtDate(day.day)}</div>
                       <div className="c-item-sub">
                         {day.state === "rest"
                           ? "Descanso"
@@ -389,39 +388,64 @@ export function WeeklyReviewPanel() {
                 ))}
               </div>
             </section>
-            <section className="c-card c-pad">
-              <h3>Pendências atuais ({data.pending.length})</h3>
+            <section className="c-card c-pad c-section">
+              <div className="c-panel-title">
+                <h3>Pendências atuais</h3>
+                <span className="c-panel-sub">{data.pending.length}</span>
+              </div>
               {data.pending.length === 0 ? (
-                <p>Nenhuma tarefa pendente registrada.</p>
+                <p className="c-note">Nenhuma tarefa pendente registrada.</p>
               ) : (
-                <ul>
+                <div className="c-list" style={{ marginBottom: 14 }}>
                   {data.pending.map((t) => (
-                    <li key={t.id}>
-                      <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
-                      {t.waiting ? " · Aguardando" : ""}
-                      {t.blocked ? " · Dependência pendente" : ""}
-                      {t.overdue ? " · Prazo vencido" : ""}
-                    </li>
+                    <div className="c-item" key={t.id}>
+                      <div className="c-item-main">
+                        <div className="c-item-title">
+                          <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
+                        </div>
+                        <div className="c-item-sub">
+                          {[
+                            t.waiting ? "Aguardando" : "",
+                            t.blocked ? "Dependência pendente" : "",
+                            t.overdue ? "Prazo vencido" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") || "Em aberto"}
+                        </div>
+                      </div>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
-              <h3>Projetos</h3>
+              <div className="c-panel-title" style={{ marginTop: 12 }}>
+                <h3>Projetos</h3>
+                <span className="c-panel-sub">{data.projects.length}</span>
+              </div>
               {!data.projects.length ? (
-                <p>Nenhum projeto registrado.</p>
+                <p className="c-note">Nenhum projeto registrado.</p>
               ) : (
-                <ul>
+                <div className="c-list">
                   {data.projects.map((p) => (
-                    <li key={p.id}>
-                      <Link href={`/projetos?id=${p.id}`}>{p.name}</Link> ·{" "}
-                      {p.pending} pendentes · {p.completed} concluídas no total
-                    </li>
+                    <div className="c-item" key={p.id}>
+                      <div className="c-item-main">
+                        <div className="c-item-title">
+                          <Link href={`/projetos?id=${p.id}`}>{p.name}</Link>
+                        </div>
+                        <div className="c-item-sub">
+                          {p.pending} pendentes · {p.completed} concluídas no
+                          total
+                        </div>
+                      </div>
+                    </div>
                   ))}
-                </ul>
+                </div>
               )}
             </section>
-            <section className="c-card c-pad">
-              <h3>Obrigações com vencimento no período</h3>
-              <p className="c-panel-sub">
+            <section className="c-card c-pad c-section">
+              <div className="c-panel-title">
+                <h3>Obrigações com vencimento no período</h3>
+              </div>
+              <p className="c-note">
                 Saldo pendente atual de cada obrigação, com a moeda original.
               </p>
               {!data.obligations.length ? (

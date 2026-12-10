@@ -11,6 +11,7 @@ import { useV1, useV1Query } from "@/lib/v1-context";
 import { fmtDate, fmtDateTime, fmtMinutes, messageOf } from "@/lib/v1-api";
 import {
   Checkbox,
+  DarkSelect,
   ErrorState,
   Field,
   Modal,
@@ -86,31 +87,25 @@ function NoteEditor({
         </>
       }
     >
-      <p>
+      <p className="c-note">
         {technical
           ? "Registre arquitetura, decisões técnicas e contexto sem senhas, chaves ou tokens. O texto não executa ações."
           : "Diferencie ideia, hipótese, pesquisa e decisão. Transformar uma nota em estrutura requer uma confirmação separada."}
       </p>
       {!technical && (
         <Field label="Tipo de registro">
-          <select
-            className="c-input"
+          <DarkSelect
             value={form.kind}
-            onChange={(e) =>
+            options={(
+              ["idea", "hypothesis", "research", "decision"] as const
+            ).map((k) => ({ value: k, label: kinds[k] }))}
+            onChange={(value) =>
               setForm((f) => ({
                 ...f,
-                kind: e.target.value as ProjectNoteKind,
+                kind: value as ProjectNoteKind,
               }))
             }
-          >
-            {(["idea", "hypothesis", "research", "decision"] as const).map(
-              (k) => (
-                <option key={k} value={k}>
-                  {kinds[k]}
-                </option>
-              ),
-            )}
-          </select>
+          />
         </Field>
       )}
       <Field label="Título da nota">
@@ -202,15 +197,15 @@ function Conversion({
         {data.project.name}.
       </p>
       <Field label="Criar como">
-        <select
-          className="c-input"
+        <DarkSelect
           value={target}
-          onChange={(e) => setTarget(e.target.value as typeof target)}
-        >
-          <option value="task">Tarefa</option>
-          <option value="stage">Etapa</option>
-          <option value="milestone">Marco</option>
-        </select>
+          options={[
+            { value: "task", label: "Tarefa" },
+            { value: "stage", label: "Etapa" },
+            { value: "milestone", label: "Marco" },
+          ]}
+          onChange={(value) => setTarget(value as typeof target)}
+        />
       </Field>
       <Field label="Título do novo registro">
         <input
@@ -420,7 +415,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           Abrir cadastro do projeto
         </Link>
       </PageHead>
-      <div className="c-filter" role="group" aria-label="Área do projeto">
+      <div className="c-tabs" role="group" aria-label="Área do projeto">
         {(
           [
             ["overview", "Visão geral"],
@@ -431,6 +426,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         ).map(([key, label]) => (
           <button
             key={key}
+            aria-pressed={tab === key}
             data-active={tab === key}
             onClick={() => setTab(key)}
           >
@@ -440,104 +436,143 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
       </div>
       {tab === "overview" && (
         <>
-          <section className="c-card c-pad">
-            <h2>Objetivo e critérios</h2>
-            <p>{project.outcome || "Objetivo não informado."}</p>
-            <p>
-              <strong>Situação:</strong> {status[project.lifecycle]}
-              {project.archivedAt ? " · Arquivado" : ""}
-            </p>
-            <p>
-              <strong>Prazo alvo:</strong>{" "}
-              {project.targetValue ?? "Não informado"}
-              {project.targetValue ? ` (${project.targetPrecision})` : ""}
-            </p>
-            <h3>Critérios de conclusão</h3>
-            <p style={{ whiteSpace: "pre-wrap" }}>
+          <section className="c-card c-pad c-section">
+            <div className="c-panel-title">
+              <h3>Objetivo e critérios</h3>
+              <span className="c-tag" data-tone="mint">
+                {status[project.lifecycle]}
+                {project.archivedAt ? " · Arquivado" : ""}
+              </span>
+            </div>
+            <p className="c-note">{project.outcome || "Objetivo não informado."}</p>
+            <div className="c-kv">
+              <span>Prazo alvo</span>
+              <b>
+                {project.targetValue ?? "Não informado"}
+                {project.targetValue ? ` (${project.targetPrecision})` : ""}
+              </b>
+            </div>
+            <h4 className="c-subhead" style={{ marginTop: 14 }}>
+              Critérios de conclusão
+            </h4>
+            <p className="c-note" style={{ whiteSpace: "pre-wrap" }}>
               {project.criteria || "Critérios não informados."}
             </p>
-            <h3>Contexto</h3>
-            <p style={{ whiteSpace: "pre-wrap" }}>
+            <h4 className="c-subhead" style={{ marginTop: 12 }}>
+              Contexto
+            </h4>
+            <p className="c-note" style={{ whiteSpace: "pre-wrap" }}>
               {project.description || "Contexto não informado."}
             </p>
           </section>
-          <section className="c-card c-pad">
-            <h2>Etapas e marcos</h2>
+          <section className="c-card c-pad c-section">
+            <div className="c-panel-title">
+              <h3>Etapas e marcos</h3>
+              <span className="c-panel-sub">
+                {overview.stages.length} etapas · {overview.milestones.length}{" "}
+                marcos
+              </span>
+            </div>
             {!overview.stages.length ? (
-              <p>Nenhuma etapa registrada.</p>
+              <p className="c-note">Nenhuma etapa registrada.</p>
             ) : (
-              <ul>
+              <div className="c-list" style={{ marginBottom: 14 }}>
                 {overview.stages.map((s) => (
-                  <li key={s.id}>
-                    {s.name} ·{" "}
-                    {
-                      overview.tasks.filter(
-                        (t) => t.stageId === s.id && t.status === "completed",
-                      ).length
-                    }
-                    /{overview.tasks.filter((t) => t.stageId === s.id).length}{" "}
-                    tarefas concluídas
-                  </li>
+                  <div className="c-item" key={s.id}>
+                    <div className="c-item-main">
+                      <div className="c-item-title">{s.name}</div>
+                      <div className="c-item-sub">
+                        {
+                          overview.tasks.filter(
+                            (t) =>
+                              t.stageId === s.id && t.status === "completed",
+                          ).length
+                        }
+                        /
+                        {overview.tasks.filter((t) => t.stageId === s.id).length}{" "}
+                        tarefas concluídas
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
             {!overview.milestones.length ? (
-              <p>Nenhum marco registrado.</p>
+              <p className="c-note">Nenhum marco registrado.</p>
             ) : (
-              overview.milestones.map((m) => (
-                <div className="c-item" key={m.id}>
-                  <div className="c-item-main">
-                    <strong>
-                      {m.title} ·{" "}
-                      {m.status === "achieved" ? "Alcançado" : "Pendente"}
-                    </strong>
-                    <p>{m.criteria}</p>
-                    <p className="c-item-sub">
-                      {m.dueDate ? fmtDate(m.dueDate) : "Sem prazo"} ·{" "}
-                      {m.evidence || "Sem evidência de conclusão"}
-                    </p>
+              <div className="c-list">
+                {overview.milestones.map((m) => (
+                  <div className="c-item" key={m.id}>
+                    <div className="c-item-main">
+                      <div className="c-item-title">
+                        {m.title}{" "}
+                        <span
+                          className="c-tag"
+                          data-tone={m.status === "achieved" ? "mint" : "gold"}
+                        >
+                          {m.status === "achieved" ? "Alcançado" : "Pendente"}
+                        </span>
+                      </div>
+                      {m.criteria && <div className="c-item-sub">{m.criteria}</div>}
+                      <div className="c-item-sub">
+                        {m.dueDate ? fmtDate(m.dueDate) : "Sem prazo"} ·{" "}
+                        {m.evidence || "Sem evidência de conclusão"}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </section>
-          <section className="c-card c-pad">
-            <h2>Atenção e próximos resultados</h2>
-            <p>
-              {overview.review.pending.tasks} tarefas pendentes ·{" "}
-              {overview.review.pending.milestones} marcos pendentes ·{" "}
-              {overview.review.pending.dependencies} dependências de projeto
-              pendentes.
-            </p>
+          <section className="c-card c-pad c-section">
+            <div className="c-panel-title">
+              <h3>Atenção e próximos resultados</h3>
+              <span className="c-panel-sub">
+                {overview.review.pending.tasks} tarefas ·{" "}
+                {overview.review.pending.milestones} marcos ·{" "}
+                {overview.review.pending.dependencies} dependências
+              </span>
+            </div>
             {!!overview.review.dependencies.length && (
-              <ul>
+              <div className="c-list" style={{ marginBottom: 12 }}>
                 {overview.review.dependencies.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/projetos?id=${p.id}`}>{p.name}</Link> ·{" "}
-                    {status[p.lifecycle]}
-                  </li>
+                  <div className="c-item" key={p.id}>
+                    <div className="c-item-main">
+                      <div className="c-item-title">
+                        <Link href={`/projetos?id=${p.id}`}>{p.name}</Link>
+                      </div>
+                      <div className="c-item-sub">{status[p.lifecycle]}</div>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
-            <p className="c-panel-sub">
+            <p className="c-note">
               Estimativas ausentes:{" "}
               {openTasks.filter((t) => t.estimateMinutes === null).length}.
               Esses registros não receberam durações inventadas.
             </p>
             {openTasks.length ? (
-              <ul>
+              <div className="c-list">
                 {openTasks.slice(0, 10).map((t) => (
-                  <li key={t.id}>
-                    <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link> ·{" "}
-                    {t.plannedDate
-                      ? `Planejada ${fmtDate(t.plannedDate)}`
-                      : "Sem planejamento"}{" "}
-                    · {t.dueDate ? `Prazo ${fmtDate(t.dueDate)}` : "Sem prazo"}
-                  </li>
+                  <div className="c-item" key={t.id}>
+                    <div className="c-item-main">
+                      <div className="c-item-title">
+                        <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
+                      </div>
+                      <div className="c-item-sub">
+                        {t.plannedDate
+                          ? `Planejada ${fmtDate(t.plannedDate)}`
+                          : "Sem planejamento"}{" "}
+                        ·{" "}
+                        {t.dueDate ? `Prazo ${fmtDate(t.dueDate)}` : "Sem prazo"}
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             ) : (
-              <p>Nenhuma tarefa pendente.</p>
+              <p className="c-note">Nenhuma tarefa pendente.</p>
             )}
           </section>
         </>

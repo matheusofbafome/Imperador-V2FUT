@@ -130,7 +130,7 @@ export default function Home() {
           <p>{day.data ? `${day.data.pendingTotal} pendências relevantes · ${capState[day.data.capacity.state]}` : 'Lendo o seu dia...'}</p>
         </div>
         <div className="c-pagehead-actions">
-          <Link className="c-secondary" href="/atividade?tab=review">Revisão e metas</Link>
+          <Link className="c-secondary" href="/atividade?tab=review"><Sparkles size={14} /> Revisão e metas</Link>
           <button className="c-secondary" disabled={!day.data} onClick={() => setPlanningOpen(true)} data-testid="button-open-planning"><CalendarDays size={14} /> Planejar dia e semana</button>
           <button className="c-primary" onClick={() => navigate('/tarefas?nova=1')} data-testid="button-new-task-home"><Plus size={14} /> Nova tarefa</button>
         </div>

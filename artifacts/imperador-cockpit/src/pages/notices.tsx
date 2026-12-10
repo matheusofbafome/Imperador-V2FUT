@@ -6,6 +6,7 @@ import { useV1, useV1Query } from "@/lib/v1-context";
 import { fmtDate, fmtDateTime } from "@/lib/v1-api";
 import {
   Checkbox,
+  DarkSelect,
   Empty,
   ErrorState,
   Field,
@@ -265,22 +266,22 @@ export default function Notices() {
               ))}
             </div>
           )}
-          {q.data && (
-            <div className="c-row" style={{ marginTop: 12 }}>
+          {q.data && ((q.data.total ?? 0) > 50 || offset > 0) && (
+            <div className="c-pagination">
               <button
-                className="c-secondary"
+                className="c-secondary c-sm"
                 disabled={!offset || q.isFetching}
                 onClick={() => setOffset(Math.max(0, offset - 50))}
               >
                 Anterior
               </button>
-              <span>
+              <span className="c-pagination-info">
                 {q.data.total
                   ? `${offset + 1}–${offset + items.length} de ${q.data.total}`
                   : "0 avisos"}
               </span>
               <button
-                className="c-secondary"
+                className="c-secondary c-sm"
                 disabled={q.data.nextOffset == null || q.isFetching}
                 onClick={() => setOffset(q.data!.nextOffset!)}
               >
@@ -311,22 +312,22 @@ export default function Notices() {
             </Field>
           </div>
           <Field label="Apresentação">
-            <select
-              className="c-input"
+            <DarkSelect
               value={quiet.deliveryMode}
-              onChange={(event) =>
+              options={[
+                { value: "individual", label: "Avisos individuais" },
+                {
+                  value: "daily_digest",
+                  label: "Resumo diário; prioridade alta imediata",
+                },
+              ]}
+              onChange={(value) =>
                 editQuiet({
                   ...quiet,
-                  deliveryMode: event.target.value as
-                    "individual" | "daily_digest",
+                  deliveryMode: value as "individual" | "daily_digest",
                 })
               }
-            >
-              <option value="individual">Avisos individuais</option>
-              <option value="daily_digest">
-                Resumo diário; prioridade alta imediata
-              </option>
-            </select>
+            />
           </Field>
           {quiet.deliveryMode === "daily_digest" && (
             <Field label="Hora do resumo">
@@ -339,7 +340,7 @@ export default function Notices() {
           <div className="c-panel-sub" style={{ margin: "14px 0 8px" }}>
             Tipos silenciados
           </div>
-          <div style={{ display: "grid", gap: 8 }}>
+          <div className="c-check-grid">
             {visibleKinds.map((k) => (
               <Checkbox
                 key={k}
@@ -359,13 +360,13 @@ export default function Notices() {
           </div>
           {dirty && settings && baseVersion !== settings.version && (
             <p role="alert">
-              As prefer�ncias mudaram em outra sess�o. Seu rascunho foi
+              As preferências mudaram em outra sessão. Seu rascunho foi
               preservado.{" "}
               <button
                 className="c-secondary"
                 onClick={() => setBaseVersion(settings.version)}
               >
-                Usar vers�o atual e conferir antes de salvar
+                Usar versão atual e conferir antes de salvar
               </button>
             </p>
           )}

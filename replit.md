@@ -4,13 +4,13 @@ Aplicação pessoal e profissional para projetos, tarefas, estudos, calendário,
 
 ## Fonte e arquitetura
 
-Base importada integralmente de `matheusofbafome/Imperador-V2FUT`, commit `7c3dd3c5ba2e74eb1af7e5a9245272cc39cdd9b0`. Branch local `codex/v2-completo`. O Replit original é `https://replit.com/@matheusrjzbr1/gerenciador-neural`; esta entrega ainda não foi enviada nem publicada nele.
+Base integrada no Replit (`gerenciador-neural`, `matheusofbafome/Imperador-V2FUT`, branch `main`, Pull da entrega V2 do Codex com os commits locais anteriores preservados no histórico).
 
-- Node.js 24 e pnpm **10.34.9**, via Corepack; lockfile congelado. Não instalar com pnpm 11.
+- Node.js 24 e pnpm (`packageManager: pnpm@10.34.9` no `package.json`; `.npmrc` define `manage-package-manager-versions=false` para compatibilidade com o pnpm 10.x instalado no contêiner do Replit). Lockfile congelado; não instalar com pnpm 11.
 - Interface ativa: `artifacts/imperador-cockpit`, React/TypeScript/Vite.
-- API ativa: `artifacts/api-server/src/v1`, HTTP nativo do Node e executor transacional de comandos. `src/index.ts` serve também o cockpit compilado, na mesma origem.
+- API ativa: `artifacts/api-server/src/v1`, HTTP nativo do Node e executor transacional de comandos. `src/index.ts` serve também o cockpit compilado, na mesma origem. No workflow de preview de desenvolvimento (`artifacts/api-server: API Server`), o script `dev` roda em modo local com PGlite descartável (`/tmp/imperador-v2-replit-preview`), preservando a validação estrita de `DATABASE_URL` no runtime hospedado (`src/index.ts`).
 - Contratos e validação: `lib/imperador-contracts` e `lib/imperador-domain`. `openapi.local.json` descreve operações implementadas. `openapi.yaml` é catálogo planejado, sem comprovação de publicação.
-- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes, PostgreSQL com TLS verificado no modo hospedado. Migrações aplicadas pelo `createStore`, versão esperada **72**. Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
+- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes e no preview de dev, PostgreSQL com TLS verificado no modo hospedado. Migrações aplicadas pelo `createStore`, versão esperada **72**. Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
 - `.migration-backup` é material histórico, não aplicação ativa. Não reinstalar módulos removidos a partir desse diretório.
 
 ## Instalar, validar e compilar
@@ -40,14 +40,20 @@ node scripts/start-study-preview.mjs --stop
 
 Use a porta informada no terminal. Cada execução cria um banco novo, mantém o servidor em loopback e desativa IA externa e agendamento periódico. Os relógios e registros são sintéticos. Não use esse banco como fonte operacional.
 
-## Retorno ao Replit
+## Estado real no Replit (homologação e publicação)
 
-Caminho autorizado por Matheus: **cópia local → `main` no GitHub → Pull no projeto Replit existente → homologação → publicação**. O Replit foi consultado e está na `main`, ligado ao mesmo repositório, com árvore limpa e dois commits locais de documentação/metadados (`3713006`, `1b1f944`) ainda não enviados ao GitHub. Eles devem ser preservados ao mesclar o Pull; não usar reset para descartar o histórico. A publicação exige Publish/Republish separado. A [interface Git do Replit](https://docs.replit.com/pt/references/workspace-tools/git-interface) permite buscar alterações e alternar branches. O transporte usa os arquivos prontos; não depende de pedir ao Agent para reimplementar o prompt.
+O Pull da entrega V2 já foi integrado na `main` do projeto `gerenciador-neural` no Replit, preservando os commits locais anteriores no histórico.
 
-1. Fechar o aceite visual com Matheus. O [checklist atual](docs/V2-MATRIZ.md#checklist-de-aceite) distingue implementação de homologação. O Tratamento foi ajustado ao cockpit V1 da base GitHub; isso ainda não certifica todos os módulos contra a instância original.
-2. Comparar a base GitHub `7c3dd3c5ba2e74eb1af7e5a9245272cc39cdd9b0`, o código local e o estado atual do Replit. Preservar alterações que existam apenas no Replit e resolver conflitos antes da integração. Registrar a entrega no GitHub sem reescrever histórico, atualizando a `main` com controle do SHA remoto esperado. O envio ao GitHub foi autorizado; Matheus fará o Pull no Replit.
-3. No projeto `gerenciador-neural`, preservar o trabalho vigente e buscar a branch pelo painel Git. Validar primeiro em ambiente separado com banco descartável; não apontar a homologação ao banco operacional. Trazer fonte, lockfile, contratos, API, interface e migrações juntos. Secrets e dados continuam fora do Git. ZIP e patch em `deliverables/` são alternativas de transporte; o patch só foi comprovado contra a base exata acima.
-4. Confirmar o banco publicado e o procedimento de recuperação abaixo. Executar a compilação, conferir login, tarefas/tratamento, Estudos, finanças e integrações autenticadas no ambiente Replit. Publicar somente após homologação e autorização de produção; voltar código sem restaurar o banco compatível não desfaz migrações.
+Estado confirmado no ambiente Replit em 10/12/2026:
+- **Publicação vigente atual:** ativa em `https://Imperadorv1.replit.app`, tipo `autoscale`, visibilidade `private`, operando atualmente em `mode: "local"` com PGlite local (sem PostgreSQL de produção provisionado).
+- **Banco de desenvolvimento (`DATABASE_URL`):** PostgreSQL Replit provisionado em desenvolvimento com `0` tabelas em `public` (não utilizado pelo preview descartável).
+- **Banco de produção:** ausente (nenhum PostgreSQL de produção provisionado no projeto).
+- **Secrets/Variáveis:** apenas `SESSION_SECRET` configurado; `V1_MODE`, `V1_SECRET_KEY` e `V1_PUBLIC_ORIGIN` ainda não estão definidos.
+
+Para publicar o V2 em modo hospedado (`V1_MODE=hosted`), é necessário primeiro:
+1. Aprovação visual de Matheus após inspeção no Preview.
+2. Decisão de infraestrutura (provisionar PostgreSQL de produção + migrar para **Reserved VM, uma única instância**, ou manter execução local), sem alterar plano, custo, domínio ou visibilidade sem autorização explícita.
+3. Configurar os Secrets/variáveis necessários antes de acionar **Publish/Republish**.
 
 
 A configuração `.replit` prepara build e execução explícitos conforme a [documentação do Replit](https://docs.replit.com/features/project-setup/configuration). O destino indicado é **Reserved VM, uma única instância**, porque este runtime usa lock de processo e agendamento contínuo. Autoscale com múltiplas instâncias requer outra estratégia de serialização e agendamento; não foi preparado nem validado nesta entrega. A alteração do arquivo local não contrata nem publica uma máquina.

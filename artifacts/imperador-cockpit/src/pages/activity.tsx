@@ -25,7 +25,10 @@ export default function ActivityPageView() {
   return (
     <>
       <PageHead kicker="Sistema · Registros e resultados" title="Atividade" sub="Acompanhe os registros e escolha os próximos resultados." />
-      <div className="c-filter" role="group" aria-label="Vista de atividade"><button data-active={tab==='audit'} onClick={()=>setTab('audit')}>Histórico de comandos</button><button data-active={tab==='review'} onClick={()=>setTab('review')}>Revisão e metas</button></div>
+      <div className="c-tabs" role="group" aria-label="Vista de atividade">
+        <button aria-pressed={tab === 'audit'} data-active={tab === 'audit'} onClick={() => setTab('audit')}>Histórico de comandos</button>
+        <button aria-pressed={tab === 'review'} data-active={tab === 'review'} onClick={() => setTab('review')}>Revisão e metas</button>
+      </div>
       {tab==='review'?<WeeklyReviewPanel key={scope}/>:<>
       <div className="c-toolbar">
         <div className="c-filter">

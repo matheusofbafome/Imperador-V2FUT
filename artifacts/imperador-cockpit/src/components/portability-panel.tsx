@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, RotateCcw, Upload } from "lucide-react";
+import { Database, Download, RotateCcw, Upload } from "lucide-react";
 import {
   EXPORT_MODULES,
   type ExportFile,
@@ -185,35 +185,30 @@ export function PortabilityPanel() {
   return (
     <section className="c-card c-pad c-section" data-testid="panel-portability">
       <div className="c-panel-title">
-        <h2>Seus dados · {scope === "pessoal" ? "Pessoal" : "Profissional"}</h2>
+        <div className="c-panel-heading">
+          <Database size={14} color="var(--sky)" />
+          <h3>Seus dados · {scope === "pessoal" ? "Pessoal" : "Profissional"}</h3>
+        </div>
+        <span className="c-panel-sub">Portabilidade</span>
       </div>
-      <p className="c-panel-sub">
+      <p className="c-note">
         Exporte uma cópia ou confira um arquivo antes de importar. IDs, versões
         e histórico são preservados. Credenciais e conteúdo de anexos ficam fora
         do arquivo.
       </p>
       {error && (
-        <div role="alert" className="c-sync">
+        <div role="alert" className="c-error" style={{ marginBottom: 12 }}>
           {error}
         </div>
       )}
       <div className="c-grid2" style={{ alignItems: "start" }}>
         <div style={{ display: "grid", gap: 12 }}>
-          <h3>Exportar</h3>
-          <p className="c-panel-sub">
+          <h4 className="c-subhead">Exportar</h4>
+          <p className="c-note">
             Sem seleção, exporta todo o âmbito. Registros vinculados aos módulos
             escolhidos são incluídos para preservar as relações.
           </p>
-          <fieldset
-            disabled={busy}
-            style={{
-              display: "grid",
-              gap: 7,
-              border: 0,
-              padding: 0,
-              margin: 0,
-            }}
-          >
+          <fieldset disabled={busy} className="c-check-grid">
             {EXPORT_MODULES.filter(
               (m) => scope === "pessoal" || m !== "studies",
             ).map((m) => (
@@ -236,7 +231,8 @@ export function PortabilityPanel() {
             onClick={() => void prepareExport()}
             data-testid="button-prepare-export"
           >
-            Preparar {modules.length ? "seleção" : "exportação integral"}
+            <Download size={13} /> Preparar{" "}
+            {modules.length ? "seleção" : "exportação integral"}
           </button>
           {exported && (
             <div className="c-sync" style={{ margin: 0 }}>
@@ -264,10 +260,11 @@ export function PortabilityPanel() {
           )}
         </div>
         <div style={{ display: "grid", gap: 12 }}>
-          <h3>Importar uma cópia</h3>
+          <h4 className="c-subhead">Importar uma cópia</h4>
           <Field label="Arquivo de exportação do Imperador">
             <input
               key={scope}
+              className="c-file-input"
               type="file"
               accept=".json,application/json"
               disabled={busy}
@@ -369,9 +366,9 @@ export function PortabilityPanel() {
           )}
         </div>
       </div>
-      <div style={{ marginTop: 24 }}>
-        <h3>Lixeira</h3>
-        <p className="c-panel-sub">
+      <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
+        <h4 className="c-subhead">Lixeira</h4>
+        <p className="c-note">
           A restauração recupera o mesmo registro. Dependências excluídas
           precisam ser restauradas primeiro.
         </p>
@@ -381,9 +378,9 @@ export function PortabilityPanel() {
             onRetry={() => void trash.refetch()}
           />
         ) : trash.isLoading ? (
-          <p>Carregando…</p>
+          <p className="c-note">Carregando…</p>
         ) : !trash.data?.total ? (
-          <p className="c-panel-sub">
+          <p className="c-note">
             Nenhum registro recuperável neste âmbito.
           </p>
         ) : (

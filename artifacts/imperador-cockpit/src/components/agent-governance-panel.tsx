@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import { ShieldCheck } from "lucide-react";
 import { useV1, useV1Query } from "@/lib/v1-context";
 import { fmtDateTime, postJson } from "@/lib/v1-api";
-import { Empty, ErrorState, Modal, Skeleton } from "./kit";
+import { Empty, ErrorState, Field, Modal, Skeleton } from "./kit";
 
 interface Credential {
   id: string;
@@ -61,8 +62,16 @@ export function AgentGovernancePanel() {
   };
   return (
     <section className="c-card c-pad c-section">
-      <h2>Agentes e integrações</h2>
-      <p className="c-panel-sub">
+      <div className="c-panel-title">
+        <div className="c-panel-heading">
+          <ShieldCheck size={14} color="var(--mint)" />
+          <h3>Agentes e integrações</h3>
+        </div>
+        <span className="c-panel-sub">
+          {q.data ? `${q.data.credentials.length} credencial(is)` : "Governança"}
+        </span>
+      </div>
+      <p className="c-note">
         Permissões, atividade e falhas dos acessos autorizados. Nenhuma fonte
         externa é espelhada automaticamente.
       </p>
@@ -79,13 +88,16 @@ export function AgentGovernancePanel() {
               </p>
             ))}
             {q.data.legacyTokenConfigured && (
-              <p role="status" className="c-sync">
+              <div role="status" className="c-error" style={{ marginBottom: 12 }}>
                 Existe configuração antiga de token de ambiente. Esse método foi
                 desativado; reconecte pela autorização OAuth abaixo.
-              </p>
+              </div>
             )}
             {!q.data.credentials.length ? (
-              <Empty title="Nenhuma credencial registrada">
+              <Empty
+                icon={<ShieldCheck size={18} />}
+                title="Nenhuma credencial registrada"
+              >
                 Uma nova conexão exige sua autorização e permissões explícitas.
               </Empty>
             ) : (
@@ -93,14 +105,25 @@ export function AgentGovernancePanel() {
                 {q.data.credentials.map((c) => (
                   <div key={c.id} className="c-item">
                     <div className="c-item-main">
-                      <strong>
-                        Acesso {c.id.slice(0, 8)} ·{" "}
-                        {c.revokedAt
-                          ? "Revogado"
-                          : c.expiresAt && Date.parse(c.expiresAt) <= Date.now()
-                            ? "Expirado"
-                            : "Ativo"}
-                      </strong>
+                      <div className="c-item-title">
+                        Acesso {c.id.slice(0, 8)}{" "}
+                        <span
+                          className="c-tag"
+                          data-tone={
+                            c.revokedAt
+                              ? "rose"
+                              : c.expiresAt && Date.parse(c.expiresAt) <= Date.now()
+                                ? "gold"
+                                : "mint"
+                          }
+                        >
+                          {c.revokedAt
+                            ? "Revogado"
+                            : c.expiresAt && Date.parse(c.expiresAt) <= Date.now()
+                              ? "Expirado"
+                              : "Ativo"}
+                        </span>
+                      </div>
                       <div className="c-item-sub">
                         Âmbitos: {c.scopes.join(", ")} · Permissões:{" "}
                         {c.grants.join(", ")}
@@ -127,33 +150,43 @@ export function AgentGovernancePanel() {
                 ))}
               </div>
             )}
-            <details className="c-section">
-              <summary>Operações recentes ({q.data.operations.length})</summary>
-              {q.data.operations.length ? (
-                q.data.operations.map((o, i) => (
-                  <p key={o.operationId ?? i} className="c-sync">
-                    {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} ·
-                    persistida
-                  </p>
-                ))
-              ) : (
-                <p>Nenhuma operação registrada.</p>
-              )}
+            <details className="c-disclosure">
+              <summary>
+                <span>Operações recentes</span>
+                <span className="c-panel-sub">{q.data.operations.length}</span>
+              </summary>
+              <div className="c-disclosure-body">
+                {q.data.operations.length ? (
+                  q.data.operations.map((o, i) => (
+                    <p key={o.operationId ?? i} className="c-sync">
+                      {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} ·
+                      persistida
+                    </p>
+                  ))
+                ) : (
+                  <p className="c-note">Nenhuma operação registrada.</p>
+                )}
+              </div>
             </details>
-            <details className="c-section">
-              <summary>Falhas recentes ({q.data.failures.length})</summary>
-              {q.data.failures.length ? (
-                q.data.failures.map((o, i) => (
-                  <p key={o.id ?? i} className="c-sync">
-                    {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} ·{" "}
-                    {o.code}
-                  </p>
-                ))
-              ) : (
-                <p>Nenhuma falha registrada.</p>
-              )}
+            <details className="c-disclosure">
+              <summary>
+                <span>Falhas recentes</span>
+                <span className="c-panel-sub">{q.data.failures.length}</span>
+              </summary>
+              <div className="c-disclosure-body">
+                {q.data.failures.length ? (
+                  q.data.failures.map((o, i) => (
+                    <p key={o.id ?? i} className="c-sync">
+                      {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} ·{" "}
+                      {o.code}
+                    </p>
+                  ))
+                ) : (
+                  <p className="c-note">Nenhuma falha registrada.</p>
+                )}
+              </div>
             </details>
-            <p className="c-sync">
+            <p className="c-sync" style={{ marginTop: 12 }}>
               Arquivos financeiros e de calendário passam por prévia e
               confirmação. <Link href="/tarefas">Lotes de tarefas</Link>{" "}
               permitem simular, confirmar e desfazer campos que não receberam
@@ -165,33 +198,44 @@ export function AgentGovernancePanel() {
       <Modal
         open={Boolean(revoke)}
         title="Revogar este acesso?"
+        kicker="Governança de agentes"
         onClose={() => !busy && setRevoke(null)}
+        footer={
+          <>
+            <button
+              className="c-secondary"
+              disabled={busy}
+              onClick={() => setRevoke(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              className="c-primary"
+              disabled={busy}
+              onClick={() => void confirm()}
+            >
+              {busy ? "Revogando…" : "Confirmar revogação"}
+            </button>
+          </>
+        }
       >
-        <p>
+        <p className="c-note">
           Novas operações com esta credencial serão recusadas. Os registros já
           salvos permanecem.
         </p>
-        <label className="c-field">
-          Motivo opcional
+        <Field label="Motivo opcional">
           <input
             className="c-input"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             maxLength={300}
           />
-        </label>
+        </Field>
         {error && (
-          <p role="alert" className="c-sync">
+          <div role="alert" className="c-error">
             {error}
-          </p>
+          </div>
         )}
-        <button
-          className="c-primary"
-          disabled={busy}
-          onClick={() => void confirm()}
-        >
-          {busy ? "Revogando…" : "Confirmar revogação"}
-        </button>
       </Modal>
     </section>
   );
