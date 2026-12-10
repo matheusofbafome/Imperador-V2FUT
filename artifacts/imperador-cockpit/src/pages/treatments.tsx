@@ -11,8 +11,12 @@ import {
   Clock3,
   FolderKanban,
   Gauge,
+  GitBranch,
+  Hourglass,
+  ListChecks,
   ListTodo,
   MessageSquarePlus,
+  Plus,
   Save,
   SkipForward,
   SlidersHorizontal,
@@ -117,9 +121,9 @@ export default function Treatments() {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState<"remaining" | "urgent" | "all" | "treated">(
-    "remaining",
-  );
+  const [filter, setFilter] = useState<
+    "remaining" | "urgent" | "all" | "treated"
+  >("remaining");
 
   // Quick operational edits on the task itself
   const [editStatus, setEditStatus] =
@@ -130,6 +134,10 @@ export default function Treatments() {
   const [editDueDate, setEditDueDate] = useState("");
   const [actionError, setActionError] = useState("");
 
+  // Inline checklist / pending item input
+  const [newCheckText, setNewCheckText] = useState("");
+  const [newCheckRequired, setNewCheckRequired] = useState(false);
+
   // Explicit task modals
   const [completing, setCompleting] = useState(false);
   const [completeNote, setCompleteNote] = useState("");
@@ -137,6 +145,20 @@ export default function Treatments() {
   const [progressing, setProgressing] = useState(false);
   const [progressNote, setProgressNote] = useState("");
   const [archiving, setArchiving] = useState(false);
+
+  // Spawn prerequisite or subtask modal
+  const [spawnMode, setSpawnMode] = useState<"prereq" | "subtask" | null>(null);
+  const [spawnTitle, setSpawnTitle] = useState("");
+  const [spawnPriority, setSpawnPriority] = useState<TaskPriority>("high");
+  const [spawnPlannedDate, setSpawnPlannedDate] = useState("");
+  const [spawnOpenAfter, setSpawnOpenAfter] = useState(true);
+
+  // Waiting / external dependency + follow-up modal
+  const [waitingModal, setWaitingModal] = useState(false);
+  const [waitReason, setWaitReason] = useState("");
+  const [waitResponsible, setWaitResponsible] = useState("");
+  const [waitDate, setWaitDate] = useState("");
+  const [waitCreateFollowup, setWaitCreateFollowup] = useState(true);
 
   const history = useV1Query<TaskTreatment[]>(
     selected
@@ -166,6 +188,8 @@ export default function Treatments() {
     syncTaskControls(i.task);
     setConfirmed(false);
     setError("");
+    setNewCheckText("");
+    setNewCheckRequired(false);
   };
 
   useEffect(() => {
@@ -212,10 +236,10 @@ export default function Treatments() {
     }
   };
 
-  // Keyboard shortcuts for fast triage when not typing in an input/textarea
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (completing || progressing || archiving) return;
+      if (completing || progressing || archiving || spawnMode || waitingModal)
+        return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (
         tag === "INPUT" ||
@@ -245,6 +269,27 @@ export default function Treatments() {
         q.data?.date !== base.date),
   );
 
+  const selectByIdFromFresh = (
+    fresh: TreatmentQueue | undefined,
+    taskId: string,
+  ) => {
+    const found = fresh?.items.find((i) => i.task.id === taskId);
+    if (found) {
+      setSelected(found.task.id);
+      setNotes(notesOf(found.treatment));
+      setBase({
+        version: found.treatment?.version ?? 0,
+        taskVersion: found.task.version,
+        date: fresh!.date,
+      });
+      syncTaskControls(found.task);
+      setConfirmed(false);
+      setError("");
+      return true;
+    }
+    return false;
+  };
+
   const advanceToNext = (
     fresh: TreatmentQueue | undefined,
     currentTaskId: string,
@@ -255,26 +300,11 @@ export default function Treatments() {
         (!i.treatment || i.treatment.status === "draft" || i.changedSinceReview),
     );
     if (next) {
-      setSelected(next.task.id);
-      setNotes(notesOf(next.treatment));
-      setBase({
-        version: next.treatment?.version ?? 0,
-        taskVersion: next.task.version,
-        date: fresh!.date,
-      });
-      syncTaskControls(next.task);
+      selectByIdFromFresh(fresh, next.task.id);
     } else if (!fresh?.items.some((i) => i.task.id === currentTaskId)) {
       const first = fresh?.items[0];
-      setSelected(first?.task.id ?? null);
-      if (first) {
-        setNotes(notesOf(first.treatment));
-        setBase({
-          version: first.treatment?.version ?? 0,
-          taskVersion: first.task.version,
-          date: fresh!.date,
-        });
-        syncTaskControls(first.task);
-      }
+      if (first) selectByIdFromFresh(fresh, first.task.id);
+      else setSelected(null);
     }
   };
 
@@ -329,8 +359,16 @@ export default function Treatments() {
   const checklist = (state?.checklist ?? [])
     .filter((c) => c.taskId === selected)
     .sort((a, b) => a.position - b.position);
+  const subtasks = (state?.tasks ?? []).filter(
+    (t) => t.parentTaskId === selected && !t.archivedAt,
+  );
   const activities =
     state?.activities.filter((a) => a.taskId === selected) ?? [];
+
+  const todayIso = q.data?.date ?? isoDate(new Date());
+  const tomorrowIso = isoDate(addDays(parseDate(todayIso), 1));
+  const in3DaysIso = isoDate(addDays(parseDate(todayIso), 3));
+  const nextWeekIso = isoDate(addDays(parseDate(todayIso), 7));
 
   const taskDirty = Boolean(
     task &&
@@ -342,36 +380,55 @@ export default function Treatments() {
         editDueDate !== (task.dueDate ?? "")),
   );
 
-  const applyTaskAdjustment = async () => {
-    if (!task || !item) return;
+  const patchTaskEditor = async (
+    targetTask: Task,
+    overrides: Partial<{
+      status: TaskStatus;
+      waitingReason: string;
+      priority: TaskPriority;
+      plannedDate: string | null;
+      dueDate: string | null;
+      dependencyIds: string[];
+    }>,
+    successMessage: string,
+  ) => {
     setActionError("");
     const body = {
-      expectedVersion: task.version,
+      expectedVersion: targetTask.version,
       operationId: crypto.randomUUID(),
       draft: {
-        title: task.title,
-        notes: task.notes ?? "",
-        status: editStatus,
-        waitingReason: editStatus === "waiting" ? editWaitingReason.trim() : "",
-        priority: editPriority,
-        dueDate: editDueDate || null,
-        estimateMinutes: task.estimateMinutes ?? null,
-        parentTaskId: task.parentTaskId ?? null,
-        dependencyIds: task.dependencyIds ?? [],
-        dueKind: task.dueKind ?? "unspecified",
-        dueSource: task.dueSource ?? "",
-        dueTime: task.dueTime ?? null,
-        plannedDate: editPlannedDate || null,
-        plannedTime: task.plannedTime ?? null,
-        planningFlexible: task.planningFlexible ?? true,
-        projectId: task.projectId ?? null,
-        stageId: task.stageId ?? null,
+        title: targetTask.title,
+        notes: targetTask.notes ?? "",
+        status: overrides.status ?? targetTask.status,
+        waitingReason:
+          overrides.waitingReason !== undefined
+            ? overrides.waitingReason
+            : targetTask.waitingReason ?? "",
+        priority: overrides.priority ?? targetTask.priority,
+        dueDate:
+          overrides.dueDate !== undefined
+            ? overrides.dueDate
+            : targetTask.dueDate ?? null,
+        estimateMinutes: targetTask.estimateMinutes ?? null,
+        parentTaskId: targetTask.parentTaskId ?? null,
+        dependencyIds: overrides.dependencyIds ?? targetTask.dependencyIds ?? [],
+        dueKind: targetTask.dueKind ?? "unspecified",
+        dueSource: targetTask.dueSource ?? "",
+        dueTime: targetTask.dueTime ?? null,
+        plannedDate:
+          overrides.plannedDate !== undefined
+            ? overrides.plannedDate
+            : targetTask.plannedDate ?? null,
+        plannedTime: targetTask.plannedTime ?? null,
+        planningFlexible: targetTask.planningFlexible ?? true,
+        projectId: targetTask.projectId ?? null,
+        stageId: targetTask.stageId ?? null,
       },
     };
-    const res = await post<{ item: Task }>(
-      `/api/v1/tasks/${task.id}/editor?scope=${scope}`,
+    return post<{ item: Task }>(
+      `/api/v1/tasks/${targetTask.id}/editor?scope=${scope}`,
       body,
-      "Tarefa atualizada.",
+      successMessage,
       {
         onError: (e) => {
           setActionError(
@@ -381,7 +438,53 @@ export default function Treatments() {
         },
       },
     );
+  };
+
+  const applyTaskAdjustment = async () => {
+    if (!task) return;
+    const res = await patchTaskEditor(
+      task,
+      {
+        status: editStatus,
+        waitingReason: editStatus === "waiting" ? editWaitingReason.trim() : "",
+        priority: editPriority,
+        plannedDate: editPlannedDate || null,
+        dueDate: editDueDate || null,
+      },
+      "Tarefa atualizada.",
+    );
     if (res) {
+      const fresh = (await q.refetch()).data;
+      if (!selectByIdFromFresh(fresh, task.id)) {
+        advanceToNext(fresh, task.id);
+      }
+    }
+  };
+
+  const addChecklistItem = async () => {
+    if (!task || !newCheckText.trim()) return;
+    setActionError("");
+    const res = await run(
+      {
+        type: "checklist.create",
+        scope,
+        taskId: task.id,
+        expectedVersion: task.version,
+        text: newCheckText.trim(),
+        required: newCheckRequired,
+      },
+      "Pendência adicionada ao checklist.",
+      {
+        onError: (e) => {
+          setActionError(
+            e instanceof Error ? e.message : "Falha ao adicionar pendência.",
+          );
+        },
+      },
+    );
+    if (res) {
+      setNewCheckText("");
+      setNewCheckRequired(false);
       const fresh = (await q.refetch()).data;
       const updated = fresh?.items.find((i) => i.task.id === task.id);
       if (updated) {
@@ -390,9 +493,6 @@ export default function Treatments() {
           taskVersion: updated.task.version,
           date: fresh!.date,
         });
-        syncTaskControls(updated.task);
-      } else {
-        advanceToNext(fresh, task.id);
       }
     }
   };
@@ -414,7 +514,7 @@ export default function Treatments() {
         done: nextDone,
         required: c.required,
       },
-      nextDone ? "Item do checklist marcado." : "Item do checklist desmarcado.",
+      nextDone ? "Pendência marcada como resolvida." : "Pendência reaberta.",
       {
         onError: (e) => {
           setActionError(
@@ -434,6 +534,131 @@ export default function Treatments() {
         });
       }
     }
+  };
+
+  const completeRelatedTask = async (related: Task) => {
+    setActionError("");
+    const res = await run(
+      {
+        type: "task.progress",
+        scope,
+        taskId: related.id,
+        expectedVersion: related.version,
+        kind: "complete",
+        note: "Resolvida durante o tratamento diário.",
+      },
+      `Tarefa "${related.title}" concluída.`,
+      {
+        onError: (e) => {
+          setActionError(
+            e instanceof Error
+              ? e.message
+              : "Não foi possível concluir a tarefa vinculada.",
+          );
+        },
+      },
+    );
+    if (res) {
+      await q.refetch();
+    }
+  };
+
+  const submitSpawnTask = async () => {
+    if (!task || !spawnMode || !spawnTitle.trim()) return;
+    setActionError("");
+    const created = await run(
+      {
+        type: "task.create",
+        scope,
+        projectId: task.projectId,
+        title: spawnTitle.trim(),
+        priority: spawnPriority,
+        dueDate: null,
+        plannedDate: spawnPlannedDate || null,
+        estimateMinutes: null,
+        parentTaskId: spawnMode === "subtask" ? task.id : null,
+        dependencyIds: [],
+      },
+      spawnMode === "prereq"
+        ? "Pré-requisito criado."
+        : "Subtarefa criada.",
+      {
+        onError: (e) => {
+          setActionError(
+            e instanceof Error ? e.message : "Não foi possível criar a tarefa.",
+          );
+        },
+      },
+    );
+    if (!created) return;
+    const newId = created.receipt.entityId;
+    if (spawnMode === "prereq") {
+      await patchTaskEditor(
+        task,
+        { dependencyIds: [...new Set([...task.dependencyIds, newId])] },
+        "Pré-requisito vinculado à tarefa atual.",
+      );
+    }
+    setSpawnMode(null);
+    setSpawnTitle("");
+    const fresh = (await q.refetch()).data;
+    if (spawnOpenAfter) {
+      setFilter("remaining");
+      selectByIdFromFresh(fresh, newId);
+    } else {
+      selectByIdFromFresh(fresh, task.id);
+    }
+  };
+
+  const submitWaiting = async () => {
+    if (!task || !waitReason.trim()) return;
+    setActionError("");
+    const reasonText = waitResponsible.trim()
+      ? `${waitResponsible.trim()}: ${waitReason.trim()}`
+      : waitReason.trim();
+    const res = await patchTaskEditor(
+      task,
+      {
+        status: "waiting",
+        waitingReason: reasonText,
+        plannedDate: waitDate || task.plannedDate || null,
+      },
+      "Tarefa colocada em espera.",
+    );
+    if (!res) return;
+    if (waitCreateFollowup && waitDate) {
+      const diffMs =
+        parseDate(waitDate).getTime() - parseDate(todayIso).getTime();
+      const intervalDays = Math.max(1, Math.round(diffMs / 86_400_000));
+      await run(
+        {
+          type: "followup.create",
+          scope,
+          projectId: task.projectId,
+          title: `Retorno: ${task.title}`,
+          intervalDays,
+          nextCheckDate: waitDate,
+          externalDueDate: null,
+          responsible: waitResponsible.trim(),
+          nextStep: waitReason.trim(),
+        },
+        "Acompanhamento de retorno criado.",
+        {
+          onError: (e) => {
+            setActionError(
+              e instanceof Error
+                ? e.message
+                : "Tarefa colocada em espera, mas o acompanhamento não pôde ser criado.",
+            );
+          },
+        },
+      );
+    }
+    setWaitingModal(false);
+    setWaitReason("");
+    setWaitResponsible("");
+    const fresh = (await q.refetch()).data;
+    selectByIdFromFresh(fresh, task.id);
   };
 
   const confirmCompleteTask = async () => {
@@ -561,16 +786,12 @@ export default function Treatments() {
     (c) => c.required && !c.done,
   ).length;
 
-  const todayIso = q.data?.date ?? isoDate(new Date());
-  const tomorrowIso = isoDate(addDays(parseDate(todayIso), 1));
-  const nextWeekIso = isoDate(addDays(parseDate(todayIso), 7));
-
   return (
     <>
       <PageHead
         kicker="Ambiente · Tarefas"
         title="Tratamento diário"
-        sub="Triagem direcionada das tarefas ativas: ajuste, registre avanço, conclua quando pronta ou finalize sua revisão."
+        sub="Central de tratamento das tarefas ativas: desdobre pré-requisitos e subtarefas, registre esperas, resolva pendências ou conclua direto aqui."
       >
         <Link className="c-secondary" href="/tarefas">
           <ListTodo size={14} /> Todas as tarefas
@@ -808,10 +1029,19 @@ export default function Treatments() {
                     )}
                     {item.blockedBy.length > 0 && (
                       <span className="c-tag" data-tone="rose">
-                        {item.blockedBy.length} dependência(s) pendente(s)
+                        {item.blockedBy.length} pré-requisito(s) pendente(s)
                       </span>
                     )}
                   </div>
+                  {task.waitingReason && (
+                    <p
+                      className="c-note"
+                      style={{ marginTop: 10, marginBottom: 0, position: "relative", zIndex: 1 }}
+                    >
+                      <strong style={{ color: "var(--gold)" }}>Aguardando:</strong>{" "}
+                      {task.waitingReason}
+                    </p>
+                  )}
                   <div className="c-treatment-dates">
                     <span>
                       Prazo{" "}
@@ -847,7 +1077,7 @@ export default function Treatments() {
                       }}
                       title={
                         item.blockedBy.length > 0
-                          ? "Conclua os pré-requisitos antes de concluir esta tarefa"
+                          ? "Resolva os pré-requisitos antes de concluir esta tarefa"
                           : "Concluir esta tarefa diretamente"
                       }
                       data-testid="button-treatment-complete-task"
@@ -867,11 +1097,27 @@ export default function Treatments() {
                     >
                       <MessageSquarePlus size={13} /> Registrar avanço
                     </button>
+                    <button
+                      type="button"
+                      className="c-secondary"
+                      disabled={pending}
+                      onClick={() => {
+                        setActionError("");
+                        setWaitReason(task.waitingReason ?? "");
+                        setWaitResponsible("");
+                        setWaitDate(in3DaysIso);
+                        setWaitCreateFollowup(true);
+                        setWaitingModal(true);
+                      }}
+                      data-testid="button-treatment-wait-task"
+                    >
+                      <Hourglass size={13} /> Aguardar retorno
+                    </button>
                     <Link
                       className="c-secondary"
                       href={`/foco?${task.studySubjectId ? "modo=estudo&" : ""}tarefa=${task.id}`}
                     >
-                      <Timer size={13} /> Iniciar foco
+                      <Timer size={13} /> Foco
                     </Link>
                     <Link className="c-secondary" href={`/tarefas?id=${task.id}`}>
                       <ListTodo size={13} /> Abrir tarefa
@@ -899,13 +1145,47 @@ export default function Treatments() {
                   </div>
                 </article>
 
+                {/* Pendências, pré-requisitos e subtarefas inline */}
                 <div className="c-card c-pad">
                   <div className="c-panel-title">
                     <div className="c-panel-heading">
-                      <SlidersHorizontal size={14} color="var(--sky)" />
-                      <h3>Ação rápida na tarefa</h3>
+                      <ListChecks size={14} color="var(--gold)" />
+                      <h3>Pendências e desdobramentos</h3>
                     </div>
-                    <span className="c-panel-sub">Altera a tarefa original</span>
+                    <div className="c-action-bar">
+                      <button
+                        type="button"
+                        className="c-secondary c-sm"
+                        disabled={pending}
+                        onClick={() => {
+                          setActionError("");
+                          setSpawnTitle("");
+                          setSpawnPriority("high");
+                          setSpawnPlannedDate(todayIso);
+                          setSpawnOpenAfter(true);
+                          setSpawnMode("prereq");
+                        }}
+                        data-testid="button-treatment-new-prereq"
+                      >
+                        <GitBranch size={12} /> + Tarefa antes
+                      </button>
+                      <button
+                        type="button"
+                        className="c-secondary c-sm"
+                        disabled={pending}
+                        onClick={() => {
+                          setActionError("");
+                          setSpawnTitle("");
+                          setSpawnPriority("normal");
+                          setSpawnPlannedDate(todayIso);
+                          setSpawnOpenAfter(false);
+                          setSpawnMode("subtask");
+                        }}
+                        data-testid="button-treatment-new-subtask"
+                      >
+                        <Plus size={12} /> Subtarefa
+                      </button>
+                    </div>
                   </div>
                   {actionError && (
                     <div
@@ -916,6 +1196,209 @@ export default function Treatments() {
                       {actionError}
                     </div>
                   )}
+
+                  {/* Checklist / pendências internas */}
+                  <div style={{ display: "grid", gap: 8 }}>
+                    <div className="c-panel-sub">
+                      Checklist / pendências ({checklist.filter((c) => c.done).length}/
+                      {checklist.length} resolvidas)
+                    </div>
+                    {checklist.length > 0 && (
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {checklist.map((c) => (
+                          <Checkbox
+                            key={c.id}
+                            checked={c.done}
+                            onChange={(checked) =>
+                              void toggleChecklistItem(c, checked)
+                            }
+                            label={`${c.text}${c.required ? " (obrigatória)" : ""}`}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <input
+                        className="c-input"
+                        style={{ flex: "1 1 220px" }}
+                        value={newCheckText}
+                        onChange={(e) => setNewCheckText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && newCheckText.trim()) {
+                            e.preventDefault();
+                            void addChecklistItem();
+                          }
+                        }}
+                        placeholder="Adicionar pendência ou etapa necessária..."
+                        data-testid="input-treatment-new-checklist"
+                      />
+                      <Checkbox
+                        checked={newCheckRequired}
+                        onChange={setNewCheckRequired}
+                        label="Obrigatória"
+                      />
+                      <button
+                        type="button"
+                        className="c-secondary c-sm"
+                        disabled={pending || !newCheckText.trim()}
+                        onClick={() => void addChecklistItem()}
+                        data-testid="button-treatment-add-checklist"
+                      >
+                        <Plus size={12} /> Adicionar
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pré-requisitos (dependências) */}
+                  {task.dependencyIds.length > 0 && (
+                    <div className="c-treatment-checklist">
+                      <div className="c-panel-sub">
+                        Pré-requisitos ({item.blockedBy.length} pendente(s) de{" "}
+                        {task.dependencyIds.length})
+                      </div>
+                      <div className="c-list">
+                        {task.dependencyIds.map((id) => {
+                          const dep = state?.tasks.find((t) => t.id === id);
+                          const isPending = item.blockedBy.includes(id);
+                          return (
+                            <div className="c-item" key={id}>
+                              <div className="c-item-main">
+                                <div className="c-item-title">
+                                  {dep?.title ?? "Pré-requisito indisponível"}{" "}
+                                  <span
+                                    className="c-tag"
+                                    data-tone={isPending ? "gold" : "mint"}
+                                  >
+                                    {isPending ? "Pendente" : "Resolvido"}
+                                  </span>
+                                </div>
+                                {dep?.plannedDate && (
+                                  <div className="c-item-sub">
+                                    Planejada {fmtDate(dep.plannedDate)}
+                                  </div>
+                                )}
+                              </div>
+                              {dep && isPending && (
+                                <div className="c-item-actions">
+                                  {q.data?.items.some(
+                                    (qi) => qi.task.id === dep.id,
+                                  ) && (
+                                    <button
+                                      type="button"
+                                      className="c-secondary c-sm"
+                                      onClick={() => {
+                                        const found = q.data?.items.find(
+                                          (qi) => qi.task.id === dep.id,
+                                        );
+                                        if (found) select(found);
+                                      }}
+                                    >
+                                      Tratar
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="c-primary c-sm"
+                                    disabled={pending}
+                                    onClick={() => void completeRelatedTask(dep)}
+                                  >
+                                    <Check size={12} /> Resolver
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Subtarefas */}
+                  {subtasks.length > 0 && (
+                    <div className="c-treatment-checklist">
+                      <div className="c-panel-sub">
+                        Subtarefas (
+                        {
+                          subtasks.filter((s) => s.status === "completed")
+                            .length
+                        }
+                        /{subtasks.length} concluídas)
+                      </div>
+                      <div className="c-list">
+                        {subtasks.map((sub) => {
+                          const done = sub.status === "completed";
+                          return (
+                            <div className="c-item" key={sub.id}>
+                              <div className="c-item-main">
+                                <div className="c-item-title">
+                                  {sub.title}{" "}
+                                  <span
+                                    className="c-tag"
+                                    data-tone={done ? "mint" : "sky"}
+                                  >
+                                    {statusLabel[sub.status]}
+                                  </span>
+                                </div>
+                                {sub.plannedDate && (
+                                  <div className="c-item-sub">
+                                    Planejada {fmtDate(sub.plannedDate)}
+                                  </div>
+                                )}
+                              </div>
+                              {!done && (
+                                <div className="c-item-actions">
+                                  {q.data?.items.some(
+                                    (qi) => qi.task.id === sub.id,
+                                  ) && (
+                                    <button
+                                      type="button"
+                                      className="c-secondary c-sm"
+                                      onClick={() => {
+                                        const found = q.data?.items.find(
+                                          (qi) => qi.task.id === sub.id,
+                                        );
+                                        if (found) select(found);
+                                      }}
+                                    >
+                                      Tratar
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="c-primary c-sm"
+                                    disabled={pending}
+                                    onClick={() =>
+                                      void completeRelatedTask(sub)
+                                    }
+                                  >
+                                    <Check size={12} /> Concluir
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Ação rápida na tarefa */}
+                <div className="c-card c-pad">
+                  <div className="c-panel-title">
+                    <div className="c-panel-heading">
+                      <SlidersHorizontal size={14} color="var(--sky)" />
+                      <h3>Ação rápida na tarefa</h3>
+                    </div>
+                    <span className="c-panel-sub">Altera a tarefa original</span>
+                  </div>
                   <div className="c-treatment-quick">
                     <Field label="Situação">
                       <DarkSelect
@@ -940,7 +1423,10 @@ export default function Treatments() {
                           onChange={setEditPlannedDate}
                         />
                       </Field>
-                      <div className="c-quick-chips" aria-label="Atalhos de planejamento">
+                      <div
+                        className="c-quick-chips"
+                        aria-label="Atalhos de planejamento"
+                      >
                         <button
                           type="button"
                           className="c-chip"
@@ -956,6 +1442,14 @@ export default function Treatments() {
                           onClick={() => setEditPlannedDate(tomorrowIso)}
                         >
                           Amanhã
+                        </button>
+                        <button
+                          type="button"
+                          className="c-chip"
+                          data-active={editPlannedDate === in3DaysIso}
+                          onClick={() => setEditPlannedDate(in3DaysIso)}
+                        >
+                          +3 dias
                         </button>
                         <button
                           type="button"
@@ -990,7 +1484,7 @@ export default function Treatments() {
                           className="c-input"
                           value={editWaitingReason}
                           onChange={(e) => setEditWaitingReason(e.target.value)}
-                          placeholder="Motivo de espera..."
+                          placeholder="Ex.: Professor chegar, aprovação do cliente..."
                         />
                       </Field>
                     </div>
@@ -1021,26 +1515,9 @@ export default function Treatments() {
                       </div>
                     </div>
                   )}
-                  {checklist.length > 0 && (
-                    <div className="c-treatment-checklist">
-                      <div className="c-panel-sub">
-                        Checklist ({checklist.filter((c) => c.done).length}/
-                        {checklist.length})
-                      </div>
-                      {checklist.map((c) => (
-                        <Checkbox
-                          key={c.id}
-                          checked={c.done}
-                          onChange={(checked) =>
-                            void toggleChecklistItem(c, checked)
-                          }
-                          label={`${c.text}${c.required ? " (obrigatório)" : ""}`}
-                        />
-                      ))}
-                    </div>
-                  )}
                 </div>
 
+                {/* Registro de acompanhamento */}
                 <div className="c-card c-pad c-treatment-form">
                   <div className="c-panel-title">
                     <div className="c-panel-heading">
@@ -1085,7 +1562,11 @@ export default function Treatments() {
                       {error}
                     </div>
                   )}
-                  <div className="c-quick-chips" style={{ marginBottom: 12 }} aria-label="Decisões rápidas">
+                  <div
+                    className="c-quick-chips"
+                    style={{ marginBottom: 12 }}
+                    aria-label="Decisões rápidas"
+                  >
                     {decisionPresets.map((preset) => (
                       <button
                         type="button"
@@ -1219,40 +1700,12 @@ export default function Treatments() {
                   </div>
                 </div>
 
+                {/* Histórico */}
                 <div className="c-card c-pad">
                   <div className="c-panel-title" style={{ marginBottom: 4 }}>
-                    <h3>Contexto e histórico</h3>
+                    <h3>Histórico</h3>
                   </div>
                   <details className="c-disclosure" style={{ marginTop: 6 }}>
-                    <summary>
-                      <span>Dependências</span>
-                      <span className="c-panel-sub">
-                        {task.dependencyIds.length}
-                      </span>
-                    </summary>
-                    <div className="c-disclosure-body">
-                      {!task.dependencyIds.length ? (
-                        <p className="c-note">Nenhuma dependência vinculada.</p>
-                      ) : (
-                        task.dependencyIds.map((id) => (
-                          <div className="c-item" key={id}>
-                            <div className="c-item-main">
-                              <div className="c-item-title">
-                                {state?.tasks.find((t) => t.id === id)?.title ??
-                                  "Dependência não disponível"}
-                              </div>
-                              <div className="c-item-sub">
-                                {item.blockedBy.includes(id)
-                                  ? "Pendente"
-                                  : "Concluída"}
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </details>
-                  <details className="c-disclosure">
                     <summary>
                       <span>Histórico e evidências da tarefa</span>
                       <span className="c-panel-sub">{activities.length}</span>
@@ -1335,12 +1788,227 @@ export default function Treatments() {
                 icon={<ClipboardList size={18} />}
                 title="Escolha uma tarefa para revisar"
               >
-                O prontuário reúne ações diretas na tarefa, registro do
-                tratamento e histórico de acompanhamento.
+                O prontuário reúne ações diretas na tarefa, pendências,
+                desdobramentos e histórico de acompanhamento.
               </Empty>
             )}
           </div>
 
+          {/* Modal: Criar pré-requisito ou subtarefa */}
+          <Modal
+            open={spawnMode !== null && Boolean(task)}
+            onClose={() => !pending && setSpawnMode(null)}
+            kicker={
+              spawnMode === "prereq"
+                ? "Desdobramento · Pré-requisito"
+                : "Desdobramento · Subtarefa"
+            }
+            title={
+              spawnMode === "prereq"
+                ? "Criar tarefa necessária antes desta"
+                : "Criar subtarefa"
+            }
+            footer={
+              <>
+                <button
+                  className="c-secondary"
+                  disabled={pending}
+                  onClick={() => setSpawnMode(null)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="c-primary"
+                  disabled={pending || !spawnTitle.trim()}
+                  onClick={() => void submitSpawnTask()}
+                  data-testid="button-confirm-spawn-task"
+                >
+                  <Plus size={14} />{" "}
+                  {spawnMode === "prereq"
+                    ? "Criar e vincular pré-requisito"
+                    : "Criar subtarefa"}
+                </button>
+              </>
+            }
+          >
+            <div className="c-form-stack">
+              <p className="c-note">
+                {spawnMode === "prereq" ? (
+                  <>
+                    A nova tarefa será criada no mesmo projeto e vinculada como
+                    pré-requisito de{" "}
+                    <strong style={{ color: "var(--ink)" }}>
+                      {task?.title}
+                    </strong>
+                    .
+                  </>
+                ) : (
+                  <>
+                    A nova subtarefa ficará vinculada diretamente a{" "}
+                    <strong style={{ color: "var(--ink)" }}>
+                      {task?.title}
+                    </strong>
+                    .
+                  </>
+                )}
+              </p>
+              <Field label="Título da nova tarefa *">
+                <input
+                  className="c-input"
+                  autoFocus
+                  value={spawnTitle}
+                  onChange={(e) => setSpawnTitle(e.target.value)}
+                  placeholder={
+                    spawnMode === "prereq"
+                      ? "Ex.: Assistir aula introdutória antes..."
+                      : "Ex.: Separar anotações da aula..."
+                  }
+                />
+              </Field>
+              <div className="c-row">
+                <Field label="Prioridade">
+                  <DarkSelect
+                    value={spawnPriority}
+                    options={priorityOptions}
+                    onChange={(v) => setSpawnPriority(v as TaskPriority)}
+                  />
+                </Field>
+                <div>
+                  <Field label="Planejada para">
+                    <DatePicker
+                      value={spawnPlannedDate}
+                      onChange={setSpawnPlannedDate}
+                    />
+                  </Field>
+                  <div className="c-quick-chips">
+                    <button
+                      type="button"
+                      className="c-chip"
+                      data-active={spawnPlannedDate === todayIso}
+                      onClick={() => setSpawnPlannedDate(todayIso)}
+                    >
+                      Hoje
+                    </button>
+                    <button
+                      type="button"
+                      className="c-chip"
+                      data-active={spawnPlannedDate === tomorrowIso}
+                      onClick={() => setSpawnPlannedDate(tomorrowIso)}
+                    >
+                      Amanhã
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <Checkbox
+                checked={spawnOpenAfter}
+                onChange={setSpawnOpenAfter}
+                label="Já abrir a nova tarefa aqui no tratamento para continuar tratando"
+              />
+              {actionError && (
+                <div role="alert" className="c-error">
+                  {actionError}
+                </div>
+              )}
+            </div>
+          </Modal>
+
+          {/* Modal: Aguardar retorno / dependência externa */}
+          <Modal
+            open={waitingModal && Boolean(task)}
+            onClose={() => !pending && setWaitingModal(false)}
+            kicker="Espera e retorno"
+            title="Colocar tarefa em espera"
+            footer={
+              <>
+                <button
+                  className="c-secondary"
+                  disabled={pending}
+                  onClick={() => setWaitingModal(false)}
+                >
+                  Cancelar
+                </button>
+                <button
+                  className="c-primary"
+                  disabled={pending || !waitReason.trim()}
+                  onClick={() => void submitWaiting()}
+                  data-testid="button-confirm-wait-task"
+                >
+                  <Hourglass size={14} /> Salvar espera
+                </button>
+              </>
+            }
+          >
+            <div className="c-form-stack">
+              <p className="c-note">
+                Marca{" "}
+                <strong style={{ color: "var(--ink)" }}>{task?.title}</strong>{" "}
+                como Aguardando e reagenda o retorno para a data escolhida.
+              </p>
+              <Field label="O que está aguardando? *">
+                <input
+                  className="c-input"
+                  autoFocus
+                  value={waitReason}
+                  onChange={(e) => setWaitReason(e.target.value)}
+                  placeholder="Ex.: Professor chegar, aprovação do orçamento..."
+                />
+              </Field>
+              <div className="c-row">
+                <Field label="Responsável / pessoa (opcional)">
+                  <input
+                    className="c-input"
+                    value={waitResponsible}
+                    onChange={(e) => setWaitResponsible(e.target.value)}
+                    placeholder="Ex.: Professor, cliente, equipe..."
+                  />
+                </Field>
+                <div>
+                  <Field label="Checar novamente em">
+                    <DatePicker value={waitDate} onChange={setWaitDate} />
+                  </Field>
+                  <div className="c-quick-chips">
+                    <button
+                      type="button"
+                      className="c-chip"
+                      data-active={waitDate === tomorrowIso}
+                      onClick={() => setWaitDate(tomorrowIso)}
+                    >
+                      +1 dia
+                    </button>
+                    <button
+                      type="button"
+                      className="c-chip"
+                      data-active={waitDate === in3DaysIso}
+                      onClick={() => setWaitDate(in3DaysIso)}
+                    >
+                      +3 dias
+                    </button>
+                    <button
+                      type="button"
+                      className="c-chip"
+                      data-active={waitDate === nextWeekIso}
+                      onClick={() => setWaitDate(nextWeekIso)}
+                    >
+                      +7 dias
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <Checkbox
+                checked={waitCreateFollowup}
+                onChange={setWaitCreateFollowup}
+                label="Criar também um Acompanhamento para cobrar esse retorno na data escolhida"
+              />
+              {actionError && (
+                <div role="alert" className="c-error">
+                  {actionError}
+                </div>
+              )}
+            </div>
+          </Modal>
+
+          {/* Modal: Concluir tarefa */}
           <Modal
             open={completing && Boolean(task)}
             onClose={() => !pending && setCompleting(false)}
@@ -1358,7 +2026,8 @@ export default function Treatments() {
                 <button
                   className="c-primary"
                   disabled={
-                    pending || (pendingRequiredChecklist > 0 && !resolveChecklist)
+                    pending ||
+                    (pendingRequiredChecklist > 0 && !resolveChecklist)
                   }
                   onClick={() => void confirmCompleteTask()}
                   data-testid="button-confirm-complete-task"
@@ -1398,6 +2067,7 @@ export default function Treatments() {
             )}
           </Modal>
 
+          {/* Modal: Registrar avanço */}
           <Modal
             open={progressing && Boolean(task)}
             onClose={() => !pending && setProgressing(false)}
@@ -1444,6 +2114,7 @@ export default function Treatments() {
             )}
           </Modal>
 
+          {/* Modal: Arquivar */}
           <Modal
             open={archiving && Boolean(task)}
             onClose={() => !pending && setArchiving(false)}
