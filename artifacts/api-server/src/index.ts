@@ -71,7 +71,14 @@ for (const warning of config.warnings) {
   logger.warn({ warning }, "Server config warning");
 }
 
-const store = await createStore({ database: config.database });
+const useDatabaseSerialization =
+  config.database.kind === 'postgres' && Boolean(effectiveEnv.REPLIT_DEPLOYMENT);
+const store = await createStore({
+  database: config.database,
+  ...(useDatabaseSerialization
+    ? { serialization: 'database' as const, instanceLock: 'none' as const }
+    : {}),
+});
 const multiUser = await createMultiUserManager({ primaryStore: store, baseDatabase: config.database });
 let hosted: Parameters<typeof createRequestHandler>[0]["hosted"];
 

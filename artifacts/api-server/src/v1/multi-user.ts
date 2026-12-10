@@ -11,7 +11,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { IncomingMessage } from 'node:http';
 import { PGlite } from '@electric-sql/pglite';
-import type { DatabaseTarget } from './db-driver';
+import { openDatabase, type DatabaseTarget } from './db-driver';
 import { createStore, type Store } from './store';
 
 export class AccountError extends Error {
@@ -259,60 +259,99 @@ export interface MultiUserOptions {
   baseDatabase: DatabaseTarget;
 }
 
+interface ControlDb {
+  query<T>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>;
+  exec(sql: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+const CONTROL_PLANE_DDL = `
+  CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+    tenant_id TEXT NOT NULL UNIQUE,
+    use_primary_store BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TEXT NOT NULL,
+    disabled_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS account_sessions (
+    id_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    csrf_token TEXT NOT NULL,
+    locked BOOLEAN NOT NULL DEFAULT FALSE,
+    locked_at TEXT,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+  );
+  CREATE TABLE IF NOT EXISTS invite_codes (
+    id TEXT PRIMARY KEY,
+    code_hash TEXT NOT NULL UNIQUE,
+    code_prefix TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    created_by TEXT NOT NULL REFERENCES accounts(id),
+    used_by TEXT REFERENCES accounts(id),
+    used_at TEXT,
+    expires_at TEXT,
+    revoked_at TEXT,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS mcp_token_routes (
+    token_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL
+  );
+`;
+
+function tenantSchemaName(tenantId: string): string {
+  const clean = tenantId.replace(/[^a-z0-9]/gi, '_').toLowerCase().replace(/^_+|_+$/g, '');
+  return `tenant_${(clean || 'u').slice(0, 48)}`;
+}
+
+async function openControlDb(baseDatabase: DatabaseTarget): Promise<ControlDb> {
+  if (baseDatabase.kind === 'postgres') {
+    const opened = await openDatabase(
+      {
+        ...baseDatabase,
+        schema: 'imperador_auth',
+        poolMax: Math.min(baseDatabase.poolMax, 4),
+      },
+      { instanceLock: 'none' },
+    );
+    return {
+      query: (sql, params) => opened.db.query(sql, params),
+      exec: async (sql) => {
+        await opened.db.transaction(async (tx) => {
+          await tx.exec(sql);
+        });
+      },
+      close: () => opened.release(),
+    };
+  }
+  const controlDir = join(baseDatabase.dataDir, '_accounts');
+  await mkdir(controlDir, { recursive: true });
+  const pg = new PGlite(controlDir);
+  await pg.waitReady;
+  return {
+    query: (sql, params) => pg.query(sql, params as unknown[]),
+    exec: async (sql) => {
+      await pg.exec(sql);
+    },
+    close: () => pg.close(),
+  };
+}
+
 export async function createMultiUserManager({
   primaryStore,
   baseDatabase,
 }: MultiUserOptions): Promise<MultiUserManager> {
-  const controlDir =
-    baseDatabase.kind === 'pglite'
-      ? join(baseDatabase.dataDir, '_accounts')
-      : join(process.cwd(), 'private', 'imperador-accounts');
-  await mkdir(controlDir, { recursive: true });
-  const db = new PGlite(controlDir);
-  await db.waitReady;
-
-  await db.exec(`
-    CREATE TABLE IF NOT EXISTS accounts (
-      id TEXT PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
-      tenant_id TEXT NOT NULL UNIQUE,
-      use_primary_store BOOLEAN NOT NULL DEFAULT FALSE,
-      created_at TEXT NOT NULL,
-      disabled_at TEXT
-    );
-    CREATE TABLE IF NOT EXISTS account_sessions (
-      id_hash TEXT PRIMARY KEY,
-      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      csrf_token TEXT NOT NULL,
-      locked BOOLEAN NOT NULL DEFAULT FALSE,
-      locked_at TEXT,
-      created_at TEXT NOT NULL,
-      last_seen_at TEXT NOT NULL,
-      expires_at TEXT NOT NULL,
-      revoked_at TEXT
-    );
-    CREATE TABLE IF NOT EXISTS invite_codes (
-      id TEXT PRIMARY KEY,
-      code_hash TEXT NOT NULL UNIQUE,
-      code_prefix TEXT NOT NULL,
-      label TEXT NOT NULL DEFAULT '',
-      created_by TEXT NOT NULL REFERENCES accounts(id),
-      used_by TEXT REFERENCES accounts(id),
-      used_at TEXT,
-      expires_at TEXT,
-      revoked_at TEXT,
-      created_at TEXT NOT NULL
-    );
-    CREATE TABLE IF NOT EXISTS mcp_token_routes (
-      token_hash TEXT PRIMARY KEY,
-      account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-      created_at TEXT NOT NULL
-    );
-  `);
+  const db = await openControlDb(baseDatabase);
+  await db.exec(CONTROL_PLANE_DDL);
 
   const tenantStores = new Map<string, Store>();
   const openingStores = new Map<string, Promise<Store>>();
@@ -377,12 +416,22 @@ export async function createMultiUserManager({
     const pending = openingStores.get(account.id);
     if (pending) return pending;
     const openPromise = (async () => {
-      const tenantDir =
-        baseDatabase.kind === 'pglite'
-          ? join(baseDatabase.dataDir, 'tenants', account.tenant_id)
-          : join(process.cwd(), 'private', 'imperador-tenants', account.tenant_id);
-      await mkdir(tenantDir, { recursive: true });
-      const store = await createStore({ database: { kind: 'pglite', dataDir: tenantDir } });
+      let store: Store;
+      if (baseDatabase.kind === 'postgres') {
+        store = await createStore({
+          database: {
+            ...baseDatabase,
+            schema: tenantSchemaName(account.tenant_id),
+            poolMax: Math.min(baseDatabase.poolMax, 2),
+          },
+          serialization: 'database',
+          instanceLock: 'none',
+        });
+      } else {
+        const tenantDir = join(baseDatabase.dataDir, 'tenants', account.tenant_id);
+        await mkdir(tenantDir, { recursive: true });
+        store = await createStore({ database: { kind: 'pglite', dataDir: tenantDir } });
+      }
       tenantStores.set(account.id, store);
       return store;
     })();

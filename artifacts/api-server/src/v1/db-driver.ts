@@ -37,6 +37,8 @@ export type DatabaseTarget =
       tls: PostgresTls | null;
       poolMax: number;
       applicationName: string;
+      /** Schema PostgreSQL dedicado (ex.: imperador_auth ou tenant_<id>). Padrão: public. */
+      schema?: string;
     };
 
 export interface OpenedDatabase {
@@ -292,11 +294,16 @@ function toResults<T>(result: PgQueryResult): Results<T> {
   };
 }
 
+const SAFE_SCHEMA_NAME = /^[a-z][a-z0-9_]{1,62}$/;
+
 async function openPostgres(
   target: Extract<DatabaseTarget, { kind: 'postgres' }>,
   loadPg: () => Promise<PgModule>,
   instanceLock: InstanceLockMode = 'session',
 ): Promise<OpenedDatabase> {
+  if (target.schema !== undefined && !SAFE_SCHEMA_NAME.test(target.schema)) {
+    throw new Error(`Nome de schema PostgreSQL inválido: "${target.schema}".`);
+  }
   const pg = await loadPg();
   const getTypeParser = pgliteCompatibleParser(pg.types);
   const pool = new pg.Pool({
@@ -307,6 +314,7 @@ async function openPostgres(
     password: target.password,
     max: target.poolMax,
     application_name: target.applicationName,
+    ...(target.schema ? { options: `-c search_path=${target.schema}` } : {}),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 10_000,
     statement_timeout: 15_000,
@@ -321,6 +329,18 @@ async function openPostgres(
   });
   // Erros de conexões ociosas não podem derrubar o processo; a próxima operação falha e é tratada.
   pool.on?.('error', () => console.error('Conexão PostgreSQL ociosa encerrada pelo servidor.'));
+  if (target.schema) {
+    const schemaClient = await pool.connect();
+    try {
+      await schemaClient.query(`CREATE SCHEMA IF NOT EXISTS "${target.schema}"`);
+      await schemaClient.query(`SET search_path TO "${target.schema}"`);
+    } catch (error) {
+      schemaClient.release(true);
+      await pool.end().catch(() => undefined);
+      throw error;
+    }
+    schemaClient.release();
+  }
   let lockClient: PgClient | undefined;
   // G7: com instanceLock 'none' (serverless) nenhuma conexão fica presa ao bloqueio de instância.
   if (instanceLock === 'session') try {

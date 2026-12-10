@@ -50,7 +50,9 @@ export class SchemaNotReadyError extends Error {
 
 /** Modo `verify`: confere sem alterar nada. Lança SchemaNotReadyError com orientação em pt-BR. */
 export async function verifySchemaCurrent(db: SqlDatabase, expected = EXPECTED_SCHEMA_VERSION): Promise<number> {
-  const schema = await db.query<{ name: string | null }>("SELECT to_regclass('public.schema_version')::text AS name");
+  const schema = await db.query<{ name: string | null }>(
+    "SELECT to_regclass(format('%I.schema_version', current_schema()))::text AS name",
+  );
   if (!schema.rows[0]?.name)
     throw new SchemaNotReadyError(
       'O banco ainda não tem o schema da V1. No modo serverless as migrações não rodam na partida: faça o backup e aplique-as com "node --import tsx scripts/migrate.mjs --confirm-apply" antes do deploy.',

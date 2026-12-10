@@ -321,11 +321,11 @@ export async function createStore({
     if (serialization === 'database') db = withDatabaseSerialization(db);
     if (migrations === 'verify') await verifySchemaCurrent(db);
     const schema = await db.query<{ name: string | null }>(
-      "SELECT to_regclass('public.schema_version')::text AS name",
+      "SELECT to_regclass(format('%I.schema_version', current_schema()))::text AS name",
     );
     if (!schema.rows[0].name) {
       const tables = await db.query<{ count: number }>(
-        "SELECT count(*)::integer AS count FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+        "SELECT count(*)::integer AS count FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
       );
       if (tables.rows[0].count !== 0)
         throw new Error(
