@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "F6izDeGqClMb6kwyL6Vc2"
+uri = "file://imperador-prompt-ia-externa.md"
+type = "text"
+title = "Prompt completo para concluir o Imperador"
+description = "Prompt autossuficiente em português com as 20 tarefas ainda abertas, dependências, critérios de aceite, restrições de segurança e verificação final."
+logical_id = "39029175-8953-4f46-85ab-96eed503c0f1"
+content_hash = "sha256:eb6d7ad96332ce72e7fcac3a6d3c261959bf845dc7543ab6fa7ba08d79cf5e7a"
+size = 19955
+mtime_ms = 1796927176372
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/39029175-8953-4f46-85ab-96eed503c0f1/f1449b95-d024-41ad-946d-7a1b03280a1d"
+storage_version_token = "1796927188526619"
+content_type = "text/markdown"
