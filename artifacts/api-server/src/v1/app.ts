@@ -267,7 +267,7 @@ export function createRequestHandler(
 
   async function handle(request: IncomingMessage, response: ServerResponse, correlationId: string) {
     const remote = request.socket?.remoteAddress;
-    const isReplitProxy = !hosted && Boolean(process.env.REPL_ID || process.env.REPLIT_DEV_DOMAIN);
+    const isReplitProxy = !hosted && Boolean(process.env.REPL_ID || process.env.REPLIT_DEV_DOMAIN || process.env.REPLIT_DEPLOYMENT);
     const isLoopbackRemote =
       remote === '127.0.0.1' || remote === '::ffff:127.0.0.1' || remote === '::1';
     if (localPort && !isLoopbackRemote && !isReplitProxy)

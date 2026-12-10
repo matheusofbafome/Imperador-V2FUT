@@ -194,7 +194,7 @@ process.on("SIGTERM", () => {
 process.on('message', (message) => {
   if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'shutdown') void shutdown();
 });
-server.listen(port, config.mode === "hosted" ? "0.0.0.0" : "127.0.0.1", () => {
+server.listen(port, config.mode === "hosted" || Boolean(process.env.REPLIT_DEPLOYMENT) ? "0.0.0.0" : "127.0.0.1", () => {
   logger.info(
     { port, mode: config.mode, database: describeTarget(config.database) },
     "Imperador V2 API Server listening",
