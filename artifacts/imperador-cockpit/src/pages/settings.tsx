@@ -7,11 +7,12 @@ import { Checkbox, ErrorState, Field, PageHead, Skeleton, TimePicker } from '@/c
 import { AgentGovernancePanel } from '@/components/agent-governance-panel';
 import { PortabilityPanel } from '@/components/portability-panel';
 import { AutomationsPanel } from '@/components/automations-panel';
+import { AccountsAdminPanel } from '@/components/accounts-admin-panel';
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 export default function Settings() {
-  const { session, scope, run, toast, pending } = useV1();
+  const { session, account, scope, run, toast, pending } = useV1();
   const pol = useV1Query<StoredSchedulingPolicy>('/api/v1/scheduling-policy?scope=pessoal');
   const own = useV1Query<OwnerSettings>(`/api/v1/settings?scope=${scope}`);
 
@@ -28,7 +29,9 @@ export default function Settings() {
 
   const setTime = (k: 'planningStart' | 'planningEnd' | 'workWindowStart' | 'workWindowEnd', v: string) => p && setP({ ...p, [k]: v });
 
-  const mcpUrl = `${window.location.origin}/api/mcp`;
+  const mcpUrl = account
+    ? `${window.location.origin}${account.mcpPath}`
+    : `${window.location.origin}/api/mcp`;
 
   const copyText = async (text: string) => {
     try {
@@ -97,6 +100,7 @@ export default function Settings() {
         </section>
       </div>
 
+      <AccountsAdminPanel />
       <AgentGovernancePanel />
       <PortabilityPanel />
       <AutomationsPanel />

@@ -13,6 +13,7 @@ import { runScheduledWork } from "./v1/notices";
 import { createDiskObjectStorage, localLibraryFilesDir } from "./v1/library-files-storage";
 import { runLibraryFileMaintenance } from "./v1/library-files";
 import { handleMcpRequest } from "./v1/mcp";
+import { createMultiUserManager } from "./v1/multi-user";
 
 const rawPort = process.env["PORT"];
 if (!rawPort) {
@@ -51,6 +52,7 @@ for (const warning of config.warnings) {
 }
 
 const store = await createStore({ database: config.database });
+const multiUser = await createMultiUserManager({ primaryStore: store, baseDatabase: config.database });
 let hosted: Parameters<typeof createRequestHandler>[0]["hosted"];
 
 try {
@@ -87,9 +89,10 @@ const frontend = createFrontendHandler(fileURLToPath(new URL('../../imperador-co
 const v1Handler = createRequestHandler(
   {
     store,
+    multiUser,
     webOrigin: config.webOrigin,
     agentPublicOrigin: config.agentPublicOrigin,
-      mcpPublicOrigin: effectiveEnv.MCP_PUBLIC_ORIGIN,
+    mcpPublicOrigin: effectiveEnv.MCP_PUBLIC_ORIGIN,
     hosted,
     objectStorage,
     requestLog:
@@ -106,8 +109,23 @@ server.on("request", (req, res) => {
     res.end(JSON.stringify({ status: "ok" }));
     return;
   }
-  if (req.url && (req.url === "/api/mcp" || req.url.startsWith("/api/mcp?"))) {
-    void handleMcpRequest(req, res, store).catch((err) => {
+  const reqPath = (req.url ?? "").split("?")[0];
+  const userMcpMatch = /^\/api\/mcp\/u\/([a-z0-9-]+)$/.exec(reqPath);
+  if (reqPath === "/api/mcp" || userMcpMatch) {
+    void (async () => {
+      const authHeader = req.headers.authorization;
+      const bearerToken = authHeader ? /^Bearer ([A-Za-z0-9_-]+)$/.exec(authHeader)?.[1] : undefined;
+      const target = await multiUser.resolveMcpTarget({
+        slug: userMcpMatch?.[1],
+        bearerToken,
+      });
+      if (!target) {
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32004, message: "Conta MCP não encontrada." } }));
+        return;
+      }
+      await handleMcpRequest(req, res, target.store);
+    })().catch((err) => {
       logger.error({ err }, "Erro inesperado no servidor MCP.");
       if (!res.writableEnded) {
         res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
@@ -159,6 +177,7 @@ async function shutdown() {
     await new Promise<void>((resolve, reject) =>
       server.close((error) => (error ? reject(error) : resolve())),
     );
+    await multiUser.close();
     await store.close();
     process.exit(0);
   })();

@@ -22,6 +22,8 @@ import {
   Crosshair,
   FolderKanban,
   ListTodo,
+  Lock,
+  LogOut,
   Pause,
   Play,
   Plus,
@@ -157,7 +159,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const general = location === "/geral";
   const mainRef = useRef<HTMLElement>(null);
   const previousLocation = useRef(location);
-  const { scope, setScope, state, stateQuery } = useV1();
+  const { scope, setScope, state, stateQuery, account, lockScreen, logoutAccount } = useV1();
   const focus = useCreateFocusControls();
   const notices = useV1Query<NoticeList>(`/api/v1/notices?scope=${scope}`, {
     refetchInterval: 60000,
@@ -178,6 +180,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "l" && account) {
+        e.preventDefault();
+        void lockScreen();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((wasOpen) => {
@@ -475,6 +482,30 @@ export function Shell({ children }: { children: ReactNode }) {
                 >
                   <ShieldCheck size={15} />
                 </Link>
+                {account && (
+                  <>
+                    <button
+                      type="button"
+                      className="c-iconbtn"
+                      onClick={() => void lockScreen()}
+                      aria-label="Bloquear tela"
+                      title={`Bloquear tela (Ctrl+Shift+L) · ${account.name}`}
+                      data-testid="button-lock-screen"
+                    >
+                      <Lock size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="c-iconbtn"
+                      onClick={() => void logoutAccount()}
+                      aria-label="Sair da conta"
+                      title={`Sair (${account.email})`}
+                      data-testid="button-logout-account"
+                    >
+                      <LogOut size={14} />
+                    </button>
+                  </>
+                )}
               </div>
             </header>
             <main

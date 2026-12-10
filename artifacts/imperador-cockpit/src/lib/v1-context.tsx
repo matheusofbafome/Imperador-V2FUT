@@ -2,13 +2,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Crosshair, RotateCw, X } from 'lucide-react';
 import type { Command, CommandResult, LocalSession, Scope, WorkspaceState } from '@imperador/contracts';
+import { AuthGate, type AccountInfo, type AccountStatus } from '@/components/auth-gate';
 import { getSession, messageOf, postCommand, postJson, request } from './v1-api';
+
+const resolveApi = (path: string) =>
+  `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
 
 type Toast = { id: number; text: string; tone: 'ok' | 'error'; meta?: string };
 type RunOptions = { onError?: (error: unknown) => void };
 
 interface Ctx {
   session: LocalSession;
+  account: AccountInfo | null;
+  lockScreen: () => Promise<void>;
+  logoutAccount: () => Promise<void>;
   scope: Scope;
   setScope: (s: Scope) => void;
   stateQuery: UseQueryResult<WorkspaceState>;
@@ -37,38 +44,114 @@ export function useV1Query<T>(path: string | null, opts?: { refetchInterval?: nu
   });
 }
 
+async function fetchAccountStatus(): Promise<AccountStatus | null> {
+  const res = await fetch(resolveApi('/api/accounts/status'), {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('Não foi possível verificar o estado da conta.');
+  return (await res.json()) as AccountStatus;
+}
+
 export function V1Provider({ children }: { children: ReactNode }) {
-  const sessionQuery = useQuery({ queryKey: ['session'], queryFn: getSession, retry: 1, staleTime: Infinity });
-  if (sessionQuery.isLoading)
+  const qc = useQueryClient();
+  const accountQuery = useQuery({
+    queryKey: ['account-status'],
+    queryFn: fetchAccountStatus,
+    retry: 1,
+    staleTime: 15_000,
+  });
+  const accountStatus = accountQuery.data;
+  const needsAuthGate = Boolean(
+    accountStatus?.multiUserEnabled && (!accountStatus.authenticated || accountStatus.locked),
+  );
+  const sessionQuery = useQuery({
+    queryKey: ['session', accountStatus?.account?.id ?? 'local'],
+    queryFn: getSession,
+    enabled: !accountQuery.isLoading && !needsAuthGate,
+    retry: 1,
+    staleTime: Infinity,
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.add('dark');
+  }, []);
+
+  if (accountQuery.isLoading || (!needsAuthGate && sessionQuery.isLoading))
     return (
       <div className="cockpit c-boot" data-testid="status-booting">
         <div>
           <span className="c-mark" style={{ margin: '0 auto 14px' }}><Crosshair size={17} /></span>
-          <div className="c-mono" style={{ color: 'var(--quiet)', fontSize: 10, letterSpacing: '.16em' }}>ABRINDO SESSÃO LOCAL</div>
+          <div className="c-mono" style={{ color: 'var(--quiet)', fontSize: 10, letterSpacing: '.16em' }}>ABRINDO SESSÃO</div>
           <div className="c-skel" style={{ width: 180, height: 4, margin: '14px auto 0' }} />
         </div>
       </div>
     );
-  if (sessionQuery.isError || !sessionQuery.data)
+
+  if (needsAuthGate && accountStatus) {
+    return (
+      <AuthGate
+        status={accountStatus}
+        onSuccess={async () => {
+          await qc.invalidateQueries({ queryKey: ['account-status'] });
+          await qc.invalidateQueries({ queryKey: ['session'] });
+          await qc.invalidateQueries({ queryKey: ['v1'] });
+        }}
+      />
+    );
+  }
+
+  if (accountQuery.isError || sessionQuery.isError || !sessionQuery.data)
     return (
       <div className="cockpit c-boot">
         <div style={{ maxWidth: 420 }}>
           <div className="c-error" role="alert">
             <AlertTriangle size={18} aria-hidden="true" />
-            <span style={{ flex: 1, textAlign: 'left' }}>{messageOf(sessionQuery.error)}</span>
-            <button className="c-secondary" onClick={() => sessionQuery.refetch()} data-testid="button-retry-session">
+            <span style={{ flex: 1, textAlign: 'left' }}>
+              {messageOf(accountQuery.error ?? sessionQuery.error)}
+            </span>
+            <button
+              className="c-secondary"
+              onClick={() => {
+                void accountQuery.refetch();
+                void sessionQuery.refetch();
+              }}
+              data-testid="button-retry-session"
+            >
               <RotateCw size={13} /> Tentar de novo
             </button>
           </div>
         </div>
       </div>
     );
-  return <Inner session={sessionQuery.data}>{children}</Inner>;
+
+  return (
+    <Inner
+      session={sessionQuery.data}
+      account={accountStatus?.account ?? null}
+      csrfForAccount={accountStatus?.csrfToken ?? sessionQuery.data.csrfToken}
+    >
+      {children}
+    </Inner>
+  );
 }
 
-function Inner({ session, children }: { session: LocalSession; children: ReactNode }) {
+function Inner({
+  session,
+  account,
+  csrfForAccount,
+  children,
+}: {
+  session: LocalSession;
+  account: AccountInfo | null;
+  csrfForAccount: string;
+  children: ReactNode;
+}) {
   const qc = useQueryClient();
-  const [scope, setScopeRaw] = useState<Scope>(() => (localStorage.getItem('imperador.scope') === 'pessoal' ? 'pessoal' : 'profissional'));
+  const [scope, setScopeRaw] = useState<Scope>(() =>
+    localStorage.getItem('imperador.scope') === 'pessoal' ? 'pessoal' : 'profissional',
+  );
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pending, setPending] = useState(false);
   const seq = useRef(0);
@@ -89,6 +172,40 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
     window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
   }, []);
 
+  const lockScreen = useCallback(async () => {
+    if (!account) return;
+    try {
+      const res = await fetch(resolveApi('/api/accounts/lock'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfForAccount,
+        },
+        body: '{}',
+      });
+      if (!res.ok) throw new Error('Não foi possível bloquear a tela.');
+      await qc.invalidateQueries({ queryKey: ['account-status'] });
+    } catch (e) {
+      toast(messageOf(e), 'error');
+    }
+  }, [account, csrfForAccount, qc, toast]);
+
+  const logoutAccount = useCallback(async () => {
+    try {
+      await fetch(resolveApi('/api/accounts/logout'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      qc.clear();
+      await qc.invalidateQueries({ queryKey: ['account-status'] });
+    } catch (e) {
+      toast(messageOf(e), 'error');
+    }
+  }, [qc, toast]);
+
   const run = useCallback(
     async (command: Command, receipt?: string, options?: RunOptions) => {
       setPending(true);
@@ -98,6 +215,9 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
         toast(receipt ?? 'Comando confirmado.', 'ok', `REV ${result.receipt.revision} · ${result.receipt.commandType}`);
         return result;
       } catch (e) {
+        if ((e as { status?: number })?.status === 423 || (e as { status?: number })?.status === 401) {
+          void qc.invalidateQueries({ queryKey: ['account-status'] });
+        }
         options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
@@ -117,6 +237,9 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
         if (receipt) toast(receipt);
         return r;
       } catch (e) {
+        if ((e as { status?: number })?.status === 423 || (e as { status?: number })?.status === 401) {
+          void qc.invalidateQueries({ queryKey: ['account-status'] });
+        }
         options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
@@ -128,13 +251,22 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
   );
 
   const value = useMemo<Ctx>(
-    () => ({ session, scope, setScope, stateQuery, state: stateQuery.data, run, post, toast, pending }),
-    [session, scope, setScope, stateQuery, run, post, toast, pending],
+    () => ({
+      session,
+      account,
+      lockScreen,
+      logoutAccount,
+      scope,
+      setScope,
+      stateQuery,
+      state: stateQuery.data,
+      run,
+      post,
+      toast,
+      pending,
+    }),
+    [session, account, lockScreen, logoutAccount, scope, setScope, stateQuery, run, post, toast, pending],
   );
-
-  useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
 
   return (
     <V1.Provider value={value}>

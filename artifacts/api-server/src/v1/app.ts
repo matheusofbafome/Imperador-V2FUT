@@ -15,9 +15,19 @@ import { issueDotCredentialScoped, listDotCredentialsDetailed, revokeDotCredenti
 import { readAgentGovernance } from './agent-governance';
 import { handleMcpOAuthRequest } from './mcp-oauth';
 import { formatHttpError } from './error-format';
+import {
+  AccountError,
+  accountCookieFromRequest,
+  buildAccountSessionCookie,
+  buildClearAccountCookie,
+  type AccountSessionInfo,
+  type MultiUserManager,
+} from './multi-user';
 
 export interface AppOptions {
   store: Store;
+  /** Multi-user control plane + isolated tenant stores. Optional so single-tenant tests stay untouched. */
+  multiUser?: MultiUserManager;
   webOrigin?: string;
   /**
    * Item 6 — modo hospedado (desligado por padrão). Ausente, o comportamento local é idêntico ao atual.
@@ -181,7 +191,7 @@ export interface RequestHandlerRuntime {
 export type RequestHandler = ((request: IncomingMessage, response: ServerResponse) => void) & { dispose(): void };
 
 export function createRequestHandler(
-  { store, webOrigin = 'http://127.0.0.1:8761', agentPublicOrigin, hosted, objectStorage, requestLog, mcpPublicOrigin }: AppOptions,
+  { store, multiUser, webOrigin = 'http://127.0.0.1:8761', agentPublicOrigin, hosted, objectStorage, requestLog, mcpPublicOrigin }: AppOptions,
   runtime: RequestHandlerRuntime,
 ): RequestHandler {
   const localPort = runtime.localPort;
@@ -214,7 +224,13 @@ export function createRequestHandler(
     void handle(request, response, correlationId).catch((error) => {
       if (
         trace &&
-        !(error instanceof HttpError || error instanceof RouteError || error instanceof AuthError || error instanceof DomainError)
+        !(
+          error instanceof HttpError ||
+          error instanceof RouteError ||
+          error instanceof AuthError ||
+          error instanceof AccountError ||
+          error instanceof DomainError
+        )
       )
         trace.fail(error);
       if (response.destroyed || response.writableEnded) return;
@@ -227,7 +243,14 @@ export function createRequestHandler(
               field: error.field,
               retryable: error.retryable,
             }
-          : error instanceof AuthError
+          : error instanceof AccountError
+            ? {
+                status: error.status,
+                code: error.code,
+                message: error.message,
+                field: error.field,
+              }
+            : error instanceof AuthError
             ? {
                 status: error.status,
                 code: error.code,
@@ -307,17 +330,153 @@ export function createRequestHandler(
     const now = Date.now();
     await sessionsReady;
     for (const [id, session] of sessions) if (session.expiresAt <= now) sessions.delete(id);
+
+    const isHttpsCookie =
+      Boolean(hosted) ||
+      String(request.headers['x-forwarded-proto'] ?? '').split(',')[0].trim() === 'https' ||
+      process.env.NODE_ENV === 'production';
+
+    let accountSession: AccountSessionInfo | null = null;
+    if (multiUser) {
+      const accountToken = accountCookieFromRequest(request);
+      accountSession = await multiUser.authenticateSession(accountToken);
+
+      if (url.pathname.startsWith('/api/accounts/')) {
+        if (url.pathname === '/api/accounts/status' && request.method === 'GET') {
+          send(response, 200, await multiUser.getStatus(accountToken));
+          return;
+        }
+        if (url.pathname === '/api/accounts/register' && request.method === 'POST') {
+          const body = record(await readBody(request), ['name', 'email', 'password'], ['inviteCode']);
+          const created = await multiUser.register({
+            name: body.name,
+            email: body.email,
+            password: body.password,
+            inviteCode: body.inviteCode,
+          });
+          response.setHeader('Set-Cookie', buildAccountSessionCookie(created.sessionToken, isHttpsCookie));
+          send(response, 201, {
+            authenticated: true,
+            locked: false,
+            isBootstrapAdmin: created.isBootstrapAdmin,
+            account: created.session.account,
+            csrfToken: created.session.csrfToken,
+          });
+          return;
+        }
+        if (url.pathname === '/api/accounts/login' && request.method === 'POST') {
+          const body = record(await readBody(request), ['email', 'password']);
+          const logged = await multiUser.login({ email: body.email, password: body.password });
+          response.setHeader('Set-Cookie', buildAccountSessionCookie(logged.sessionToken, isHttpsCookie));
+          send(response, 200, {
+            authenticated: true,
+            locked: false,
+            account: logged.session.account,
+            csrfToken: logged.session.csrfToken,
+          });
+          return;
+        }
+        if (url.pathname === '/api/accounts/logout' && request.method === 'POST') {
+          await multiUser.logout(accountToken);
+          response.setHeader('Set-Cookie', buildClearAccountCookie(isHttpsCookie));
+          send(response, 200, { ok: true });
+          return;
+        }
+        if (url.pathname === '/api/accounts/lock' && request.method === 'POST') {
+          if (!accountSession) throw new HttpError(401, 'LOGIN_REQUIRED', 'Entre para bloquear a tela.');
+          if (!equalToken(request.headers['x-csrf-token'], accountSession.csrfToken))
+            throw new HttpError(403, 'CSRF_INVALID', 'Sessão inválida. Atualize a página.');
+          await multiUser.lockSession(accountSession.idHash);
+          send(response, 200, { locked: true });
+          return;
+        }
+        if (url.pathname === '/api/accounts/unlock' && request.method === 'POST') {
+          if (!accountSession) throw new HttpError(401, 'LOGIN_REQUIRED', 'Sessão expirada. Entre novamente.');
+          const body = record(await readBody(request), ['password']);
+          const unlocked = await multiUser.unlockSession(accountSession.idHash, body.password);
+          send(response, 200, {
+            locked: false,
+            account: unlocked.account,
+            csrfToken: unlocked.csrfToken,
+          });
+          return;
+        }
+        if (url.pathname === '/api/accounts/invites' && request.method === 'GET') {
+          if (!accountSession || accountSession.locked)
+            throw new HttpError(accountSession ? 423 : 401, accountSession ? 'ACCOUNT_LOCKED' : 'LOGIN_REQUIRED', 'Autenticação necessária.');
+          send(response, 200, await multiUser.listInvitesAndAccounts(accountSession.account.id));
+          return;
+        }
+        if (url.pathname === '/api/accounts/invites' && request.method === 'POST') {
+          if (!accountSession || accountSession.locked)
+            throw new HttpError(accountSession ? 423 : 401, accountSession ? 'ACCOUNT_LOCKED' : 'LOGIN_REQUIRED', 'Autenticação necessária.');
+          if (!equalToken(request.headers['x-csrf-token'], accountSession.csrfToken))
+            throw new HttpError(403, 'CSRF_INVALID', 'Sessão inválida. Atualize a página.');
+          const body = record(await readBody(request, true), [], ['label', 'expiresInDays']);
+          const created = await multiUser.createInvite(accountSession.account.id, {
+            label: body.label,
+            expiresInDays: body.expiresInDays,
+          });
+          send(response, 201, created);
+          return;
+        }
+        const revokeInviteMatch = /^\/api\/accounts\/invites\/([^/]+)\/revoke$/.exec(url.pathname);
+        if (revokeInviteMatch && request.method === 'POST') {
+          if (!accountSession || accountSession.locked)
+            throw new HttpError(accountSession ? 423 : 401, accountSession ? 'ACCOUNT_LOCKED' : 'LOGIN_REQUIRED', 'Autenticação necessária.');
+          if (!equalToken(request.headers['x-csrf-token'], accountSession.csrfToken))
+            throw new HttpError(403, 'CSRF_INVALID', 'Sessão inválida. Atualize a página.');
+          await multiUser.revokeInvite(accountSession.account.id, revokeInviteMatch[1]);
+          send(response, 200, { ok: true });
+          return;
+        }
+        throw new HttpError(404, 'ROUTE_NOT_FOUND', 'Rota de conta não encontrada.');
+      }
+    }
+
     const existingId = hosted ? undefined : cookieId(request);
-    // Item 6: no modo hospedado a sessão vem do banco (cookie __Host-); localmente, do mapa em memória.
-    const session: (Session & { restricted?: boolean }) | undefined = hosted
-      ? ((await hosted.auth.authenticate(hostedCookieId(request))) ?? undefined)
-      : existingId
-        ? sessions.get(existingId)
-        : undefined;
+    // Item 6: no modo hospedado a sessão vem do banco (cookie __Host-); no multi-usuário, da conta; localmente, do mapa em memória.
+    const session: (Session & { restricted?: boolean }) | undefined = accountSession
+      ? {
+          csrfToken: accountSession.csrfToken,
+          expiresAt: new Date(accountSession.expiresAt).getTime(),
+        }
+      : hosted
+        ? ((await hosted.auth.authenticate(hostedCookieId(request))) ?? undefined)
+        : existingId
+          ? sessions.get(existingId)
+          : undefined;
     if (hosted) response.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     const authorization = request.headers.authorization;
     const bearer = authorization ? /^Bearer ([A-Za-z0-9_-]+)$/.exec(authorization)?.[1] : undefined;
-    const agent = !isMcpOAuthPath && bearer ? await store.authenticateAgent(bearer) : null;
+
+    // Resolve the isolated Store for this user or bearer token
+    let activeStore: Store = store;
+    if (multiUser) {
+      if (accountSession) {
+        if (
+          accountSession.locked &&
+          url.pathname !== '/api/session' &&
+          url.pathname !== '/api/health' &&
+          !isMcpOAuthPath
+        ) {
+          throw new HttpError(423, 'ACCOUNT_LOCKED', 'Tela bloqueada. Informe sua senha para desbloquear.');
+        }
+        activeStore = await multiUser.getStoreForAccount(accountSession.account.id);
+      } else if (bearer && !isMcpOAuthPath) {
+        const resolved = await multiUser.resolveMcpTarget({ bearerToken: bearer });
+        if (resolved) activeStore = resolved.store;
+      } else if (
+        url.pathname !== '/api/session' &&
+        url.pathname !== '/api/health' &&
+        !isMcpOAuthPath &&
+        (await multiUser.hasUsers())
+      ) {
+        throw new HttpError(401, 'LOGIN_REQUIRED', 'Entre com sua conta para continuar.');
+      }
+    }
+
+    const agent = !isMcpOAuthPath && bearer ? await activeStore.authenticateAgent(bearer) : null;
     if (!isMcpOAuthPath && authorization && !agent)
       throw new HttpError(
         401,
@@ -328,7 +487,7 @@ export function createRequestHandler(
     // AGE-01/02: carrega as permissões granulares da credencial e aplica expiração/revogação antes de qualquer rota.
     let agentGrants: AgentGrants | null = null;
     if (agent) {
-      agentGrants = await loadAgentGrantsStore(store, agent.credentialId!);
+      agentGrants = await loadAgentGrantsStore(activeStore, agent.credentialId!);
       if (
         !agentGrants ||
         agentGrants.revokedAt ||
@@ -392,7 +551,7 @@ export function createRequestHandler(
     };
 
     const oauthSessionId = hosted ? hostedCookieId(request) : existingId;
-    const oauthHandled = await handleMcpOAuthRequest(request, response, store, {
+    const oauthHandled = await handleMcpOAuthRequest(request, response, activeStore, {
       publicOrigin: mcpPublicOrigin ?? hosted?.publicOrigin,
       sessionHash: oauthSessionId
         ? createHash('sha256').update(`mcp-oauth:${oauthSessionId}`).digest('hex')
@@ -448,6 +607,15 @@ export function createRequestHandler(
           'HUMAN_SESSION_REQUIRED',
           'A credencial do Dot não cria uma sessão humana.',
         );
+      if (accountSession) {
+        const body: LocalSession = {
+          owner: { id: accountSession.account.id, name: accountSession.account.name },
+          csrfToken: accountSession.csrfToken,
+          mode: 'local',
+        };
+        send(response, 200, body);
+        return;
+      }
       let active = session;
       if (!active) {
         if (sessions.size >= 128)
@@ -473,7 +641,7 @@ export function createRequestHandler(
         );
       }
       const body: LocalSession = {
-        owner: { ...store.owner },
+        owner: { ...activeStore.owner },
         csrfToken: active.csrfToken,
         mode: 'local',
       };
@@ -486,7 +654,7 @@ export function createRequestHandler(
       if (agent)
         throw new HttpError(403, 'HUMAN_SESSION_REQUIRED', 'Somente a sessão humana conversa com a Atena e gere credenciais.');
       if (request.method !== 'GET') verifyWrite();
-      const routed = await humanRoute(request, url);
+      const routed = await humanRoute(request, url, activeStore, accountSession);
       send(response, routed.status, routed.body);
       return;
     }
@@ -495,7 +663,7 @@ export function createRequestHandler(
       // G3: arquivos privados — upload com teto próprio (streaming) e download binário com cabeçalhos seguros.
       const upload = request.method === 'POST' && /\/files$/.test(url.pathname);
       if (request.method !== 'GET') verifyWrite(upload);
-      await libraryFileRoute({ request, response, url, store, actor, storage: objectStorage ?? null, readJson: () => readBody(request, true) });
+      await libraryFileRoute({ request, response, url, store: activeStore, actor, storage: objectStorage ?? null, readJson: () => readBody(request, true) });
       return;
     }
     if (url.pathname.startsWith('/api/v1/')) {
@@ -504,7 +672,7 @@ export function createRequestHandler(
       const routed = await semanticRoute({
         request,
         url,
-        store,
+        store: activeStore,
         actor,
         agentGrants,
         mode: hosted ? 'hosted' : 'local',
@@ -519,7 +687,7 @@ export function createRequestHandler(
     if (url.pathname === '/api/state' && request.method === 'GET') {
       authorizeAgentRoute('GET', url.pathname);
       const scope = parseScope(url.searchParams.get('scope'));
-      send(response, 200, await store.getState(store.owner.id, scope));
+      send(response, 200, await activeStore.getState(activeStore.owner.id, scope));
       return;
     }
     if (url.pathname === '/api/onboarding' && request.method === 'GET') {
@@ -527,7 +695,7 @@ export function createRequestHandler(
       send(
         response,
         200,
-        await store.getOnboarding(store.owner.id, parseScope(url.searchParams.get('scope'))),
+        await activeStore.getOnboarding(activeStore.owner.id, parseScope(url.searchParams.get('scope'))),
       );
       return;
     }
@@ -535,7 +703,7 @@ export function createRequestHandler(
     if (receiptRoute && request.method === 'GET') {
       authorizeAgentRoute('GET', url.pathname);
       const scope = parseScope(url.searchParams.get('scope'));
-      const receipt = await store.getReceipt(store.owner.id, scope, receiptRoute[1]);
+      const receipt = await activeStore.getReceipt(activeStore.owner.id, scope, receiptRoute[1]);
       if (!receipt)
         throw new HttpError(
           404,
@@ -557,19 +725,24 @@ export function createRequestHandler(
             'HUMAN_ACTION_REQUIRED',
             'Somente a sessão humana pode conduzir ou finalizar o percurso.',
           );
-        send(response, 200, await store.actOnboarding(store.owner.id, await readBody(request)));
+        send(response, 200, await activeStore.actOnboarding(activeStore.owner.id, await readBody(request)));
         return;
       }
-      const result = await store.execute(store.owner.id, await readBody(request), actor);
+      const result = await activeStore.execute(activeStore.owner.id, await readBody(request), actor);
       send(response, result.receipt.replayed ? 200 : 201, result);
       return;
     }
     throw new HttpError(404, 'ROUTE_NOT_FOUND', 'Este endereço não existe na API local.');
   }
 
-  async function humanRoute(request: IncomingMessage, url: URL): Promise<{ status: number; body: unknown }> {
+  async function humanRoute(
+    request: IncomingMessage,
+    url: URL,
+    activeStore: Store,
+    accountSession: AccountSessionInfo | null,
+  ): Promise<{ status: number; body: unknown }> {
     const path = url.pathname;
-    const owner = store.owner.id;
+    const owner = activeStore.owner.id;
     const method = (expected: string) => {
       if (request.method !== expected) throw new HttpError(405, 'METHOD_NOT_ALLOWED', `Use ${expected}.`);
     };
@@ -581,18 +754,18 @@ export function createRequestHandler(
     if (path === '/api/atena/usage') {
       method('GET');
       params([]);
-      return { status: 200, body: await store.getAtenaUsage(owner) };
+      return { status: 200, body: await activeStore.getAtenaUsage(owner) };
     }
     if (path === '/api/atena/settings') {
       params([]);
-      if (request.method === 'GET') return { status: 200, body: await store.getAtenaSettings(owner) };
+      if (request.method === 'GET') return { status: 200, body: await activeStore.getAtenaSettings(owner) };
       method('PUT');
-      return { status: 200, body: await store.saveAtenaSettings(owner, await readBody(request)) };
+      return { status: 200, body: await activeStore.saveAtenaSettings(owner, await readBody(request)) };
     }
     if (path === '/api/atena/context') {
       method('GET');
       params(['scope']);
-      return { status: 200, body: await store.getAtenaContext(owner, parseScope(url.searchParams.get('scope'))) };
+      return { status: 200, body: await activeStore.getAtenaContext(owner, parseScope(url.searchParams.get('scope'))) };
     }
     if (path === '/api/atena/messages') {
       params(['scope', 'before']);
@@ -600,11 +773,11 @@ export function createRequestHandler(
       if (request.method === 'GET') {
         const raw = url.searchParams.get('before');
         if (raw !== null && !/^[1-9]\d{0,15}$/.test(raw)) throw new DomainError('VALIDATION_ERROR', 'Cursor inválido.');
-        return { status: 200, body: await store.getAtenaConversation(owner, scope, raw === null ? null : Number(raw)) };
+        return { status: 200, body: await activeStore.getAtenaConversation(owner, scope, raw === null ? null : Number(raw)) };
       }
       method('POST');
       if (url.searchParams.has('before')) throw new DomainError('VALIDATION_ERROR', 'Parâmetro inválido.');
-      return { status: 200, body: await store.sendAtenaMessage(owner, scope, await readBody(request)) };
+      return { status: 200, body: await activeStore.sendAtenaMessage(owner, scope, await readBody(request)) };
     }
     const proposal = /^\/api\/atena\/proposals\/([^/]+)\/(accept|dismiss)$/.exec(path);
     if (proposal) {
@@ -613,16 +786,16 @@ export function createRequestHandler(
       record(await readBody(request, true), []);
       return {
         status: 200,
-        body: await store.decideAtenaProposal(owner, parseScope(url.searchParams.get('scope')), proposal[1], proposal[2] as 'accept' | 'dismiss'),
+        body: await activeStore.decideAtenaProposal(owner, parseScope(url.searchParams.get('scope')), proposal[1], proposal[2] as 'accept' | 'dismiss'),
       };
     }
     if (path === '/api/agents/governance') {
       method('GET'); params([]);
-      return { status: 200, body: await readAgentGovernance(store) };
+      return { status: 200, body: await readAgentGovernance(activeStore) };
     }
     if (path === '/api/agents/dot/credentials') {
       params([]);
-      if (request.method === 'GET') return { status: 200, body: await listDotCredentialsDetailed(store) };
+      if (request.method === 'GET') return { status: 200, body: await listDotCredentialsDetailed(activeStore) };
       method('POST');
       const body = record(await readBody(request, true), ['scopes', 'grants'], [
         'replacesId',
@@ -636,13 +809,16 @@ export function createRequestHandler(
           (body.expiresInDays as number) > 3650)
       )
         throw new DomainError('VALIDATION_ERROR', 'expiresInDays deve ser um inteiro entre 1 e 3650.');
-      const issued = await issueDotCredentialScoped(store, {
+      const issued = await issueDotCredentialScoped(activeStore, {
         replacesId: body.replacesId as string | undefined,
         scopes: body.scopes,
         grants: body.grants,
         expiresInDays: body.expiresInDays as number | undefined,
         revokeOthers: body.revokeOthers === true,
       });
+      if (multiUser && accountSession && typeof issued.token === 'string') {
+        await multiUser.registerMcpToken(issued.token, accountSession.account.id);
+      }
       return { status: 201, body: issued };
     }
     const revoke = /^\/api\/agents\/dot\/credentials\/([^/]+)\/revoke$/.exec(path);
@@ -651,7 +827,7 @@ export function createRequestHandler(
       params([]);
       const body = record(await readBody(request, true), [], ['reason']);
       const credential = await revokeDotCredentialScoped(
-        store,
+        activeStore,
         revoke[1],
         typeof body.reason === 'string' ? body.reason : null,
       );
@@ -668,7 +844,7 @@ export function createRequestHandler(
         throw new DomainError('VALIDATION_ERROR', 'Limite de auditoria inválido.');
       return {
         status: 200,
-        body: await store.getMutationAudit(
+        body: await activeStore.getMutationAudit(
           owner,
           parseScope(url.searchParams.get('scope')),
           rawAfter === null ? 0 : Number(rawAfter),
