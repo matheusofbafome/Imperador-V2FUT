@@ -1,0 +1,44 @@
+{
+  "name": "@imperador/interface-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/primitives.tsx",
+    "./primitives": "./src/primitives.tsx",
+    "./CommandPalette": "./src/CommandPalette.tsx",
+    "./AtenaGuide": "./src/AtenaGuide.tsx",
+    "./controls": "./src/controls.tsx",
+    "./controls.css": "./src/controls.css",
+    "./ImperadorChart": "./src/ImperadorChart.tsx",
+    "./RecordList": "./src/RecordList.tsx",
+    "./chart-options": "./src/chart-options.ts",
+    "./interaction": "./src/interaction.ts",
+    "./useLinkedSelection": "./src/useLinkedSelection.ts",
+    "./useContextPreference": "./src/useContextPreference.ts",
+    "./engine.css": "./src/engine.css",
+    "./command-palette.css": "./src/command-palette.css",
+    "./guide.css": "./src/guide.css",
+    "./chart.css": "./src/chart.css"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@floating-ui/react": "^0.27.16",
+    "@fontsource/inter": "^5.2.5",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "@radix-ui/react-dialog": "^1.1.7",
+    "@radix-ui/react-select": "^2.1.7",
+    "@radix-ui/react-checkbox": "^1.1.5",
+    "@radix-ui/react-switch": "^1.1.4",
+    "@radix-ui/react-slot": "^1.2.0",
+    "cmdk": "^1.1.1",
+    "echarts": "^6.0.0",
+    "lucide-react": "catalog:"
+  }
+}

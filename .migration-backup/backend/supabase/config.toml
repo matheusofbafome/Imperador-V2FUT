@@ -1,0 +1,15 @@
+project_id = "gerenciador-neural"
+
+[auth]
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[functions.gn-api]
+verify_jwt = true
+
+[functions.gn-scheduler]
+verify_jwt = false # Dedicated token is mandatory and checked via service-only RPC.
+
+[functions.gn-intelligence]
+verify_jwt = false # Same private technical credential; never the public browser key.
+

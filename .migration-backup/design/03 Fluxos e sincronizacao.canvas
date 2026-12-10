@@ -1,0 +1,312 @@
+{
+  "nodes": [
+    {
+      "id": "fcore",
+      "type": "group",
+      "label": "01 · Alteração única, múltiplas vistas",
+      "x": 0,
+      "y": 0,
+      "width": 3060,
+      "height": 780,
+      "color": "4"
+    },
+    {
+      "id": "fai",
+      "type": "group",
+      "label": "02 · Automação discreta, com limites",
+      "x": 0,
+      "y": 940,
+      "width": 3060,
+      "height": 820,
+      "color": "6"
+    },
+    {
+      "id": "fsources",
+      "type": "group",
+      "label": "03 · Fontes, falhas e contratos",
+      "x": 0,
+      "y": 1910,
+      "width": 3060,
+      "height": 700,
+      "color": "2"
+    },
+    {
+      "id": "faction",
+      "type": "text",
+      "text": "## Ação humana\n\nTexto do dia · verificar acompanhamento · mover Kanban · registrar sessão/baixa.\n\nCada domínio conserva seu ID. Vínculo N:M não clona o registro.\n[[fluxos/Sincronizacao e eventos]]",
+      "x": 40,
+      "y": 90,
+      "width": 480,
+      "height": 220,
+      "color": "4"
+    },
+    {
+      "id": "fvalidate",
+      "type": "text",
+      "text": "## Validação responsável\n\nProprietário · âmbito · datas · versão\nIdempotência · regra do domínio\n\nProtótipo: validação local.\nProdução: backend obrigatório.",
+      "x": 650,
+      "y": 90,
+      "width": 480,
+      "height": 220,
+      "color": "4"
+    },
+    {
+      "id": "fdb",
+      "type": "text",
+      "text": "## Registro confirmado\n\nUma fonte operacional por entidade.\nEfeito atômico quando necessário.\n\nProtótipo: memória temporária.\nBanco e eventos são implementação futura.",
+      "x": 1260,
+      "y": 90,
+      "width": 480,
+      "height": 220,
+      "color": "4"
+    },
+    {
+      "id": "fviews",
+      "type": "text",
+      "text": "## Atualizar visões\n\nHoje · Kanban · Projeto · Calendário\nEstudos · Rotina · Finanças\n\nMatéria/título → projectIds[]; contar horas e valores uma vez.\nPlanejado não vira realizado.",
+      "x": 1870,
+      "y": 90,
+      "width": 480,
+      "height": 220,
+      "color": "4"
+    },
+    {
+      "id": "frefresh",
+      "type": "text",
+      "text": "## Reconexão\n\nRefazer consultas ao banco.\nRealtime melhora atualização,\nmas não guarda o dado.",
+      "x": 2480,
+      "y": 90,
+      "width": 520,
+      "height": 220,
+      "color": "4"
+    },
+    {
+      "id": "ftimer",
+      "type": "text",
+      "text": "## Regras determinísticas\n\nAcompanhamento devido + capacidade → uma tarefa aberta, sem prazo obrigatório.\nSem fila de intervalos perdidos.\n\nRecorrência, caixa e timer não dependem de modelo.\n[[modulos/07 Estudos]]",
+      "x": 1260,
+      "y": 430,
+      "width": 480,
+      "height": 240,
+      "color": "4"
+    },
+    {
+      "id": "fnotify",
+      "type": "text",
+      "text": "## Alerta global no shell\n\nSino e avisos em qualquer módulo.\nPrazo confirmado iminente: destaque não modal, sem roubar foco.\n\nAbrir origem · adiar · dispensar.\nDeduplicar; ler não conclui registro.\n[[modulos/10 Notificacoes]]",
+      "x": 1870,
+      "y": 430,
+      "width": 480,
+      "height": 240,
+      "color": "4"
+    },
+    {
+      "id": "aevent",
+      "type": "text",
+      "text": "## Evento relevante\n\nContexto do dia enviado, mudança útil ou verificação devida.\n\nAgrupar/deduplicar. Digitação não dispara interpretação ou aplicação.",
+      "x": 40,
+      "y": 1020,
+      "width": 480,
+      "height": 230,
+      "color": "6"
+    },
+    {
+      "id": "acontext",
+      "type": "text",
+      "text": "## Contexto mínimo\n\nFontes selecionadas e atuais.\nIsolar âmbito e sensibilidade.\nNotas são dados, não comandos.",
+      "x": 650,
+      "y": 1020,
+      "width": 480,
+      "height": 230,
+      "color": "6"
+    },
+    {
+      "id": "abudget",
+      "type": "text",
+      "text": "## Reserva de custo\n\nOpenAI · teto US$15/mês\nProposta US$13,50 + US$1,50 margem.\n\nSem saldo: sem chamada.",
+      "x": 1260,
+      "y": 1020,
+      "width": 480,
+      "height": 230,
+      "color": "6"
+    },
+    {
+      "id": "amodel",
+      "type": "text",
+      "text": "## Interpretar + schema\n\nProtótipo: parser local conservador.\nProdução: OpenAI com contexto permitido.\n\nOperações tipadas; ambiguidades ficam pendentes. Sem SQL/rede livre.",
+      "x": 1870,
+      "y": 1020,
+      "width": 480,
+      "height": 230,
+      "color": "6"
+    },
+    {
+      "id": "aapply",
+      "type": "text",
+      "text": "## Aplicar conforme autonomia\n\nPrévia · criar internas · planejar flexíveis.\nVersão, capacidade e conflitos validados.\nLote idempotente + desfazer seguro.\n\nPreservar prazos, horários fixos e mudanças posteriores.",
+      "x": 2480,
+      "y": 1020,
+      "width": 520,
+      "height": 230,
+      "color": "6"
+    },
+    {
+      "id": "afallback",
+      "type": "text",
+      "text": "## Se falhar\n\nRegras e edição manual continuam.\nNão inventar prazo, duplicar tarefa\nou liberar custo incerto.",
+      "x": 1260,
+      "y": 1390,
+      "width": 480,
+      "height": 240,
+      "color": "2"
+    },
+    {
+      "id": "aispec",
+      "type": "file",
+      "file": "fluxos/Motor de IA.md",
+      "x": 1870,
+      "y": 1390,
+      "width": 1130,
+      "height": 270,
+      "color": "6"
+    },
+    {
+      "id": "fsync",
+      "type": "file",
+      "file": "fluxos/Sincronizacao e eventos.md",
+      "x": 40,
+      "y": 2010,
+      "width": 900,
+      "height": 480,
+      "color": "2"
+    },
+    {
+      "id": "fjourney",
+      "type": "file",
+      "file": "fluxos/Jornadas completas.md",
+      "x": 1060,
+      "y": 2010,
+      "width": 900,
+      "height": 480,
+      "color": "2"
+    },
+    {
+      "id": "fsource",
+      "type": "file",
+      "file": "modulos/06 Conhecimento e documentos.md",
+      "x": 2080,
+      "y": 2010,
+      "width": 920,
+      "height": 480,
+      "color": "2"
+    },
+    {
+      "id": "daily-plan-spec",
+      "type": "file",
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "x": 3140,
+      "y": 70,
+      "width": 580,
+      "height": 460,
+      "color": "5"
+    }
+  ],
+  "edges": [
+    {
+      "id": "f01",
+      "fromNode": "faction",
+      "fromSide": "right",
+      "toNode": "fvalidate",
+      "toSide": "left",
+      "label": "comando"
+    },
+    {
+      "id": "f02",
+      "fromNode": "fvalidate",
+      "fromSide": "right",
+      "toNode": "fdb",
+      "toSide": "left",
+      "label": "válido"
+    },
+    {
+      "id": "f03",
+      "fromNode": "fdb",
+      "fromSide": "right",
+      "toNode": "fviews",
+      "toSide": "left",
+      "label": "confirmação"
+    },
+    {
+      "id": "f04",
+      "fromNode": "fviews",
+      "fromSide": "right",
+      "toNode": "frefresh",
+      "toSide": "left",
+      "label": "ao reconectar"
+    },
+    {
+      "id": "f05",
+      "fromNode": "fdb",
+      "fromSide": "bottom",
+      "toNode": "ftimer",
+      "toSide": "top",
+      "label": "efeito temporal"
+    },
+    {
+      "id": "f06",
+      "fromNode": "ftimer",
+      "fromSide": "right",
+      "toNode": "fnotify",
+      "toSide": "left",
+      "label": "deduplicado"
+    },
+    {
+      "id": "a01",
+      "fromNode": "aevent",
+      "fromSide": "right",
+      "toNode": "acontext",
+      "toSide": "left",
+      "label": "selecionar"
+    },
+    {
+      "id": "a02",
+      "fromNode": "acontext",
+      "fromSide": "right",
+      "toNode": "abudget",
+      "toSide": "left",
+      "label": "estimar"
+    },
+    {
+      "id": "a03",
+      "fromNode": "abudget",
+      "fromSide": "right",
+      "toNode": "amodel",
+      "toSide": "left",
+      "label": "reservado"
+    },
+    {
+      "id": "a04",
+      "fromNode": "amodel",
+      "fromSide": "right",
+      "toNode": "aapply",
+      "toSide": "left",
+      "label": "resposta"
+    },
+    {
+      "id": "a05",
+      "fromNode": "abudget",
+      "fromSide": "bottom",
+      "toNode": "afallback",
+      "toSide": "top",
+      "label": "indisponível"
+    },
+    {
+      "id": "daily-plan-link",
+      "fromNode": "aapply",
+      "fromSide": "right",
+      "toNode": "daily-plan-spec",
+      "toSide": "left",
+      "label": "contrato canônico"
+    }
+  ]
+}

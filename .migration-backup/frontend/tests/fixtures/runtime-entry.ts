@@ -1,0 +1,15 @@
+import shell from '../../src/runtime/shell.html?raw';
+import {createEmptyState} from '../../src/data/adapter';
+import {mountRuntime} from '../../src/runtime/load';
+import '../../src/runtime/styles.css';
+import '../../src/production.css';
+import {mountVisualChoices} from '../../src/features/visual-choices';
+import '../../src/features/visual-choices/styles.css';
+window.GNProduction={timezone:'Europe/Paris'};
+document.getElementById('root')!.innerHTML=shell;
+const state=createEmptyState('2030-04-05');
+const bridge={paused:false,check(){},attach(){},notice(fn:()=>void){fn();},updatePassword(){}};
+const context=mountRuntime({state,projects:[],today:'2030-04-05',bridge,signOut:async()=>{}});
+const visualChoices=mountVisualChoices(document.getElementById('root')!);
+context.renderHooks.push(visualChoices.refresh);
+(window as any).__TEST_CONTEXT__=context;

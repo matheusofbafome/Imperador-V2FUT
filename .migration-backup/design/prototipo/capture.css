@@ -1,0 +1,12 @@
+/* Captura usa os controles e a janela XP existentes. */
+#capture-form{min-width:0}
+#capture-form .form-field,#capture-fields{min-width:0}
+#capture-form input,#capture-form select,#capture-form textarea{max-width:100%;min-width:0}
+.capture-context{margin:0 0 14px;color:#4b5665;font-size:12px}
+.capture-note{font-size:12px;line-height:1.5;color:#58616e;margin:4px 0 12px;overflow-wrap:anywhere}
+.capture-projects{border:1px solid #c3c0b2;background:#fffef8;border-radius:3px;padding:10px 12px;margin:4px 0 12px;min-width:0;max-height:180px;overflow:auto}
+.capture-projects legend{font-size:12px;font-weight:700;padding:0 4px}
+.capture-projects .checkbox-line{font-size:12px;overflow-wrap:anywhere;align-items:flex-start}
+.capture-projects input{flex:0 0 auto}
+#capture-error:empty{display:none}
+@media(max-width:560px){#capture-form .form-grid{grid-template-columns:minmax(0,1fr)}.capture-context,.capture-note,.capture-projects .checkbox-line{font-size:12px}}

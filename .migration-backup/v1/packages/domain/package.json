@@ -1,0 +1,4 @@
+{
+  "name": "@imperador/domain", "version": "1.0.0", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts" }, "dependencies": { "@imperador/contracts": "1.0.0" }
+}

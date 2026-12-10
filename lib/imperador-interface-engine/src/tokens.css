@@ -1,0 +1,102 @@
+.engine-theme,
+.engine-host {
+  /* Imperador V1.1 — Cockpit Tático: obsidian precision, graphite panels, luminous mint-emerald & semantic telemetry accents. */
+  --color-bg: #080c11;
+  --color-aura: #15372c;
+  --color-surface: #101720;
+  --color-surface-hover: #141e29;
+  --color-rail-bg: #0b1118;
+  --color-topbar-bg: #080c11e8;
+  --color-muted: #0d141c;
+  --color-ink: #e9f0f5;
+  --color-secondary: #91a2ae;
+  --color-border: #263442;
+  --color-border-strong: #3a5060;
+  --color-accent: #6ce5aa;
+  --color-accent-hover: #89efba;
+  --color-accent-soft: #143326;
+  --color-on-accent: #092016;
+  --color-skeleton: #182330;
+  --color-focus: #6ce5aa;
+  --color-error: #f87171;
+  --color-error-soft: #361b20;
+  --color-overlay: #03070bd9;
+  /* Semantic status & module accents: paired with text/icon/outline, never color alone. */
+  --color-success: #6ce5aa;
+  --color-success-soft: #143326;
+  --color-warning: #e9bd71;
+  --color-warning-soft: #362b1d;
+  --color-danger: #f87171;
+  --color-danger-soft: #361b20;
+  --color-info: #79c8e8;
+  --color-info-soft: #142e3b;
+  --color-focus-mode: #b39af5;
+  --color-focus-mode-soft: #241b38;
+  --color-neutral: #91a2ae;
+  --color-neutral-soft: #192430;
+  --color-disabled-ink: #627583;
+  --color-disabled-surface: #0d141c;
+  --color-tooltip-bg: #e9f0f5;
+  --color-tooltip-text: #080c11;
+  --color-clear: transparent;
+  --color-current: currentColor;
+  /* Chart tokens resolved for dark cockpit canvas. */
+  --chart-muted: #627583;
+  --chart-tooltip-bg: #141e29;
+  --chart-tooltip-text: #e9f0f5;
+  --chart-grid-opacity: 0.14;
+  --chart-area-opacity: 0.12;
+  --chart-font-size: 11px;
+  --font-sans: 'Manrope', 'Inter', sans-serif;
+  --font-display: 'Manrope', 'Inter', sans-serif;
+  --font-mono: 'DM Mono', 'JetBrains Mono', monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  /* Single-line controls share one locked height. */
+  --control-height: 36px;
+  --text-label: 0.75rem;
+  --text-meta: 0.8125rem;
+  --text-body: 0.875rem;
+  --text-lead: 1rem;
+  --text-section: 1.0625rem;
+  --text-title: clamp(1.5rem, 1.2rem + 0.7vw, 2rem);
+  --text-kpi: 1.75rem;
+  --text-display: clamp(3.25rem, 2.25rem + 3vw, 5.25rem);
+  --leading-tight: 1.18;
+  --leading-snug: 1.4;
+  --leading-body: 1.6;
+  /* Layout: shell rail, workspace gutters and page widths per screen type. */
+  --layout-rail: 232px;
+  --layout-rail-collapsed: 64px;
+  --layout-gutter: clamp(var(--space-5), 1rem + 1vw, var(--space-8));
+  --layout-wide: 100rem;
+  --layout-split: 90rem;
+  --layout-reading: 60rem;
+  --layout-form: 46rem;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --elevation-flat: none;
+  --elevation-raised: 0 1px 0 #ffffff0a inset, 0 12px 24px -18px #000000;
+  --elevation-floating: 0 1px 0 #ffffff14 inset, 0 24px 60px -12px #000000cc;
+  --motion-fast: 150ms;
+  --motion-chart: 200ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .engine-theme,
+  .engine-host {
+    --motion-fast: 0ms;
+    --motion-chart: 0ms;
+  }
+}

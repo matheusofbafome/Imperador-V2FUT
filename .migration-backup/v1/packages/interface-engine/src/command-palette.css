@@ -1,0 +1,153 @@
+.engine-command-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  min-height: 36px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--color-secondary);
+  background: var(--color-surface);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease),
+    color var(--motion-fast) var(--motion-ease);
+}
+.engine-command-trigger:hover {
+  border-color: var(--color-accent);
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+.engine-command-trigger kbd,
+.engine-command-footer kbd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  padding: 1px var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-muted);
+}
+.engine-command-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: var(--color-overlay);
+}
+.engine-command-dialog {
+  position: fixed;
+  inset-block-start: 14vh;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: min(38rem, calc(100vw - var(--space-8)));
+  max-block-size: 76vh;
+  z-index: 81;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--elevation-floating);
+  overflow: hidden;
+}
+.engine-command-search {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-secondary);
+}
+.engine-command-search [cmdk-input] {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-1);
+  border: 0;
+  outline: 0;
+  background: var(--color-clear);
+  color: var(--color-ink);
+  font-size: 14px;
+}
+.engine-command-search [cmdk-input]::placeholder {
+  color: var(--color-secondary);
+}
+.engine-command-close {
+  display: flex;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-clear);
+  color: var(--color-secondary);
+}
+.engine-command-close:hover {
+  background: var(--color-muted);
+}
+.engine-command-dialog :is(button, input) {
+  font-family: var(--font-sans);
+}
+.engine-command-close {
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.engine-command-trigger:focus-visible,
+.engine-command-close:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: var(--space-1);
+}
+.engine-command-dialog [cmdk-list] {
+  max-block-size: 52vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--space-2);
+  padding: var(--space-2);
+}
+.engine-command-dialog [cmdk-group-heading] {
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-secondary);
+}
+.engine-command-dialog [cmdk-item] {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--color-clear);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+.engine-command-dialog [cmdk-item][data-selected='true'] {
+  background: var(--color-accent-soft);
+  border-color: var(--color-border-strong);
+}
+.engine-command-current {
+  display: flex;
+  color: var(--color-accent);
+}
+.engine-command-dialog [cmdk-empty] {
+  padding: var(--space-6) var(--space-3);
+  font-size: 13px;
+  color: var(--color-secondary);
+}
+.engine-command-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+  font-size: 10px;
+  color: var(--color-secondary);
+}
+.engine-command-footer kbd {
+  margin-inline-end: var(--space-1);
+}
+@media (max-width: 40rem) {
+  .engine-command-trigger kbd {
+    display: none;
+  }
+}

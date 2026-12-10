@@ -1,0 +1,104 @@
+/* Frente 1 — conclusão formal: decisões por pendência (só layout; controles vêm do Motor). */
+.project-closure-decisions {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-border);
+}
+.project-closure-decisions .task-plan-row > label {
+  display: grid;
+  gap: var(--space-1);
+  line-height: 1.4;
+}
+/* G4 — lista de projetos (auditoria takes 03–06): situação em chip textual e progresso de
+   tarefas rotulado (contagem registrada, sem inferir conclusão do objetivo). */
+.project-state-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--space-3);
+  min-block-size: 24px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.project-state-chip[data-state='active'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.project-state-chip[data-state='completed'] {
+  border-color: var(--color-success);
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+.project-state-chip[data-state='archived'],
+.project-state-chip[data-state='paused'] {
+  border-style: dashed;
+  color: var(--color-secondary);
+}
+.project-task-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.project-task-bar {
+  display: inline-block;
+  inline-size: 6.5rem;
+  block-size: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.project-task-bar > span {
+  display: block;
+  block-size: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+.project-task-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+}
+/* G4 — barra de filtros das listas: busca sempre visível e contagem no fim. */
+.task-toolbar > .actions > .field-help {
+  margin: 0;
+}
+.project-task-bar > span[data-step='0'] {
+  inline-size: 0%;
+}
+.project-task-bar > span[data-step='1'] {
+  inline-size: 10%;
+}
+.project-task-bar > span[data-step='2'] {
+  inline-size: 20%;
+}
+.project-task-bar > span[data-step='3'] {
+  inline-size: 30%;
+}
+.project-task-bar > span[data-step='4'] {
+  inline-size: 40%;
+}
+.project-task-bar > span[data-step='5'] {
+  inline-size: 50%;
+}
+.project-task-bar > span[data-step='6'] {
+  inline-size: 60%;
+}
+.project-task-bar > span[data-step='7'] {
+  inline-size: 70%;
+}
+.project-task-bar > span[data-step='8'] {
+  inline-size: 80%;
+}
+.project-task-bar > span[data-step='9'] {
+  inline-size: 90%;
+}
+.project-task-bar > span[data-step='10'] {
+  inline-size: 100%;
+}

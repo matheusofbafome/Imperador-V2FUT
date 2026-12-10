@@ -1,0 +1,35 @@
+kind = "web"
+previewPath = "/"
+title = "Imperador V1.1 — Cockpit Tático"
+description = "Aplicação web completa do Imperador V1.1 construída a partir do design Cockpit Tático, com gestão de Projetos, Tarefas, Calendário, Estudos FSRS, Financeiro, Pomodoro e Atena em contextos Pessoal e Profissional."
+version = "1.0.0"
+id = "artifacts/imperador-cockpit"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 20561
+
+[services.development]
+run = "pnpm --filter @workspace/imperador-cockpit run dev"
+
+[services.production]
+serve = "static"
+publicDir = "artifacts/imperador-cockpit/dist/public"
+
+[services.production.build]
+args = [ "pnpm", "--filter", "@workspace/imperador-cockpit", "run", "build" ]
+
+[services.production.build.env]
+NODE_ENV = "production"
+PORT = "20561"
+BASE_PATH = "/"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "20561"
+BASE_PATH = "/"

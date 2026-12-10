@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "endpoint": "gn-api",
+  "bootstrap": {
+    "method": "GET",
+    "path": "/bootstrap"
+  },
+  "command": {
+    "method": "POST",
+    "path": "/command"
+  },
+  "scopes": [
+    "pessoal",
+    "profissional"
+  ],
+  "entityKinds": [
+    "project",
+    "project_section",
+    "project_relation",
+    "project_event",
+    "milestone",
+    "task",
+    "task_view",
+    "task_batch",
+    "followup",
+    "followup_policy",
+    "followup_deferred",
+    "day_context",
+    "day_plan",
+    "planning_batch",
+    "day_block",
+    "daily_review",
+    "automation",
+    "notification",
+    "source",
+    "knowledge_import",
+    "study_subject",
+    "study_program",
+    "study_material",
+    "study_schedule",
+    "study_plan",
+    "study_log",
+    "active_focus",
+    "study_review",
+    "study_review_log",
+    "routine",
+    "routine_occurrence",
+    "routine_log",
+    "routine_batch",
+    "health_checkin",
+    "health_factor",
+    "health_preferences",
+    "finance_account",
+    "finance_category",
+    "finance_obligation",
+    "finance_series",
+    "finance_transaction",
+    "finance_operation",
+    "finance_budget",
+    "finance_budget_operation",
+    "finance_planning",
+    "runtime_preferences",
+    "health_batch"
+  ],
+  "limits": {
+    "requestBytes": 2097152,
+    "changes": 500,
+    "entityBytes": 262144,
+    "entities": 20000,
+    "idLength": 160
+  },
+  "commandShape": {
+    "operationId": "stable UUID or deterministic string",
+    "baseRevision": 0,
+    "scope": "pessoal",
+    "changes": [
+      {
+        "op": "put",
+        "kind": "project",
+        "id": "stable-id",
+        "expectedVersion": null,
+        "data": {}
+      }
+    ],
+    "finance": [],
+    "reason": "optional short action label"
+  },
+  "financeIntent": {
+    "type": "settle|transfer|reverse|cancel",
+    "id": "stable operation id",
+    "input": {}
+  },
+  "operations": [
+    "put",
+    "delete"
+  ],
+  "deletion": "tombstone; immutable histories/financial records cannot be deleted",
+  "bootstrapShape": {
+    "schemaVersion": 1,
+    "revision": 0,
+    "serverTime": "ISO UTC",
+    "entities": [],
+    "capabilities": {
+      "private": true,
+      "openai": false
+    }
+  },
+  "entityShape": {
+    "id": "text",
+    "kind": "enum",
+    "scope": "pessoal|profissional",
+    "area": "text",
+    "version": 1,
+    "data": {},
+    "deleted": false,
+    "updatedAt": "ISO UTC"
+  },
+  "responseShape": {
+    "operationId": "text",
+    "revision": 1,
+    "entities": [],
+    "replayed": false
+  },
+  "errors": [
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "INVALID_COMMAND",
+    "INVALID_ENTITY",
+    "INVALID_REFERENCE",
+    "SCOPE_MISMATCH",
+    "STALE_VERSION",
+    "IDEMPOTENCY_CONFLICT",
+    "INVARIANT_VIOLATION",
+    "NOT_FOUND",
+    "RATE_LIMITED",
+    "SERVER_ERROR",
+    "PROJECT_GOAL_WARNING"
+  ]
+}

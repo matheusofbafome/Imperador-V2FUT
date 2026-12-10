@@ -1,0 +1,98 @@
+/* Item 4 — Pomodoro e Lazer: só layout; componentes vêm do Motor de Interface. */
+.focus-stack {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+/* G6 — takes 48–50: o cronômetro é o centro da tela; modos visíveis e segmentados. */
+.focus-clock,
+.focus-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-8) var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-hover);
+  text-align: center;
+}
+.focus-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-display);
+  font-weight: 600;
+  color: var(--color-ink);
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.focus-segment {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 500;
+}
+.focus-segment[data-kind='focus'] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+.focus-segment[data-kind='leisure'] {
+  border-color: var(--color-info);
+  background: var(--color-info-soft);
+  color: var(--color-info);
+}
+.focus-start {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 44rem;
+  margin-inline: auto;
+}
+.focus-modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2);
+}
+.focus-mode-help {
+  margin: 0;
+  text-align: center;
+}
+.record-form .focus-start-fields > label {
+  margin-block-start: 0;
+}
+.focus-start-actions {
+  justify-content: center;
+  margin-block-start: var(--space-2);
+}
+.focus-start-actions .field-help {
+  flex-basis: 100%;
+  text-align: center;
+}
+.focus-actions {
+  flex-wrap: wrap;
+}
+.focus-gap p {
+  margin: 0;
+}
+.focus-totals .engine-grid[data-layout='stats'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 960px) {
+  .focus-totals .engine-grid[data-layout='stats'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Percurso visual: rótulo acima do campo, com respiro para o anel de foco. */
+.focus-completion-field {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-3) var(--space-4);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}

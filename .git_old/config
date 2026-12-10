@@ -1,0 +1,28 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = true
+[remote "gitsafe-backup"]
+	url = git://gitsafe:5418/backup.git
+	fetch = +refs/heads/*:refs/remotes/gitsafe-backup/*
+	skipFetchAll = true
+	lfsurl = http://gitsafe:5419
+[remote "origin"]
+	url = https://github.com/matheusofbafome/Imperador-V2FUT.git
+	fetch = +refs/heads/*:refs/remotes/origin/*
+[branch "main"]
+	remote = origin
+	merge = refs/heads/codex/v1-private
+[lfs "http://gitsafe:5419"]
+	locksverify = false
+[remote "subrepl-shared"]
+	url = git+ssh://git@ssh.archer.replit.dev:/home/runner/workspace
+	fetch = +refs/heads/*:refs/remotes/subrepl-shared/*
+	lfsurl = ssh://git@ssh.archer.replit.dev/home/runner/workspace
+[lfs]
+	repositoryformatversion = 0
+[lfs "https://github.com/matheusofbafome/gerenciador-neural.git/info/lfs"]
+	access = basic
+[lfs "https://github.com/matheusofbafome/Imperador-V2FUT.git/info/lfs"]
+	access = basic

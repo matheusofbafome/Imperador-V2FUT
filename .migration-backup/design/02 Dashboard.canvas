@@ -1,0 +1,294 @@
+{
+  "nodes": [
+    {
+      "id": "djanela",
+      "type": "group",
+      "label": "Central de Tarefas · wireframe desktop",
+      "x": 0,
+      "y": 0,
+      "width": 1680,
+      "height": 1600,
+      "color": "5"
+    },
+    {
+      "id": "dpassos",
+      "type": "group",
+      "label": "O dia, passo a passo",
+      "x": 1860,
+      "y": 0,
+      "width": 900,
+      "height": 1440,
+      "color": "4"
+    },
+    {
+      "id": "destados",
+      "type": "group",
+      "label": "Estados e adaptação",
+      "x": 0,
+      "y": 1820,
+      "width": 2760,
+      "height": 630,
+      "color": "2"
+    },
+    {
+      "id": "dtitle",
+      "type": "text",
+      "text": "## Tarefas — Central\n\nÍcone autoral · moldura Luna · controles de apresentação\n\n**Tema XP, comportamento web**",
+      "x": 40,
+      "y": 60,
+      "width": 1600,
+      "height": 120,
+      "color": "5"
+    },
+    {
+      "id": "dnav",
+      "type": "text",
+      "text": "## Shell compartilhado\n\nVoltar · Início · Captura rápida · busca · contexto\n**Nova tarefa (D01)** no cabeçalho da Central.",
+      "x": 40,
+      "y": 210,
+      "width": 1600,
+      "height": 110,
+      "color": "5"
+    },
+    {
+      "id": "dside",
+      "type": "text",
+      "text": "## Módulos de Tarefas\n\nCentral\nEntrada\nExecução\nAgenda\nAcompanhamentos\nRevisão\nAutomação\n\nÍcone + nome, foco visível\n\n[[sistemas/tarefas/00 Sistema de tarefas]]",
+      "x": 40,
+      "y": 350,
+      "width": 270,
+      "height": 1080,
+      "color": "5"
+    },
+    {
+      "id": "dhead",
+      "type": "text",
+      "text": "## Central de tarefas\n\nComeçar dia · Encerrar dia (opcionais)\n\nEntrada · Hoje · Prazos vencidos · Replanejar\nContagens abrem os recortes responsáveis.\n\n[[modulos/01 Dashboard]]",
+      "x": 350,
+      "y": 350,
+      "width": 1290,
+      "height": 160,
+      "color": "5"
+    },
+    {
+      "id": "dnext",
+      "type": "text",
+      "text": "## Próxima ação\n\nTarefa pronta · projeto · estimativa\nPrazo/meta e execução separados.\nComeçar/Concluir · Ver detalhes\n\n[[modulos/03 Tarefas]]",
+      "x": 350,
+      "y": 540,
+      "width": 820,
+      "height": 190,
+      "color": "4"
+    },
+    {
+      "id": "dlist",
+      "type": "text",
+      "text": "## Hoje\n\nAté cinco tarefas dos mesmos registros.\nNome do projeto abre o espaço Projetos (D08).\nAbrir tarefa · Ver execução\n\nDia planejado não é prazo.\n[[modulos/03 Tarefas]]",
+      "x": 350,
+      "y": 760,
+      "width": 820,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "dagenda",
+      "type": "text",
+      "text": "## Prazos confirmados\n\nTarefas abertas ordenadas pelo prazo.\nRisco visível; abrir o detalhe pelo mesmo ID.\n\nRevisar → Revisão\n[[modulos/03 Tarefas]]",
+      "x": 1200,
+      "y": 540,
+      "width": 440,
+      "height": 280,
+      "color": "5"
+    },
+    {
+      "id": "dprojects",
+      "type": "text",
+      "text": "## Agenda das tarefas\n\nHorários de tarefas, blocos e marcos.\nAbrir → origem responsável.\n\nAgenda completa integra outros tipos.\n[[modulos/04 Calendario]]",
+      "x": 1200,
+      "y": 850,
+      "width": 440,
+      "height": 260,
+      "color": "5"
+    },
+    {
+      "id": "dreflection",
+      "type": "text",
+      "text": "## Como será seu dia?\n\nContexto opcional → Organizar meu dia → prévia / efeitos conforme autonomia.\n\n[[fluxos/Acompanhamentos e plano do dia]]",
+      "x": 350,
+      "y": 1110,
+      "width": 1290,
+      "height": 280,
+      "color": "2"
+    },
+    {
+      "id": "dbar",
+      "type": "text",
+      "text": "## Barra inferior\n\nIniciar · Tarefas · Projetos · Financeiro · Estudos · Saúde · Rotina · Conhecimento\nSino e relógio globais · [[visual/Sistema visual]]",
+      "x": 40,
+      "y": 1450,
+      "width": 1600,
+      "height": 110,
+      "color": "5"
+    },
+    {
+      "id": "dp1",
+      "type": "text",
+      "text": "## 1 · Orientar\n\nVer prazo, pendências e próxima ação.\nComeçar dia é opcional; não exige configurar tudo.",
+      "x": 1910,
+      "y": 80,
+      "width": 800,
+      "height": 170,
+      "color": "4"
+    },
+    {
+      "id": "dp2",
+      "type": "text",
+      "text": "## 2 · Executar\n\nEntrada → organizar → Execução.\nAbrir tarefa → agir → registrar conclusão.\nMesma identidade em todas as telas.",
+      "x": 1910,
+      "y": 340,
+      "width": 800,
+      "height": 170,
+      "color": "4"
+    },
+    {
+      "id": "dp3",
+      "type": "text",
+      "text": "## 3 · Organizar e replanejar\n\nMeu dia → prévia / aplicação / desfazer.\nRevisão distingue prazo vencido de plano perdido.\n[[fluxos/Acompanhamentos e plano do dia]]",
+      "x": 1910,
+      "y": 600,
+      "width": 800,
+      "height": 170,
+      "color": "4"
+    },
+    {
+      "id": "dp4",
+      "type": "text",
+      "text": "## 4 · Encerrar\n\nRevisar pendências selecionadas e flexíveis.\nNão transferir tudo automaticamente para amanhã.\n[[fluxos/Roteiro de avaliacao]]",
+      "x": 1910,
+      "y": 860,
+      "width": 800,
+      "height": 170,
+      "color": "4"
+    },
+    {
+      "id": "dsource",
+      "type": "file",
+      "file": "modulos/01 Dashboard.md",
+      "x": 1910,
+      "y": 1120,
+      "width": 800,
+      "height": 230,
+      "color": "4"
+    },
+    {
+      "id": "derror",
+      "type": "text",
+      "text": "## Falha e ausência de dados\n\nVazio oferece ação específica.\nTexto ambíguo permanece pendente.\nConflito conserva edição humana.\nSem rede: consulta, sem aplicar.\nParser local; OpenAI não conectada.",
+      "x": 40,
+      "y": 1900,
+      "width": 840,
+      "height": 450,
+      "color": "2"
+    },
+    {
+      "id": "dmobile",
+      "type": "text",
+      "text": "## Celular\n\nAtenção → próxima ação → Hoje → contexto diário → prazos/agenda → revisão/automação.\n\nFaixa de módulos e Iniciar mantêm acesso.\nBarra de sete espaços rola internamente.\n[[visual/Sistema visual]]",
+      "x": 960,
+      "y": 1900,
+      "width": 840,
+      "height": 450,
+      "color": "2"
+    },
+    {
+      "id": "dvisual",
+      "type": "file",
+      "file": "visual/Sistema visual.md",
+      "x": 1880,
+      "y": 1900,
+      "width": 840,
+      "height": 450,
+      "color": "2"
+    },
+    {
+      "id": "daily-plan-spec",
+      "type": "file",
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "x": 2840,
+      "y": 70,
+      "width": 580,
+      "height": 460,
+      "color": "5"
+    },
+    {
+      "id": "dreview",
+      "type": "text",
+      "x": 1200,
+      "y": 1140,
+      "width": 440,
+      "height": 250,
+      "color": "4",
+      "text": "## Revisão e Automação\n\nBloqueadas → origem do impedimento\nAutomação local → propostas e política\n\n[[sistemas/tarefas/00 Sistema de tarefas]]"
+    },
+    {
+      "id": "dother-spaces",
+      "type": "text",
+      "x": 2840,
+      "y": 600,
+      "width": 580,
+      "height": 410,
+      "color": "3",
+      "text": "## Destinos próprios\n\nD08: tarefa → espaço Projetos\nD09 / D10: Rotina · Inspiração\nD11: Saúde · Check-in\n\nEsses destinos não são painéis da Central. Personalização avançada permanece futura.\n\n[[modulos/02 Projetos]]\n[[modulos/05 Rotina e espiritualidade]]\n[[modulos/09 Saude e humor]]"
+    }
+  ],
+  "edges": [
+    {
+      "id": "d01",
+      "fromNode": "dp1",
+      "fromSide": "bottom",
+      "toNode": "dp2",
+      "toSide": "top",
+      "label": "seguir"
+    },
+    {
+      "id": "d02",
+      "fromNode": "dp2",
+      "fromSide": "bottom",
+      "toNode": "dp3",
+      "toSide": "top",
+      "label": "se necessário"
+    },
+    {
+      "id": "d03",
+      "fromNode": "dp3",
+      "fromSide": "bottom",
+      "toNode": "dp4",
+      "toSide": "top",
+      "label": "fechar o dia"
+    },
+    {
+      "id": "d04",
+      "fromNode": "dnext",
+      "fromSide": "bottom",
+      "toNode": "dlist",
+      "toSide": "top",
+      "label": "mesma tarefa"
+    },
+    {
+      "id": "daily-plan-link",
+      "fromNode": "dp3",
+      "fromSide": "right",
+      "toNode": "daily-plan-spec",
+      "toSide": "left",
+      "label": "contrato canônico"
+    },
+    {
+      "id": "dproject-origin",
+      "fromNode": "dlist",
+      "fromSide": "right",
+      "toNode": "dother-spaces",
+      "toSide": "left",
+      "label": "vínculo abre o sistema responsável"
+    }
+  ]
+}

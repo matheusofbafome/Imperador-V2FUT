@@ -1,0 +1,101 @@
+/* Item 6 — entrada hospedada e segurança da conta. Só tokens do motor; sem sombras pesadas. */
+.auth-page {
+  display: grid;
+  place-items: start center;
+  min-block-size: 100dvh;
+  padding: var(--space-16) var(--space-6);
+  background:
+    radial-gradient(circle at 50% 0%, var(--color-accent-soft), var(--color-clear) 42rem),
+    var(--color-bg);
+}
+.auth-column {
+  display: grid;
+  gap: var(--space-6);
+  inline-size: min(100%, 30rem);
+}
+.auth-brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.auth-brand small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-secondary);
+}
+.auth-form {
+  display: grid;
+  gap: var(--space-2);
+}
+.auth-form label {
+  display: grid;
+  gap: var(--space-2);
+}
+.record-form .auth-row,
+.auth-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+.auth-error {
+  margin: 0;
+  color: var(--color-error);
+}
+.auth-steps {
+  margin: 0 0 var(--space-2);
+  padding-inline-start: var(--space-6);
+  display: grid;
+  gap: var(--space-1);
+}
+.auth-secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.auth-secret code {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+  word-break: break-all;
+}
+.auth-uri {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+.auth-status {
+  margin: 0 0 var(--space-4);
+  font-weight: 600;
+  color: var(--color-secondary);
+}
+.auth-status[data-state='on'] {
+  color: var(--color-accent);
+}
+.auth-panels {
+  display: grid;
+  gap: var(--space-6);
+}
+
+/* G5 — código QR do TOTP (gerado localmente): módulos na tinta sobre o fundo, alto contraste. */
+.auth-qr {
+  display: block;
+  width: 192px;
+  height: 192px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+}
+.auth-qr-bg {
+  fill: var(--color-bg);
+}
+.auth-qr-cells {
+  fill: var(--color-ink);
+}

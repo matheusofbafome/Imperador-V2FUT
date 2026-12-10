@@ -1,0 +1,330 @@
+{
+  "nodes": [
+    {
+      "id": "intro",
+      "type": "text",
+      "x": 0,
+      "y": -380,
+      "width": 1340,
+      "height": 190,
+      "text": "# Sistema de Tarefas\n\nSete módulos no mesmo espaço XP. Projetos possui seu próprio espaço. Os vínculos preservam o mesmo ID.\n\n[[sistemas/tarefas/00 Sistema de tarefas]]",
+      "color": "5"
+    },
+    {
+      "id": "source",
+      "type": "file",
+      "x": 1440,
+      "y": -380,
+      "width": 560,
+      "height": 190,
+      "file": "sistemas/tarefas/00 Sistema de tarefas.md",
+      "color": "5"
+    },
+    {
+      "id": "central",
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 440,
+      "height": 230,
+      "text": "## Central\n\nEscolher a próxima ação; abrir o contexto diário.\n\n[[modulos/01 Dashboard.md]]",
+      "color": "5"
+    },
+    {
+      "id": "inbox",
+      "type": "text",
+      "x": 480,
+      "y": 0,
+      "width": 440,
+      "height": 230,
+      "text": "## Entrada\n\nCapturar e organizar antes da execução.\n\n[[modulos/03 Tarefas.md]]",
+      "color": "5"
+    },
+    {
+      "id": "execution",
+      "type": "text",
+      "x": 960,
+      "y": 0,
+      "width": 440,
+      "height": 230,
+      "text": "## Execução\n\nQuadro/Lista, filtros, vistas e seleção explícita.\n\n[[modulos/03 Tarefas.md]]",
+      "color": "5"
+    },
+    {
+      "id": "calendar",
+      "type": "text",
+      "x": 1440,
+      "y": 0,
+      "width": 440,
+      "height": 230,
+      "text": "## Agenda\n\nMês/semana; abrir o registro responsável.\n\n[[modulos/04 Calendario.md]]",
+      "color": "4"
+    },
+    {
+      "id": "followups",
+      "type": "text",
+      "x": 0,
+      "y": 340,
+      "width": 440,
+      "height": 230,
+      "text": "## Acompanhamentos\n\nVerificar quando devido; conservar uma ação aberta.\n\n[[fluxos/Acompanhamentos e plano do dia.md]]",
+      "color": "4"
+    },
+    {
+      "id": "review",
+      "type": "text",
+      "x": 480,
+      "y": 340,
+      "width": 440,
+      "height": 230,
+      "text": "## Revisão\n\nDecidir sobre pendências, bloqueios, arquivo e cancelamento.\n\n[[modulos/03 Tarefas.md]]",
+      "color": "5"
+    },
+    {
+      "id": "automation",
+      "type": "text",
+      "x": 960,
+      "y": 340,
+      "width": 440,
+      "height": 230,
+      "text": "## Automação\n\nPolítica, fonte, propostas e histórico reversível.\n\n[[sistemas/tarefas/00 Sistema de tarefas.md]]",
+      "color": "5"
+    },
+    {
+      "id": "projects",
+      "type": "file",
+      "x": 2050,
+      "y": 0,
+      "width": 560,
+      "height": 420,
+      "file": "modulos/02 Projetos.md",
+      "color": "3"
+    },
+    {
+      "id": "record",
+      "type": "file",
+      "x": 0,
+      "y": 790,
+      "width": 590,
+      "height": 360,
+      "file": "modulos/03 Tarefas.md",
+      "color": "5"
+    },
+    {
+      "id": "day",
+      "type": "file",
+      "x": 650,
+      "y": 790,
+      "width": 590,
+      "height": 360,
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "color": "4"
+    },
+    {
+      "id": "visual",
+      "type": "file",
+      "x": 1300,
+      "y": 790,
+      "width": 590,
+      "height": 360,
+      "file": "visual/Sistema visual.md",
+      "color": "6"
+    },
+    {
+      "id": "evaluation",
+      "type": "file",
+      "x": 2050,
+      "y": 790,
+      "width": 560,
+      "height": 360,
+      "file": "fluxos/Roteiro de avaliacao.md",
+      "color": "2"
+    },
+    {
+      "id": "boundaries",
+      "type": "text",
+      "x": 1440,
+      "y": 340,
+      "width": 560,
+      "height": 300,
+      "text": "## Registros compartilhados\n\nTarefa → detalhe único\nProjeto → espaço Projetos\nEstudo, conta ou ocorrência → área responsável\n\nÂmbito pessoal/profissional permanece independente do espaço.\n\n[[fluxos/Sincronizacao e eventos]]",
+      "color": "2"
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge-1",
+      "fromNode": "intro",
+      "fromSide": "right",
+      "toNode": "source",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "definição responsável"
+    },
+    {
+      "id": "edge-2",
+      "fromNode": "central",
+      "fromSide": "right",
+      "toNode": "inbox",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "organizar captura"
+    },
+    {
+      "id": "edge-3",
+      "fromNode": "inbox",
+      "fromSide": "right",
+      "toNode": "execution",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "mesma tarefa"
+    },
+    {
+      "id": "edge-4",
+      "fromNode": "execution",
+      "fromSide": "right",
+      "toNode": "calendar",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "planejar / abrir origem"
+    },
+    {
+      "id": "edge-5",
+      "fromNode": "central",
+      "fromSide": "bottom",
+      "toNode": "followups",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "próxima verificação"
+    },
+    {
+      "id": "edge-6",
+      "fromNode": "execution",
+      "fromSide": "bottom",
+      "toNode": "review",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "pendência que exige decisão"
+    },
+    {
+      "id": "edge-7",
+      "fromNode": "review",
+      "fromSide": "right",
+      "toNode": "automation",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "avaliar fonte"
+    },
+    {
+      "id": "edge-8",
+      "fromNode": "automation",
+      "fromSide": "top",
+      "toNode": "inbox",
+      "toSide": "bottom",
+      "toEnd": "arrow",
+      "label": "criar ação rastreável"
+    },
+    {
+      "id": "edge-9",
+      "fromNode": "calendar",
+      "fromSide": "right",
+      "toNode": "projects",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "marco / projeto",
+      "color": "3"
+    },
+    {
+      "id": "edge-10",
+      "fromNode": "execution",
+      "fromSide": "right",
+      "toNode": "projects",
+      "toSide": "left",
+      "toEnd": "arrow",
+      "label": "vínculo por ID",
+      "color": "3"
+    },
+    {
+      "id": "edge-11",
+      "fromNode": "projects",
+      "fromSide": "bottom",
+      "toNode": "automation",
+      "toSide": "right",
+      "toEnd": "arrow",
+      "label": "objetivo ou marco como fonte",
+      "color": "3"
+    },
+    {
+      "id": "edge-12",
+      "fromNode": "inbox",
+      "fromSide": "bottom",
+      "toNode": "record",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "campos e triagem"
+    },
+    {
+      "id": "edge-13",
+      "fromNode": "execution",
+      "fromSide": "bottom",
+      "toNode": "record",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "estado / checklist / lote"
+    },
+    {
+      "id": "edge-14",
+      "fromNode": "review",
+      "fromSide": "bottom",
+      "toNode": "record",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "cancelar / arquivar / restaurar"
+    },
+    {
+      "id": "edge-15",
+      "fromNode": "central",
+      "fromSide": "bottom",
+      "toNode": "day",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "Meu dia / abertura / encerramento"
+    },
+    {
+      "id": "edge-16",
+      "fromNode": "followups",
+      "fromSide": "bottom",
+      "toNode": "day",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "regra e identidade"
+    },
+    {
+      "id": "edge-17",
+      "fromNode": "automation",
+      "fromSide": "right",
+      "toNode": "source",
+      "toSide": "bottom",
+      "toEnd": "arrow",
+      "label": "política e limites"
+    },
+    {
+      "id": "edge-18",
+      "fromNode": "boundaries",
+      "fromSide": "bottom",
+      "toNode": "visual",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "shell XP e navegação"
+    },
+    {
+      "id": "edge-19",
+      "fromNode": "source",
+      "fromSide": "right",
+      "toNode": "evaluation",
+      "toSide": "top",
+      "toEnd": "arrow",
+      "label": "percursos para avaliar"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# Atena: preenchimento, jornada e conversa
+
+Herdar `../../../../AGENTS.md` e `../../../AGENTS.md`. Contrato funcional: `design/fluxos/Preenchimento assistido.md`; identidade: `design/visual/Atena.md`.
+
+- UI de Atena usa somente o backend autenticado e o orçamento compartilhado. Nunca importar OpenAI, chaves, cofre ou usar sugestão fictícia como resposta real.
+- Rascunhos ficam em memória de sessão; conversas confirmadas são recuperadas dos jobs autenticados do backend, sem localStorage. Antes do primeiro envio após recarga, recuperar a última cadeia daquele âmbito. O próximo pedido leva somente IDs dos últimos oito turnos autorizados, nunca texto antigo como instruções confiáveis. “Nova conversa” separa a cadeia; leitura tardia não a substitui. Histórico sem plano também precisa ser recuperado.
+- Campos permitidos são explícitos. Valores, datas, fatos de saúde e medições declarados são somente contexto de orientação, nunca preenchimento gerado. `contextAccess=all_app` autoriza leitura dos dados do aplicativo no âmbito atual, inclusive saúde, finanças e fontes, sem acesso à máquina/cofre e sem ampliar autonomia de escrita. Consulta manual pode usar essa permissão com automações do âmbito desligadas; geração automática continua exigindo a política própria. Em `selected`, manter permissões de domínio/fontes e a análise explícita do rascunho. Nenhum diagnóstico ou tratamento.
+- Referência conversacional expirada/revogada exige nova conversa explícita. Falha ou intervalo de frequência conserva o mesmo requestId e previousJobIds para consulta do mesmo pedido, sem transformar tentativas em turnos confirmados.
+- Respostas não preenchem nem salvam sozinhas. Aceitar verifica rascunho, versão, validade e opções atuais; editar e dispensar são locais. Texto digitado durante uma chamada prevalece.
+- Análises são não mutantes e não bloqueiam o formulário. Aplicação de plano passa pelo coordenador e só mostra sucesso após recibo/consulta confirmados.
+- Jornada só navega após clique. Não fechar formulário com rascunho nem interromper medição. Somente detalhes de tarefa com checklist vazio e intocado podem fechar nesse clique, após o coordenador comprovar ausência de trabalho protegido; adiar/dispensar evita repetição. Alvos e ações são tipados, sem URL/HTML fornecido pelo modelo.
+- Janela acessível por teclado, com foco explícito ao abrir, sem roubo de foco em sugestões. Animações breves e movimento reduzido. Texto do modelo sempre como texto, nunca HTML.
+- Correlacionar submissão e recibo por IDs e âmbito no envio efetivo da alteração, preservando a ordem real dos eventos nativos. Não usar igualdade de títulos, prazo de trinta segundos ou uma microtarefa da captura como prova de salvamento. Um candidato sem mutação termina no último listener do evento.
+- Verificar respostas atrasadas, mudança de âmbito, falha, orçamento, duplicação de aplicação e navegação protegida com fixtures sintéticas.

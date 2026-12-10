@@ -1,0 +1,10 @@
+{
+  "name": "@imperador/mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@imperador/contracts": "1.0.0",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

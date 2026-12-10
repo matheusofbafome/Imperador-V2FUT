@@ -1,0 +1,344 @@
+{
+  "nodes": [
+    {
+      "id": "gentrada",
+      "type": "group",
+      "label": "01 · Entrar e orientar",
+      "x": 0,
+      "y": 0,
+      "width": 720,
+      "height": 1240,
+      "color": "5"
+    },
+    {
+      "id": "gnucleo",
+      "type": "group",
+      "label": "02 · Planejar e executar",
+      "x": 860,
+      "y": 0,
+      "width": 2280,
+      "height": 1240,
+      "color": "4"
+    },
+    {
+      "id": "gcuidado",
+      "type": "group",
+      "label": "03 · Sustentar o dia",
+      "x": 860,
+      "y": 1380,
+      "width": 2280,
+      "height": 610,
+      "color": "2"
+    },
+    {
+      "id": "gservicos",
+      "type": "group",
+      "label": "04 · Regras compartilhadas e visual",
+      "x": 0,
+      "y": 2140,
+      "width": 3140,
+      "height": 590,
+      "color": "6"
+    },
+    {
+      "id": "inicio",
+      "type": "text",
+      "text": "## Gerenciador Neural\n\nHoje → próxima ação → execução e registro.\nMeu dia: texto → prévia → aplicar/desfazer.\nAcompanhamentos: no máximo uma verificação aberta.\n\nMatérias e títulos ligam vários projetos; horas/valores continuam únicos. Contas têm identidade própria.\n\n[[00 Inicio]] · [[05 Modulos e submodulos.canvas]]\nProtótipo local; OpenAI e infraestrutura futuras.",
+      "x": 40,
+      "y": 70,
+      "width": 640,
+      "height": 280,
+      "color": "5"
+    },
+    {
+      "id": "acesso",
+      "type": "file",
+      "file": "modulos/12 Acesso e recuperacao.md",
+      "x": 40,
+      "y": 420,
+      "width": 640,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "dashboard",
+      "type": "file",
+      "file": "modulos/01 Dashboard.md",
+      "x": 40,
+      "y": 820,
+      "width": 640,
+      "height": 340,
+      "color": "5"
+    },
+    {
+      "id": "projetos",
+      "type": "file",
+      "file": "modulos/02 Projetos.md",
+      "x": 900,
+      "y": 90,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "tarefas",
+      "type": "file",
+      "file": "modulos/03 Tarefas.md",
+      "x": 1660,
+      "y": 90,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "calendario",
+      "type": "file",
+      "file": "modulos/04 Calendario.md",
+      "x": 2420,
+      "y": 90,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "estudos",
+      "type": "file",
+      "file": "modulos/07 Estudos.md",
+      "x": 900,
+      "y": 690,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "financas",
+      "type": "file",
+      "file": "modulos/08 Financas.md",
+      "x": 1660,
+      "y": 690,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "conhecimento",
+      "type": "file",
+      "file": "modulos/06 Conhecimento e documentos.md",
+      "x": 2420,
+      "y": 690,
+      "width": 680,
+      "height": 440,
+      "color": "4"
+    },
+    {
+      "id": "rotina",
+      "type": "file",
+      "file": "modulos/05 Rotina e espiritualidade.md",
+      "x": 900,
+      "y": 1470,
+      "width": 680,
+      "height": 440,
+      "color": "2"
+    },
+    {
+      "id": "saude",
+      "type": "file",
+      "file": "modulos/09 Saude e humor.md",
+      "x": 1660,
+      "y": 1470,
+      "width": 680,
+      "height": 440,
+      "color": "2"
+    },
+    {
+      "id": "avisos",
+      "type": "file",
+      "file": "modulos/10 Notificacoes.md",
+      "x": 2420,
+      "y": 1470,
+      "width": 680,
+      "height": 440,
+      "color": "2"
+    },
+    {
+      "id": "config",
+      "type": "file",
+      "file": "modulos/11 Configuracoes.md",
+      "x": 40,
+      "y": 2220,
+      "width": 700,
+      "height": 420,
+      "color": "6"
+    },
+    {
+      "id": "ia",
+      "type": "file",
+      "file": "fluxos/Motor de IA.md",
+      "x": 820,
+      "y": 2220,
+      "width": 700,
+      "height": 420,
+      "color": "6"
+    },
+    {
+      "id": "sync",
+      "type": "file",
+      "file": "fluxos/Sincronizacao e eventos.md",
+      "x": 1600,
+      "y": 2220,
+      "width": 700,
+      "height": 420,
+      "color": "6"
+    },
+    {
+      "id": "visual",
+      "type": "file",
+      "file": "visual/Sistema visual.md",
+      "x": 2380,
+      "y": 2220,
+      "width": 700,
+      "height": 420,
+      "color": "6"
+    },
+    {
+      "id": "daily-plan-spec",
+      "type": "file",
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "x": 3220,
+      "y": 70,
+      "width": 580,
+      "height": 460,
+      "color": "5"
+    }
+  ],
+  "edges": [
+    {
+      "id": "m01",
+      "fromNode": "inicio",
+      "fromSide": "bottom",
+      "toNode": "acesso",
+      "toSide": "top",
+      "label": "primeiro acesso"
+    },
+    {
+      "id": "m02",
+      "fromNode": "acesso",
+      "fromSide": "bottom",
+      "toNode": "dashboard",
+      "toSide": "top",
+      "label": "sessão válida"
+    },
+    {
+      "id": "m03",
+      "fromNode": "dashboard",
+      "fromSide": "right",
+      "toNode": "projetos",
+      "toSide": "left",
+      "label": "metas e próximos marcos"
+    },
+    {
+      "id": "m04",
+      "fromNode": "projetos",
+      "fromSide": "right",
+      "toNode": "tarefas",
+      "toSide": "left",
+      "label": "ações ligadas ao projeto"
+    },
+    {
+      "id": "m05",
+      "fromNode": "tarefas",
+      "fromSide": "right",
+      "toNode": "calendario",
+      "toSide": "left",
+      "label": "prazos e blocos, mesmo ID"
+    },
+    {
+      "id": "m06",
+      "fromNode": "estudos",
+      "fromSide": "top",
+      "toNode": "projetos",
+      "toSide": "bottom",
+      "label": "N:M · matérias, sem duplicar horas"
+    },
+    {
+      "id": "m07",
+      "fromNode": "financas",
+      "fromSide": "top",
+      "toNode": "tarefas",
+      "toSide": "bottom",
+      "label": "categorias, títulos, séries e caixa"
+    },
+    {
+      "id": "m08",
+      "fromNode": "conhecimento",
+      "fromSide": "top",
+      "toNode": "calendario",
+      "toSide": "bottom",
+      "label": "origem de datas"
+    },
+    {
+      "id": "m09",
+      "fromNode": "rotina",
+      "fromSide": "top",
+      "toNode": "estudos",
+      "toSide": "bottom",
+      "label": "recorrências de prática"
+    },
+    {
+      "id": "m10",
+      "fromNode": "saude",
+      "fromSide": "left",
+      "toNode": "rotina",
+      "toSide": "right",
+      "label": "check-in opcional, sem inferência"
+    },
+    {
+      "id": "m11",
+      "fromNode": "calendario",
+      "fromSide": "right",
+      "toNode": "avisos",
+      "toSide": "right",
+      "label": "avisos por regras"
+    },
+    {
+      "id": "m12",
+      "fromNode": "config",
+      "fromSide": "right",
+      "toNode": "ia",
+      "toSide": "left",
+      "label": "autonomia e orçamento"
+    },
+    {
+      "id": "m13",
+      "fromNode": "ia",
+      "fromSide": "right",
+      "toNode": "sync",
+      "toSide": "left",
+      "label": "ação interna validada"
+    },
+    {
+      "id": "m14",
+      "fromNode": "sync",
+      "fromSide": "right",
+      "toNode": "visual",
+      "toSide": "left",
+      "label": "estado confirmado na interface"
+    },
+    {
+      "id": "daily-plan-link",
+      "fromNode": "dashboard",
+      "fromSide": "right",
+      "toNode": "daily-plan-spec",
+      "toSide": "left",
+      "label": "contrato canônico"
+    },
+    {
+      "id": "finance-project-links",
+      "fromNode": "financas",
+      "fromSide": "left",
+      "toNode": "projetos",
+      "toSide": "right",
+      "label": "N:M · títulos, sem duplicar valores"
+    }
+  ]
+}

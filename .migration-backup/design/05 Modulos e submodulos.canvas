@@ -1,0 +1,682 @@
+{
+  "nodes": [
+    {
+      "id": "intro",
+      "type": "text",
+      "text": "# Espaços do mesmo sistema\n\nBarra XP: Tarefas · Projetos · Financeiro · Estudos · Saúde · Rotina · Conhecimento. Cada área abre seus módulos; registros continuam únicos.\n\nCaptura rápida + Começar/Encerrar dia. Prazo confirmado é diferente de dia planejado.\n\n[[visual/Sistema visual]]",
+      "x": 0,
+      "y": -420,
+      "width": 1500,
+      "height": 270,
+      "color": "5"
+    },
+    {
+      "id": "calendar",
+      "type": "text",
+      "text": "## Calendário → registro responsável\n\nTarefa → detalhe · marco → projeto\nEstudo → cronograma/sessão · revisão → tópico\nTítulo → pagar/receber · ocorrência → rotina\n\nMesmo ID; retorno preserva período e vista.\n[[modulos/04 Calendario]]",
+      "x": 1600,
+      "y": -420,
+      "width": 1500,
+      "height": 270,
+      "color": "4"
+    },
+    {
+      "id": "g-task",
+      "type": "group",
+      "label": "Tarefas",
+      "x": 0,
+      "y": 0,
+      "width": 1500,
+      "height": 1330,
+      "color": "5"
+    },
+    {
+      "id": "task",
+      "type": "file",
+      "file": "modulos/03 Tarefas.md",
+      "x": 40,
+      "y": 70,
+      "width": 1420,
+      "height": 300,
+      "color": "5"
+    },
+    {
+      "id": "task-0",
+      "type": "text",
+      "text": "## Kanban como entrada\n\nInbox → A fazer → Em andamento → Aguardando → Concluídas.\n\nMover por seletor acessível.\n[[modulos/03 Tarefas]]",
+      "x": 40,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "task-1",
+      "type": "text",
+      "text": "## Lista e filtros\n\nProjeto · prioridade · atrasadas.\nPrioridade e status são campos diferentes.\n\n[[modulos/03 Tarefas]]",
+      "x": 770,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "task-2",
+      "type": "text",
+      "text": "## Detalhe editável\n\nDescrição, checklist e origem.\nDia planejado, prazo e meta distintos.\n\n[[modulos/03 Tarefas]]",
+      "x": 40,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "task-3",
+      "type": "text",
+      "text": "## Identidade e acompanhamentos\n\nUma tarefa aberta por acompanhamento.\nIntervalo configurável; data esperada opcional e diferente de prazo.\nGerar só próxima verificação devida.\n\n[[fluxos/Acompanhamentos e plano do dia]]",
+      "x": 770,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "5"
+    },
+    {
+      "id": "g-project",
+      "type": "group",
+      "label": "Projetos",
+      "x": 1620,
+      "y": 0,
+      "width": 1500,
+      "height": 1330,
+      "color": "4"
+    },
+    {
+      "id": "project",
+      "type": "file",
+      "file": "modulos/02 Projetos.md",
+      "x": 1660,
+      "y": 70,
+      "width": 1420,
+      "height": 300,
+      "color": "4"
+    },
+    {
+      "id": "project-0",
+      "type": "text",
+      "text": "## Objetivo e etapas\n\nObjetivo editável, seções/etapas e progresso com base explícita.\n\n[[modulos/02 Projetos]]",
+      "x": 1660,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "4"
+    },
+    {
+      "id": "project-1",
+      "type": "text",
+      "text": "## Tarefas e marcos\n\nTrabalho vinculado e entregas com decisão explícita de conclusão.\n\n[[modulos/02 Projetos]]",
+      "x": 2390,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "4"
+    },
+    {
+      "id": "project-2",
+      "type": "text",
+      "text": "## Dependências\n\nPré-requisito bloqueia; relação informativa apenas vincula. Impedir ciclos.\n\n[[modulos/02 Projetos]]",
+      "x": 1660,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "4"
+    },
+    {
+      "id": "project-3",
+      "type": "text",
+      "text": "## Fontes e contexto\n\nAbrir referência responsável.\nCenário demonstrativo não comprova matrícula ou requisito.\n\n[[modulos/02 Projetos]]",
+      "x": 2390,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "4"
+    },
+    {
+      "id": "g-study",
+      "type": "group",
+      "label": "Estudos — grupo próprio",
+      "x": 3240,
+      "y": 0,
+      "width": 1500,
+      "height": 1330,
+      "color": "6"
+    },
+    {
+      "id": "study",
+      "type": "file",
+      "file": "modulos/07 Estudos.md",
+      "x": 3280,
+      "y": 70,
+      "width": 1420,
+      "height": 300,
+      "color": "6"
+    },
+    {
+      "id": "study-0",
+      "type": "text",
+      "text": "## Matérias e projetos\n\nCadastrar → editar → arquivar.\nprojectIds[]: vários projetos pessoais.\nMesma matéria, sessões e horas únicas.\n\n[[modulos/07 Estudos]]",
+      "x": 3280,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "6"
+    },
+    {
+      "id": "study-1",
+      "type": "text",
+      "text": "## Cronograma semanal\n\nDias + hora + duração + período.\nRecorrência finita e conferência de conflitos.\n\nBloco planejado no calendário.\n[[modulos/07 Estudos]]",
+      "x": 4010,
+      "y": 430,
+      "width": 690,
+      "height": 320,
+      "color": "6"
+    },
+    {
+      "id": "study-2",
+      "type": "text",
+      "text": "## Sessão com tempo real\n\nIniciar → pausar → retomar → finalizar e salvar.\nHistórico exclui pausas; plano não vira realização.\n\nMinicronômetro acompanha navegação.\n[[modulos/07 Estudos]]",
+      "x": 3280,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "6"
+    },
+    {
+      "id": "study-3",
+      "type": "text",
+      "text": "## Revisão por tópico\n\nOrigem em matéria/sessão.\nData explícita: amanhã, 7 dias ou encerrar.\nSem ecossistema de flashcards.\n\n[[modulos/07 Estudos]]",
+      "x": 4010,
+      "y": 850,
+      "width": 690,
+      "height": 320,
+      "color": "6"
+    },
+    {
+      "id": "g-finance",
+      "type": "group",
+      "label": "Finanças — grupo próprio",
+      "x": 0,
+      "y": 1460,
+      "width": 1500,
+      "height": 1330,
+      "color": "3"
+    },
+    {
+      "id": "finance",
+      "type": "file",
+      "file": "modulos/08 Financas.md",
+      "x": 40,
+      "y": 1530,
+      "width": 1420,
+      "height": 300,
+      "color": "3"
+    },
+    {
+      "id": "finance-0",
+      "type": "text",
+      "text": "## Visão geral e categorias\n\nClassificação por receita/despesa.\nSaldo registrado e previsão separados.\nAbrir origem de cada total.\n\n[[modulos/08 Financas]]",
+      "x": 40,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "3"
+    },
+    {
+      "id": "finance-1",
+      "type": "text",
+      "text": "## Pagar e receber\n\nTítulo → baixa → restante → estorno.\nVários projectIds, um único valor.\nFiltrar projeto não duplica caixa.\n\n[[modulos/08 Financas]]",
+      "x": 770,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "3"
+    },
+    {
+      "id": "finance-2",
+      "type": "text",
+      "text": "## Contas e caixa\n\nBanco · nome/apelido · tipo · moeda.\nSaldo por conta; base/corte protegidos após histórico.\nExtrato e transferência entre contas.\nCadastro local não conecta banco.\n\n[[modulos/08 Financas]]",
+      "x": 40,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "3"
+    },
+    {
+      "id": "finance-3",
+      "type": "text",
+      "text": "## Fixos e parcelas\n\nIDs de ocorrência únicos, vínculos de vários projetos.\nParcelas somam o total em centavos.\nEditar vínculos preserva baixas/valores.\n\n[[modulos/08 Financas]]",
+      "x": 770,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "3"
+    },
+    {
+      "id": "g-routine",
+      "type": "group",
+      "label": "Rotina",
+      "x": 1620,
+      "y": 1460,
+      "width": 1500,
+      "height": 1330,
+      "color": "2"
+    },
+    {
+      "id": "routine",
+      "type": "file",
+      "file": "modulos/05 Rotina e espiritualidade.md",
+      "x": 1660,
+      "y": 1530,
+      "width": 1420,
+      "height": 300,
+      "color": "2"
+    },
+    {
+      "id": "routine-0",
+      "type": "text",
+      "text": "## Hoje\n\nFeito · adiar · pular · desfazer.\nAdiar mantém originalDate e não duplica ao atualizar o dia.\n\n[[modulos/05 Rotina e espiritualidade]]",
+      "x": 1660,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "2"
+    },
+    {
+      "id": "routine-1",
+      "type": "text",
+      "text": "## Hábitos\n\nCadastrar nome/dias; editar, pausar e arquivar.\nMarcação simples e voluntária.\n\n[[modulos/05 Rotina e espiritualidade]]",
+      "x": 2390,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "2"
+    },
+    {
+      "id": "routine-2",
+      "type": "text",
+      "text": "## Rotinas e histórico\n\nPassos com marcação explícita.\nConcluir, consultar e preservar o passado.\n\n[[modulos/05 Rotina e espiritualidade]]",
+      "x": 1660,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "2"
+    },
+    {
+      "id": "routine-3",
+      "type": "text",
+      "text": "## Inspiração opcional\n\nTrocar ou guardar reflexão.\nCitação, fonte e interpretação têm papéis distintos.\n\n[[modulos/05 Rotina e espiritualidade]]",
+      "x": 2390,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "2"
+    },
+    {
+      "id": "g-health",
+      "type": "group",
+      "label": "Saúde e humor",
+      "x": 3240,
+      "y": 1460,
+      "width": 1500,
+      "height": 1330,
+      "color": "1"
+    },
+    {
+      "id": "health",
+      "type": "file",
+      "file": "modulos/09 Saude e humor.md",
+      "x": 3280,
+      "y": 1530,
+      "width": 1420,
+      "height": 300,
+      "color": "1"
+    },
+    {
+      "id": "health-0",
+      "type": "text",
+      "text": "## Check-in rápido\n\nHumor sozinho basta.\nEnergia, sono e nota ficam em opções.\nDesconhecido não vira zero.\n\n[[modulos/09 Saude e humor]]",
+      "x": 3280,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "1"
+    },
+    {
+      "id": "health-1",
+      "type": "text",
+      "text": "## Histórico editável\n\nRegistros distintos por ID e instante.\nEditar · excluir · desfazer.\n\n[[modulos/09 Saude e humor]]",
+      "x": 4010,
+      "y": 1890,
+      "width": 690,
+      "height": 320,
+      "color": "1"
+    },
+    {
+      "id": "health-2",
+      "type": "text",
+      "text": "## Fatores voluntários\n\nCriar, renomear e arquivar tags.\nDesmarcado é não informado.\nSem diagnóstico ou causalidade.\n\n[[modulos/09 Saude e humor]]",
+      "x": 3280,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "1"
+    },
+    {
+      "id": "health-3",
+      "type": "text",
+      "text": "## Privacidade\n\nÂmbito pessoal; IA desativada.\nRelatos não alteram tarefas e não entram no trabalho.\n\n[[modulos/09 Saude e humor]]",
+      "x": 4010,
+      "y": 2310,
+      "width": 690,
+      "height": 320,
+      "color": "1"
+    },
+    {
+      "id": "refs",
+      "type": "text",
+      "text": "## Referências e limites\n\n[[fluxos/Referencias - tarefas e projetos]]\n[[fluxos/Referencias - estudos e cotidiano]]\n[[fluxos/Referencias - financas]]\n\nReferências funcionais, sem assinatura ou integração.\n\nProtótipo: dados fictícios em memória. Desenho completo não é implementação de produção.",
+      "x": 0,
+      "y": 2940,
+      "width": 2300,
+      "height": 300,
+      "color": "6"
+    },
+    {
+      "id": "contract",
+      "type": "text",
+      "text": "## Contrato comum\n\nÂmbito → ID → versão → política → efeito.\nVínculo N:M não multiplica dinheiro/tempo.\nMeu dia tem três modos de autonomia, capacidade e reversão por lote.\n\nParser conservador local; OpenAI futura, US$15/mês.\n[[fluxos/Sincronizacao e eventos]]",
+      "x": 2500,
+      "y": 2940,
+      "width": 2240,
+      "height": 300,
+      "color": "6"
+    },
+    {
+      "id": "global-alert",
+      "type": "text",
+      "text": "## Alerta global e foco em curso\n\nO shell mantém sino, aviso contextual e acesso à sessão de estudo em qualquer módulo.\nPrazo confirmado iminente pode destacar aviso não modal uma vez, sem roubar foco. Abrir, adiar ou dispensar não conclui o registro.\n\n[[modulos/10 Notificacoes]] · [[modulos/07 Estudos]] · [[visual/Sistema visual]]",
+      "x": 0,
+      "y": 3360,
+      "width": 4740,
+      "height": 240,
+      "color": "1"
+    },
+    {
+      "id": "daily-plan-spec",
+      "type": "file",
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "x": 4820,
+      "y": 70,
+      "width": 580,
+      "height": 460,
+      "color": "5"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-task-0",
+      "fromNode": "task",
+      "toNode": "task-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-task-1",
+      "fromNode": "task",
+      "toNode": "task-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-task-2",
+      "fromNode": "task",
+      "toNode": "task-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-task-3",
+      "fromNode": "task",
+      "toNode": "task-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-task",
+      "fromNode": "task",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "e-project-0",
+      "fromNode": "project",
+      "toNode": "project-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-project-1",
+      "fromNode": "project",
+      "toNode": "project-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-project-2",
+      "fromNode": "project",
+      "toNode": "project-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-project-3",
+      "fromNode": "project",
+      "toNode": "project-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-project",
+      "fromNode": "project",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "e-study-0",
+      "fromNode": "study",
+      "toNode": "study-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-study-1",
+      "fromNode": "study",
+      "toNode": "study-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-study-2",
+      "fromNode": "study",
+      "toNode": "study-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-study-3",
+      "fromNode": "study",
+      "toNode": "study-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-study",
+      "fromNode": "study",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "e-finance-0",
+      "fromNode": "finance",
+      "toNode": "finance-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-finance-1",
+      "fromNode": "finance",
+      "toNode": "finance-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-finance-2",
+      "fromNode": "finance",
+      "toNode": "finance-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-finance-3",
+      "fromNode": "finance",
+      "toNode": "finance-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-finance",
+      "fromNode": "finance",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "e-routine-0",
+      "fromNode": "routine",
+      "toNode": "routine-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-routine-1",
+      "fromNode": "routine",
+      "toNode": "routine-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-routine-2",
+      "fromNode": "routine",
+      "toNode": "routine-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-routine-3",
+      "fromNode": "routine",
+      "toNode": "routine-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-routine",
+      "fromNode": "routine",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "e-health-0",
+      "fromNode": "health",
+      "toNode": "health-0",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-health-1",
+      "fromNode": "health",
+      "toNode": "health-1",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-health-2",
+      "fromNode": "health",
+      "toNode": "health-2",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "e-health-3",
+      "fromNode": "health",
+      "toNode": "health-3",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "label": "subfunção"
+    },
+    {
+      "id": "to-calendar-health",
+      "fromNode": "health",
+      "toNode": "calendar",
+      "fromSide": "top",
+      "toSide": "bottom",
+      "label": "origem por ID"
+    },
+    {
+      "id": "calendar-global-alert",
+      "fromNode": "calendar",
+      "toNode": "global-alert",
+      "fromSide": "right",
+      "toSide": "right",
+      "label": "prazos e ocorrências por regras"
+    },
+    {
+      "id": "daily-plan-link",
+      "fromNode": "task-3",
+      "fromSide": "right",
+      "toNode": "daily-plan-spec",
+      "toSide": "left",
+      "label": "contrato canônico"
+    }
+  ]
+}

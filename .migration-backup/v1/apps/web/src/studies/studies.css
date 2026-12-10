@@ -1,0 +1,149 @@
+.study-nav-group,
+.study-fields,
+.study-record,
+.study-activity-fields {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.study-nav-group {
+  margin-block-end: var(--space-4);
+}
+.study-fields > label,
+.study-activity-fields > label {
+  display: grid;
+  gap: var(--space-2);
+}
+.study-record {
+  padding-block: var(--space-4);
+  border-block-end: 1px solid var(--color-border);
+}
+.study-inline-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-4);
+}
+.study-inline-fields > label {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.study-session-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  margin-block-end: var(--space-4);
+  border: 1px solid var(--color-accent);
+  border-inline-start-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  box-shadow: var(--elevation-raised);
+}
+.study-session-bar p {
+  margin: 0;
+}
+.study-timer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.study-history {
+  padding-inline-start: var(--space-5);
+}
+.study-history li {
+  padding-block: var(--space-2);
+}
+/* F2 — fila de revisão e atualização seletiva de currículo. */
+.study-review-card {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.study-review-card > label {
+  display: grid;
+  gap: var(--space-2);
+}
+.study-review-answer {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-inline-start: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+}
+.study-rating {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.study-import-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.study-record[data-protected='true'] {
+  border-inline-start: 2px solid var(--color-accent);
+  padding-inline-start: var(--space-3);
+}
+/* L1 — agenda de Hoje e Amanhã. */
+.study-agenda-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.study-agenda-day {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.study-agenda-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.study-agenda-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+.study-agenda-copy {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.study-agenda-title {
+  display: grid;
+  gap: var(--space-1);
+}
+.study-agenda-meta {
+  color: var(--color-secondary);
+}
+.study-agenda-warnings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.study-agenda-warnings .study-record {
+  display: grid;
+  gap: var(--space-1);
+}
+@media (max-width: 720px) {
+  .study-rating {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.study-duration-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

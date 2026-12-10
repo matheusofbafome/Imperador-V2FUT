@@ -1,0 +1,14 @@
+{
+  "name": "@imperador/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@imperador/contracts": "1.0.0",
+    "@imperador/domain": "1.0.0",
+    "pdfjs-dist": "6.5.438",
+    "pg": "8.23.1",
+    "ts-fsrs": "6.0.1"
+  }
+}

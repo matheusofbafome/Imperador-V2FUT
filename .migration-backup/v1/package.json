@@ -1,0 +1,41 @@
+{
+  "name": "imperador-v1",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.69.3"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "check": "node scripts/check-design.mjs && tsc --noEmit",
+    "build": "npm run check && npm run build --workspace @imperador/web",
+    "test": "tsx --test --test-concurrency=1 tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:visual": "playwright test --config=playwright.visual.config.mjs",
+    "test:visual:update": "playwright test --config=playwright.visual.config.mjs --update-snapshots",
+    "test:engine-browser": "node packages/interface-engine/tests/browser-check.mjs",
+    "mcp:local": "tsx apps/mcp/src/cli.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@electric-sql/pglite-socket": "0.3.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.10.1",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.2",
+    "rollup": "npm:@rollup/wasm-node@4.69.3",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

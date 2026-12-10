@@ -1,0 +1,191 @@
+{
+  "nodes": [
+    {
+      "id": "core",
+      "type": "text",
+      "x": 500,
+      "y": 0,
+      "width": 560,
+      "height": 170,
+      "text": "# Um sistema, sete espaços\nIdentidade, âmbito e entidades compartilhados.\nVisual Windows XP preservado.\nProtótipo local com dados fictícios."
+    },
+    {
+      "id": "tarefas",
+      "type": "file",
+      "file": "sistemas/tarefas/00 Sistema de tarefas.md",
+      "x": 0,
+      "y": 250,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "projetos",
+      "type": "file",
+      "file": "sistemas/projetos/00 Sistema de projetos.md",
+      "x": 390,
+      "y": 250,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "financeiro",
+      "type": "file",
+      "file": "sistemas/financeiro/00 Sistema financeiro.md",
+      "x": 780,
+      "y": 250,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "estudos",
+      "type": "file",
+      "file": "sistemas/estudos/00 Sistema de estudos.md",
+      "x": 1170,
+      "y": 250,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "saude",
+      "type": "file",
+      "file": "sistemas/saude/00 Sistema de saude.md",
+      "x": 0,
+      "y": 600,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "rotina",
+      "type": "file",
+      "file": "sistemas/rotina/00 Sistema de rotina.md",
+      "x": 390,
+      "y": 600,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "conhecimento",
+      "type": "file",
+      "file": "sistemas/conhecimento/00 Sistema de conhecimento.md",
+      "x": 780,
+      "y": 600,
+      "width": 350,
+      "height": 270
+    },
+    {
+      "id": "next",
+      "type": "text",
+      "x": 1170,
+      "y": 600,
+      "width": 350,
+      "height": 270,
+      "text": "# Primeira versão privada\n1. Acesso e persistência\n2. Núcleo dos sete espaços\n3. Jobs e IA controlada\n4. Migração seletiva e publicação\n\nVer docs/PRIMEIRA_VERSAO.md na raiz do projeto.\nNenhuma implantação nesta revisão."
+    }
+  ],
+  "edges": [
+    {
+      "id": "core-tarefas",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "tarefas",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-projetos",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "projetos",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-financeiro",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "financeiro",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-estudos",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "estudos",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-saude",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "saude",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-rotina",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "rotina",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "core-conhecimento",
+      "fromNode": "core",
+      "fromSide": "bottom",
+      "toNode": "conhecimento",
+      "toSide": "top",
+      "label": "módulos próprios"
+    },
+    {
+      "id": "projetos-tarefas",
+      "fromNode": "projetos",
+      "fromSide": "bottom",
+      "toNode": "tarefas",
+      "toSide": "top",
+      "label": "plano de ação"
+    },
+    {
+      "id": "financeiro-projetos",
+      "fromNode": "financeiro",
+      "fromSide": "bottom",
+      "toNode": "projetos",
+      "toSide": "top",
+      "label": "valores únicos por ID"
+    },
+    {
+      "id": "estudos-projetos",
+      "fromNode": "estudos",
+      "fromSide": "bottom",
+      "toNode": "projetos",
+      "toSide": "top",
+      "label": "matérias e resultados"
+    },
+    {
+      "id": "rotina-tarefas",
+      "fromNode": "rotina",
+      "fromSide": "bottom",
+      "toNode": "tarefas",
+      "toSide": "top",
+      "label": "agenda compartilhada"
+    },
+    {
+      "id": "conhecimento-projetos",
+      "fromNode": "conhecimento",
+      "fromSide": "bottom",
+      "toNode": "projetos",
+      "toSide": "top",
+      "label": "fontes selecionadas"
+    },
+    {
+      "id": "saude-tarefas",
+      "fromNode": "saude",
+      "fromSide": "bottom",
+      "toNode": "tarefas",
+      "toSide": "top",
+      "label": "cuidado por ação explícita"
+    }
+  ]
+}

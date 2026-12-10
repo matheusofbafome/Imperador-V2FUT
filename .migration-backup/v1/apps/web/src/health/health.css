@@ -1,0 +1,62 @@
+/* Item 4 — Saúde: só layout; componentes vêm do Motor de Interface. */
+.health-stack {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.health-charts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+.health-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 960px) {
+  .health-charts,
+  .health-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* F2 — fatores presente/ausente. */
+.health-factor-day {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 16rem;
+}
+.health-factor-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-4) 0 0;
+  display: grid;
+}
+.health-factor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.health-factor-row:hover {
+  background: var(--color-surface-hover);
+}
+.health-factor-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 960px) {
+  .health-factor-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Percurso visual: respiro entre o cadastro e a lista de fatores; ações alinhadas à linha. */
+.health-factor-editor {
+  margin-block-end: var(--space-6);
+}
+.health-factor-editor + .engine-data-scroll .actions {
+  align-items: center;
+}

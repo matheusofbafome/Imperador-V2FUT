@@ -1,0 +1,2 @@
+- [Platform Target & V1.1 Scope](platform-and-scope.md) — PC and iPad/tablets only (no phone/mobile version); V1.1 excludes Conhecimento/Biblioteca, Rotina, and Saúde.
+- [API workflow PGlite locks](api-workflow-stale-lock.md) — Confirm the lock PID is dead before removing it after a managed API restart.

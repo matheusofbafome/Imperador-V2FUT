@@ -1,0 +1,26 @@
+# G7 — fora do pacote enviado ao Vercel (Root Directory = v1).
+.env
+.env.*
+!.env.example
+tests/
+scripts/dev.mjs
+scripts/test-server.mjs
+scripts/backup.mjs
+scripts/restore.mjs
+scripts/backup-lib.mjs
+scripts/hash-password.mjs
+scripts/migrate.mjs
+**/*.test.ts
+**/test-results/
+**/playwright-report/
+**/.imperador-v1.lock
+*.dump
+*.sqlite
+data/
+private/
+../private/
+.local/
+
+# O deploy usa o bundle api/index.js (scripts/bundle-api.mjs); o .ts conflita no Vercel.
+api/index.ts
+api/mcp.ts

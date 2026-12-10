@@ -1,0 +1,32 @@
+# Cofre integral, contexto pessoal e resultados locais: nunca versionar.
+/Obsidian/
+/private/
+.local/
+**/.obsidian/
+
+# Credenciais e configuracoes locais.
+.env
+.env.*
+*.env.local
+*.pem
+*.key
+.vercel/
+.supabase/
+/backend/supabase/.temp/
+
+# Dependencias, builds e arquivos temporarios.
+node_modules/
+dist/
+build/
+coverage/
+stage/
+# Bundles gerados da Function (esbuild); a fonte é v1/api/*.ts.
+/v1/api/*.js
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+.vercel
+.env*
+!.env.example

@@ -1,0 +1,301 @@
+{
+  "nodes": [
+    {
+      "id": "vlanguage",
+      "type": "group",
+      "label": "01 · Linguagem Windows XP",
+      "x": 0,
+      "y": 0,
+      "width": 2800,
+      "height": 660,
+      "color": "5"
+    },
+    {
+      "id": "vapply",
+      "type": "group",
+      "label": "02 · Camada visual sobre as funções",
+      "x": 0,
+      "y": 820,
+      "width": 2800,
+      "height": 1160,
+      "color": "4"
+    },
+    {
+      "id": "vstates",
+      "type": "group",
+      "label": "03 · Movimento e acessibilidade",
+      "x": 0,
+      "y": 2140,
+      "width": 2800,
+      "height": 570,
+      "color": "2"
+    },
+    {
+      "id": "vxp",
+      "type": "text",
+      "text": "## Base escolhida\n\nAzul Luna · creme · verde Iniciar\nÍcones coloridos autorais · relevo\nJanelas e navegação familiares.\n\nSomente design: o produto é web.",
+      "x": 40,
+      "y": 80,
+      "width": 650,
+      "height": 470,
+      "color": "5"
+    },
+    {
+      "id": "vpalette",
+      "type": "text",
+      "text": "## Paleta e legibilidade\n\nSistema visual é a fonte dos HEX/tokens.\n\nTítulos azuis, conteúdo claro,\ntexto escuro, foco visível.\n\nNão codificar significado só por cor.",
+      "x": 740,
+      "y": 80,
+      "width": 650,
+      "height": 470,
+      "color": "5"
+    },
+    {
+      "id": "vsystem",
+      "type": "file",
+      "file": "visual/Sistema visual.md",
+      "x": 1440,
+      "y": 80,
+      "width": 650,
+      "height": 470,
+      "color": "5"
+    },
+    {
+      "id": "vprototype",
+      "type": "text",
+      "text": "## Protótipo navegável\n\n[[00 Inicio|Abrir índice e protótipo]]\n\nXP preservado. Meu dia: texto, prévia e ação reversível. Acompanhamentos graduais.\nContas explícitas; matérias/títulos com vários projetos.\n\nMemória fictícia, parser local. Sem backend ou OpenAI conectada.",
+      "x": 2140,
+      "y": 80,
+      "width": 620,
+      "height": 470,
+      "color": "5"
+    },
+    {
+      "id": "vdashboard",
+      "type": "file",
+      "file": "modulos/01 Dashboard.md",
+      "x": 40,
+      "y": 910,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vprojetos",
+      "type": "file",
+      "file": "modulos/02 Projetos.md",
+      "x": 740,
+      "y": 910,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vtarefas",
+      "type": "file",
+      "file": "modulos/03 Tarefas.md",
+      "x": 1440,
+      "y": 910,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vcalendario",
+      "type": "file",
+      "file": "modulos/04 Calendario.md",
+      "x": 2140,
+      "y": 910,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vrotina",
+      "type": "file",
+      "file": "modulos/05 Rotina e espiritualidade.md",
+      "x": 40,
+      "y": 1250,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vconhecimento",
+      "type": "file",
+      "file": "modulos/06 Conhecimento e documentos.md",
+      "x": 740,
+      "y": 1250,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vestudos",
+      "type": "file",
+      "file": "modulos/07 Estudos.md",
+      "x": 1440,
+      "y": 1250,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vfinancas",
+      "type": "file",
+      "file": "modulos/08 Financas.md",
+      "x": 2140,
+      "y": 1250,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vsaude",
+      "type": "file",
+      "file": "modulos/09 Saude e humor.md",
+      "x": 40,
+      "y": 1590,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vavisos",
+      "type": "file",
+      "file": "modulos/10 Notificacoes.md",
+      "x": 740,
+      "y": 1590,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vconfig",
+      "type": "file",
+      "file": "modulos/11 Configuracoes.md",
+      "x": 1440,
+      "y": 1590,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vacesso",
+      "type": "file",
+      "file": "modulos/12 Acesso e recuperacao.md",
+      "x": 2140,
+      "y": 1590,
+      "width": 620,
+      "height": 280,
+      "color": "4"
+    },
+    {
+      "id": "vmotion",
+      "type": "text",
+      "text": "## Movimento com função\n\nAbrir · confirmar · reorganizar.\nCurto, sem som ou loops decorativos.\n\nTimer atualiza só seu contador.\nAlerta global não rouba foco.\n[[visual/Sistema visual]]",
+      "x": 40,
+      "y": 2220,
+      "width": 840,
+      "height": 390,
+      "color": "2"
+    },
+    {
+      "id": "vreduced",
+      "type": "text",
+      "text": "## Movimento reduzido\n\nRespeitar preferência do sistema\ne configuração do aplicativo.\n\nRemover deslocamento;\nmanter estado e feedback legíveis.",
+      "x": 970,
+      "y": 2220,
+      "width": 840,
+      "height": 390,
+      "color": "2"
+    },
+    {
+      "id": "vaccess",
+      "type": "text",
+      "text": "## Acesso e controle\n\nTeclado · foco · Escape\nPrévia legível: antes → depois.\nAmbiguidade e capacidade visíveis.\nAplicar lote · Desfazer, sem aprovações repetidas fora da política.\n\n[[visual/Sistema visual]]",
+      "x": 1900,
+      "y": 2220,
+      "width": 850,
+      "height": 390,
+      "color": "2"
+    },
+    {
+      "id": "vpreview",
+      "type": "file",
+      "file": "prototipo/preview-desktop.jpg",
+      "x": 2960,
+      "y": 0,
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "id": "daily-plan-spec",
+      "type": "file",
+      "file": "fluxos/Acompanhamentos e plano do dia.md",
+      "x": 4480,
+      "y": 70,
+      "width": 580,
+      "height": 460,
+      "color": "5"
+    }
+  ],
+  "edges": [
+    {
+      "id": "v01",
+      "fromNode": "vxp",
+      "fromSide": "right",
+      "toNode": "vpalette",
+      "toSide": "left",
+      "label": "traduzir em tokens"
+    },
+    {
+      "id": "v02",
+      "fromNode": "vpalette",
+      "fromSide": "right",
+      "toNode": "vsystem",
+      "toSide": "left",
+      "label": "fonte única"
+    },
+    {
+      "id": "v03",
+      "fromNode": "vsystem",
+      "fromSide": "right",
+      "toNode": "vprototype",
+      "toSide": "left",
+      "label": "materializar"
+    },
+    {
+      "id": "v04",
+      "fromNode": "vmotion",
+      "fromSide": "right",
+      "toNode": "vreduced",
+      "toSide": "left",
+      "label": "alternativa"
+    },
+    {
+      "id": "v05",
+      "fromNode": "vreduced",
+      "fromSide": "right",
+      "toNode": "vaccess",
+      "toSide": "left",
+      "label": "preservar função"
+    },
+    {
+      "id": "vpreview-link",
+      "fromNode": "vprototype",
+      "fromSide": "right",
+      "toNode": "vpreview",
+      "toSide": "left",
+      "label": "Prévia desktop · dados fictícios"
+    },
+    {
+      "id": "daily-plan-link",
+      "fromNode": "vprototype",
+      "fromSide": "right",
+      "toNode": "daily-plan-spec",
+      "toSide": "left",
+      "label": "contrato canônico"
+    }
+  ]
+}

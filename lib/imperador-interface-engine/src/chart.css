@@ -1,0 +1,71 @@
+.im-chart-frame {
+  position: relative;
+  min-width: 0;
+}
+.im-chart {
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--space-16) * 4);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.im-chart[data-density='compact'] {
+  height: calc(var(--space-16) * 3);
+}
+.im-chart:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+.im-chart-linked-tooltip {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-3);
+  max-width: calc(100% - var(--space-6));
+  padding: var(--space-3);
+  border: 1px solid var(--chart-tooltip-bg);
+  border-radius: var(--radius-sm);
+  background: var(--chart-tooltip-bg);
+  color: var(--chart-tooltip-text);
+  font: var(--chart-font-size)/1.6 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.im-chart-linked-tooltip strong {
+  display: block;
+  font-weight: 500;
+  margin-bottom: var(--space-1);
+}
+.im-chart-linked-tooltip > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+}
+.im-chart-linked-tooltip small {
+  display: block;
+  font-size: inherit;
+  margin-top: var(--space-1);
+}
+.im-chart-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Placeholder while the chart runtime loads on demand: same box, no layout shift. */
+.im-chart[data-chart-state='loading'],
+.im-chart[data-chart-state='failed'] {
+  border-radius: var(--radius-sm);
+  background: var(--color-skeleton);
+}
+.im-chart-fallback {
+  margin: var(--space-2) 0 0;
+  color: var(--color-secondary);
+  font-size: 0.8125rem;
+}

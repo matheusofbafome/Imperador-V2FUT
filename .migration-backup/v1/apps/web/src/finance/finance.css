@@ -1,0 +1,189 @@
+/* Item 4 — Financeiro: só layout; componentes vêm do Motor de Interface. */
+.finance-stack {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.finance-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+}
+.finance-slice {
+  align-items: center;
+}
+.finance-month {
+  min-inline-size: 9rem;
+  text-align: center;
+  font-size: 0.875rem;
+}
+.finance-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin: 0;
+}
+.finance-facts dt {
+  color: var(--color-secondary);
+  font-size: 0.75rem;
+}
+.finance-facts dd {
+  margin: var(--space-1) 0 0;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.125rem;
+}
+.finance-projects {
+  display: grid;
+  gap: var(--space-2);
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.finance-projects legend {
+  font-size: 0.8125rem;
+  margin-block-end: var(--space-2);
+}
+.finance-budget-input > :last-child {
+  flex: none;
+  white-space: nowrap;
+}
+.finance-budget-input {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-inline-size: 14rem;
+}
+.finance-money-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr);
+}
+.finance-money-row[data-series='true'] {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 960px) {
+  .finance-money-row,
+  .finance-money-row[data-series='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .finance-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* F3 — importação de extrato e cenários. */
+.finance-import-row,
+.finance-scenario-row {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+.finance-import-columns {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+.finance-import-status {
+  display: grid;
+  gap: var(--space-1);
+}
+.finance-import-status[data-status='conflict'] {
+  color: var(--color-error);
+}
+.record-form .finance-scenario-adjustment {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+.record-form .finance-scenario-adjustment legend {
+  font-size: 0.8125rem;
+  padding-inline: var(--space-1);
+}
+
+/* Percurso visual: grupos de ações empilhados não se encostam. */
+.finance-stack .record-form > .actions + .actions {
+  margin-block-start: var(--space-2);
+}
+/* G4 — importação em etapas (auditoria take 43) e premissas/lacunas do cenário (take 44). */
+.finance-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--color-secondary);
+}
+.finance-stepper li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.finance-stepper li[data-state='current'] {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.finance-step-number {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  font-variant-numeric: tabular-nums;
+}
+.finance-stepper li[data-state='current'] .finance-step-number {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.finance-stepper li[data-state='done'] .finance-step-number {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.finance-window-field {
+  display: grid;
+  gap: var(--space-1);
+  max-inline-size: 24rem;
+}
+.finance-assumptions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: var(--space-4);
+  margin-block: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+}
+.finance-assumptions h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9375rem;
+}
+.finance-assumptions ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  font-size: 0.875rem;
+}
+/* FIN-07 — resumo do estado da conciliação. */
+.finance-reconcile-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.finance-reconcile-summary li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--elevation-raised);
+}
+.finance-reconcile-summary .finance-reconcile-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}

@@ -1,0 +1,66 @@
+.engine-stat-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.engine-stat-summary > dl {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.engine-stat-sparkline {
+  display: block;
+  flex: 0 1 calc(var(--space-16) + var(--space-12));
+  inline-size: 100%;
+  max-inline-size: calc(var(--space-16) + var(--space-12));
+  block-size: var(--space-8);
+  color: var(--color-secondary);
+}
+
+.engine-stat-sparkline[data-tone='accent'] {
+  color: var(--color-accent);
+}
+.engine-stat-line {
+  fill: none;
+  stroke: var(--color-current);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.engine-stat-point {
+  fill: var(--color-current);
+}
+.engine-stat-no-data {
+  fill: var(--color-current);
+  font-family: var(--font-sans);
+  font-size: 0.625rem;
+}
+
+.engine-stat-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  color: var(--color-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.engine-stat-indicator-value {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.engine-stat-indicator[data-tone='accent'] .engine-stat-indicator-value {
+  color: var(--color-accent);
+}
+.engine-stat-indicator-label {
+  color: var(--color-secondary);
+  font-family: var(--font-sans);
+}
