@@ -564,12 +564,13 @@ export default function Tasks() {
         }
       >
         <div className="c-tabs" aria-label="Modo de criação"><button disabled={pending} data-active={createMode === 'quick'} aria-pressed={createMode === 'quick'} onClick={() => setCreateMode('quick')}>Captura rápida</button><button disabled={pending} data-active={createMode === 'full'} aria-pressed={createMode === 'full'} onClick={() => setCreateMode('full')}>Editor completo</button></div>
-        <p className="c-panel-sub">Alternar preserva todos os campos. A captura sugere Entrada; a situação escolhida no editor completo será respeitada.</p>
-        {createError && <p role="alert">{createError} Os campos foram preservados.</p>}
+        <p className="c-note">Alternar preserva todos os campos. A captura sugere Entrada; a situação escolhida no editor completo será respeitada.</p>
+        {createError && <div role="alert" className="c-error" style={{ marginBottom: 12 }}>{createError} Os campos foram preservados.</div>}
+        <div className="c-form-stack">
         <Field label="Título *">
           <input className="c-input" autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="O que precisa acontecer?" data-testid="input-task-title" />
         </Field>
-        <div hidden={createMode !== 'full'}>
+        <div hidden={createMode !== 'full'} className="c-form-stack">
         <div className="c-row">
           <Field label="Projeto">
             <DarkSelect
@@ -638,9 +639,35 @@ export default function Tasks() {
             options={parentTaskOptions}
           />
         </Field>
-        <Field label="Observações de contexto"><textarea className="c-input" maxLength={10000} value={form.notes} onChange={e => setForm({...form, notes:e.target.value})} /></Field>
-        <fieldset className="c-card c-pad"><legend>Pré-requisitos</legend>{(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).map(t => <Checkbox key={t.id} label={t.title} checked={form.dependencyIds.includes(t.id)} onChange={yes => setForm({...form,dependencyIds:yes ? [...form.dependencyIds,t.id] : form.dependencyIds.filter(id=>id!==t.id)})} />)}</fieldset>
-        <fieldset className="c-card c-pad"><legend>Checklist inicial</legend>{form.checklist.map((item,index) => <div key={index} className="c-card c-pad"><Field label={`Item ${index+1}`}><input className="c-input" value={item.text} onChange={e => setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,text:e.target.value}:it)})} /></Field><Checkbox label="Obrigatório para concluir" checked={item.required} onChange={required=>setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,required}:it)})}/><button className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:form.checklist.filter((_,i)=>i!==index)})}>Remover item do rascunho</button></div>)}<button className="c-secondary" onClick={()=>setForm({...form,checklist:[...form.checklist,{text:'',required:false}]})}>Adicionar item ao rascunho</button></fieldset>
+        <Field label="Observações de contexto"><textarea className="c-input" rows={3} maxLength={10000} value={form.notes} onChange={e => setForm({...form, notes:e.target.value})} placeholder="Contexto, referências ou critérios..." /></Field>
+        <div className="c-form-group" role="group" aria-label="Pré-requisitos">
+          <div className="c-form-group-title">Pré-requisitos</div>
+          {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).length === 0 ? (
+            <p className="c-note">Nenhuma tarefa disponível neste projeto para marcar como pré-requisito.</p>
+          ) : (
+            <div className="c-check-grid">
+              {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).map(t => <Checkbox key={t.id} label={t.title} checked={form.dependencyIds.includes(t.id)} onChange={yes => setForm({...form,dependencyIds:yes ? [...form.dependencyIds,t.id] : form.dependencyIds.filter(id=>id!==t.id)})} />)}
+            </div>
+          )}
+        </div>
+        <div className="c-form-group" role="group" aria-label="Checklist inicial">
+          <div className="c-panel-title" style={{ marginBottom: 0 }}>
+            <div className="c-form-group-title">Checklist inicial</div>
+            <button type="button" className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:[...form.checklist,{text:'',required:false}]})}><Plus size={12} /> Adicionar item</button>
+          </div>
+          {form.checklist.length === 0 ? (
+            <p className="c-note">Opcional: adicione etapas verificáveis antes de criar a tarefa.</p>
+          ) : form.checklist.map((item,index) => (
+            <div key={index} className="c-card c-pad" style={{ display: 'grid', gap: 8 }}>
+              <Field label={`Item ${index+1}`}><input className="c-input" value={item.text} onChange={e => setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,text:e.target.value}:it)})} /></Field>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <Checkbox label="Obrigatório para concluir" checked={item.required} onChange={required=>setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,required}:it)})}/>
+                <button type="button" className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:form.checklist.filter((_,i)=>i!==index)})}>Remover</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        </div>
         </div>
       </Modal>
 

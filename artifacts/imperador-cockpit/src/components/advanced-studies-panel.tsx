@@ -220,29 +220,24 @@ export function AdvancedStudiesPanel({
     );
   return (
     <section data-testid="panel-advanced-studies">
-      <div className="c-section-head">
-        <div>
-          <h3 className="c-subhead">Preparação e evidências</h3>
-          <p className="c-note">
-            Aulas concluídas mostram exposição. Prática, avaliações e revisões
-            mostram evidências distintas de aprendizagem.
-          </p>
+      <div className="c-toolbar" style={{ alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
+        <div style={{ minWidth: 220, maxWidth: 320, flex: "0 1 280px" }}>
+          <Field label="Matéria">
+            <DarkSelect
+              value={subjectId}
+              options={subjects.map((s) => ({ value: s.id, label: s.name }))}
+              onChange={(v) => {
+                setSubjectId(v);
+                setError("");
+              }}
+              testId="select-advanced-subject"
+            />
+          </Field>
         </div>
         <button className="c-secondary" onClick={onOpenEvaluations}>
           Criar avaliação, simulado ou prática
         </button>
       </div>
-      <Field label="Matéria">
-        <DarkSelect
-          value={subjectId}
-          options={subjects.map((s) => ({ value: s.id, label: s.name }))}
-          onChange={(v) => {
-            setSubjectId(v);
-            setError("");
-          }}
-          testId="select-advanced-subject"
-        />
-      </Field>
       {query.isLoading ? (
         <Skeleton rows={5} />
       ) : query.isError ? (
@@ -252,8 +247,13 @@ export function AdvancedStudiesPanel({
           <>
             {evidence && (
               <div className="c-card c-pad c-section">
-                <h3>Evidências registradas</h3>
-                <div className="c-grid2">
+                <div className="c-panel-title">
+                  <h3>Evidências registradas</h3>
+                  <span className="c-panel-sub">
+                    Domínio: {percent(evidence.mastery.percent)}
+                  </span>
+                </div>
+                <div className="c-grid2" style={{ gap: "6px 28px" }}>
                   <div className="c-kv">
                     <span>Exposição ao conteúdo</span>
                     <b>
@@ -284,20 +284,16 @@ export function AdvancedStudiesPanel({
                   </div>
                 </div>
                 <p className="c-note" style={{ marginTop: 12 }}>
-                  Estimativa combinada de domínio:{" "}
-                  <strong style={{ color: "var(--ink)" }}>
-                    {percent(evidence.mastery.percent)}
-                  </strong>
-                  . Indicador conservador: o menor percentual entre acertos de
+                  Indicador conservador: o menor percentual entre acertos de
                   prática, notas das avaliações e revisões Good/Easy. Só aparece
                   com os três tipos de evidência; não é garantia de domínio.
                   Conclusão de aula e tempo não entram na pontuação.
                 </p>
-                {evidence.mastery.reasons.map((reason) => (
-                  <p className="c-note" key={reason}>
-                    {reason}
+                {evidence.mastery.reasons.length > 0 && (
+                  <p className="c-note">
+                    {evidence.mastery.reasons.join(" · ")}
                   </p>
-                ))}
+                )}
                 <p className="c-sync">
                   Tempo efetivo na fonte única:{" "}
                   {fmtMinutes(evidence.effectiveSeconds / 60)}.{" "}
@@ -307,10 +303,10 @@ export function AdvancedStudiesPanel({
               </div>
             )}
             <div className="c-card c-pad c-section">
-              <div className="c-section-head">
+              <div className="c-panel-title">
                 <h3>Trilhas e pré-requisitos</h3>
                 <button
-                  className="c-secondary"
+                  className="c-secondary c-sm"
                   onClick={() => openPath("new")}
                   data-testid="button-new-study-path"
                 >
@@ -318,7 +314,7 @@ export function AdvancedStudiesPanel({
                 </button>
               </div>
               {!query.data.paths.length ? (
-                <p className="c-panel-sub">
+                <p className="c-note">
                   Organize os currículos existentes em uma sequência; as
                   atividades não serão copiadas.
                 </p>
@@ -338,7 +334,7 @@ export function AdvancedStudiesPanel({
                           </li>
                         ))}
                       </ol>
-                      <p className="c-panel-sub">
+                      <p className="c-note">
                         Pré-requisitos:{" "}
                         {path.prerequisiteSubjectIds.length
                           ? path.prerequisiteSubjectIds
@@ -356,7 +352,7 @@ export function AdvancedStudiesPanel({
                     <div className="c-item-actions">
                       {!path.archivedAt && (
                         <button
-                          className="c-secondary"
+                          className="c-secondary c-sm"
                           disabled={pending}
                           onClick={() => openPath(path)}
                         >
@@ -364,7 +360,7 @@ export function AdvancedStudiesPanel({
                         </button>
                       )}
                       <button
-                        className="c-secondary"
+                        className="c-secondary c-sm"
                         disabled={pending}
                         onClick={() =>
                           void run(
@@ -390,14 +386,16 @@ export function AdvancedStudiesPanel({
               )}
             </div>
             <div className="c-card c-pad c-section">
-              <h3>Preparação por prova</h3>
-              <p className="c-panel-sub">
+              <div className="c-panel-title">
+                <h3>Preparação por prova</h3>
+              </div>
+              <p className="c-note">
                 Capacidade compartilhada do calendário, antes do dia da prova,
                 até 120 dias. Reservas da própria matéria são contadas uma vez.
                 Somente uma confirmação no planejador muda horários.
               </p>
               {!query.data.exams.length ? (
-                <p>Nenhuma avaliação planejada nesta matéria.</p>
+                <p className="c-note">Nenhuma avaliação planejada nesta matéria.</p>
               ) : (
                 query.data.exams.map((exam) => (
                   <article className="c-item" key={exam.evaluationId}>
@@ -405,14 +403,14 @@ export function AdvancedStudiesPanel({
                       <b>
                         {exam.title} · {fmtDate(exam.date)}
                       </b>
-                      <p>
+                      <p className="c-note">
                         {exam.status === "fits"
                           ? "A carga conhecida cabe no saldo atual."
                           : exam.status === "shortage"
                             ? `Faltam pelo menos ${exam.shortageMinutes} min.`
                             : "Suficiência inconclusiva."}
                       </p>
-                      <p className="c-panel-sub">
+                      <p className="c-note">
                         Conteúdo: {exam.contentMinutes} min · Prática:{" "}
                         {exam.practiceMinutes === null
                           ? "não estimada"
@@ -422,7 +420,7 @@ export function AdvancedStudiesPanel({
                           ? "não estimada"
                           : `${exam.reviewMinutes} min`}
                       </p>
-                      <p className="c-panel-sub">
+                      <p className="c-note">
                         Livre:{" "}
                         {exam.freeMinutes === null
                           ? "desconhecido"
@@ -431,7 +429,7 @@ export function AdvancedStudiesPanel({
                         sem estimativa restante: {exam.unestimatedActivities}
                       </p>
                       {exam.reasons.map((r) => (
-                        <p key={r} className="c-panel-sub">
+                        <p key={r} className="c-note">
                           {r}
                         </p>
                       ))}
@@ -440,7 +438,7 @@ export function AdvancedStudiesPanel({
                           <li key={a}>{a}</li>
                         ))}
                       </ul>
-                      <Link href="/calendario" className="c-secondary">
+                      <Link href="/calendario" className="c-secondary c-sm">
                         Abrir calendário e planejador
                       </Link>
                     </div>
@@ -449,8 +447,10 @@ export function AdvancedStudiesPanel({
               )}
             </div>
             <div className="c-card c-pad c-section">
-              <h3>Questões e carga adicional</h3>
-              <p className="c-panel-sub">
+              <div className="c-panel-title">
+                <h3>Questões e carga adicional</h3>
+              </div>
+              <p className="c-note">
                 Abra uma avaliação existente para registrar respostas, corrigir
                 questões ou declarar prática e revisão adicionais. O tempo fica
                 na sessão vinculada.
@@ -476,7 +476,7 @@ export function AdvancedStudiesPanel({
                             : "Avaliação"}
                     </span>
                     <button
-                      className="c-secondary"
+                      className="c-secondary c-sm"
                       disabled={pending}
                       onClick={() => openEvidence(e)}
                       data-testid={`button-evidence-${e.id}`}
@@ -488,9 +488,11 @@ export function AdvancedStudiesPanel({
               )}
             </div>
             <div className="c-card c-pad c-section">
-              <h3>Tópicos a reforçar</h3>
+              <div className="c-panel-title">
+                <h3>Tópicos a reforçar</h3>
+              </div>
               {!query.data.topics.length ? (
-                <p className="c-panel-sub">
+                <p className="c-note">
                   As questões corrigidas e seus tópicos aparecerão aqui.
                 </p>
               ) : (
