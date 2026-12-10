@@ -34,6 +34,7 @@ import {
   suggestClassifications,
   suggestObligations,
   financeReview,
+  financeCashflow,
   nameKey,
   natureOf,
   obligationStatus,
@@ -43,6 +44,7 @@ import {
   record,
   seriesPreview,
   uniqueObligationSuggestion,
+  sumCents,
 } from '@imperador/domain';
 import { effectiveToday } from './timezone';
 import { iso, type Queryable } from './read-model';
@@ -50,7 +52,11 @@ import { civil } from './studies-storage';
 import { executeFinanceIo, financeIoViews, readFinanceIo } from './finance-io';
 
 type Row = Record<string, unknown>;
-const n = (value: unknown) => Number(value ?? 0);
+const n = (value: unknown) => {
+  const result = Number(value ?? 0);
+  if (!Number.isSafeInteger(result)) throw new DomainError('VALIDATION_ERROR', 'Valor financeiro acima do limite de precisão aceito.');
+  return result;
+};
 const fail = (code: ConstructorParameters<typeof DomainError>[0], message: string): never => {
   throw new DomainError(code, message);
 };
@@ -74,7 +80,7 @@ const accountOf = (row: Row): FinanceAccount => ({
   openingCents: n(row.opening_cents),
   openingDate: civil(row.opening_date)!,
   baseLocked: Boolean(row.base_locked),
-  balanceCents: n(row.opening_cents) + n(row.net_cents),
+  balanceCents: sumCents([n(row.opening_cents), n(row.net_cents)]),
   archivedAt: row.archived_at ? iso(row.archived_at as string | Date) : null,
   version: row.version as number,
 });
@@ -184,8 +190,7 @@ const ACCOUNT_SQL = `SELECT a.*,
   coalesce((SELECT sum(CASE WHEN m.flow='in' THEN m.amount_cents ELSE -m.amount_cents END) FROM finance_movements m
     WHERE m.owner_id=a.owner_id AND m.scope=a.scope AND m.account_id=a.id AND m.kind<>'reversal'
       AND NOT EXISTS (SELECT 1 FROM finance_movements r WHERE r.reverses_id=m.id)),0)::bigint AS net_cents,
-  EXISTS (SELECT 1 FROM finance_movements m WHERE m.account_id=a.id AND m.kind<>'reversal'
-      AND NOT EXISTS (SELECT 1 FROM finance_movements r WHERE r.reverses_id=m.id)) AS base_locked
+  EXISTS (SELECT 1 FROM finance_movements m WHERE m.owner_id=a.owner_id AND m.scope=a.scope AND m.account_id=a.id) AS base_locked
   FROM finance_accounts a WHERE a.owner_id=$1 AND a.scope=$2`;
 const OBLIGATION_SQL = `SELECT o.*,
   coalesce((SELECT sum(m.amount_cents) FROM finance_movements m LEFT JOIN finance_movement_meta mm ON mm.movement_id=m.id
@@ -203,13 +208,13 @@ async function accounts(tx: Queryable, owner: string, scope: Scope, extra = '', 
 async function categories(tx: Queryable, owner: string, scope: Scope) {
   return (await tx.query<Row>('SELECT * FROM finance_categories WHERE owner_id=$1 AND scope=$2 ORDER BY nature, name_key', [owner, scope])).rows.map(categoryOf);
 }
-async function obligations(tx: Queryable, owner: string, scope: Scope, today: string, extra = '', params: unknown[] = []) {
+export async function obligations(tx: Queryable, owner: string, scope: Scope, today: string, extra = '', params: unknown[] = []) {
   return (
-    await tx.query<Row>(`${OBLIGATION_SQL} ${extra} ORDER BY o.due_date, o.position NULLS FIRST, o.id LIMIT 1000`, [owner, scope, ...params])
+    await tx.query<Row>(`${OBLIGATION_SQL} ${extra} ORDER BY o.due_date, o.position NULLS FIRST, o.id`, [owner, scope, ...params])
   ).rows.map((row) => obligationOf(row, today));
 }
 async function movements(tx: Queryable, owner: string, scope: Scope, extra = '', params: unknown[] = []) {
-  return (await tx.query<Row>(`${MOVEMENT_SQL} ${extra} ORDER BY m.date DESC, m.created_at DESC, m.id LIMIT 1000`, [owner, scope, ...params])).rows.map(movementOf);
+  return (await tx.query<Row>(`${MOVEMENT_SQL} ${extra} ORDER BY m.date DESC, m.created_at DESC, m.id`, [owner, scope, ...params])).rows.map(movementOf);
 }
 export { accounts as listFinanceAccounts, obligations as listFinanceObligations, movements as listFinanceMovements };
 async function financeRules(tx: Queryable, owner: string, scope: Scope) {
@@ -237,11 +242,22 @@ export async function readFinance(tx: Queryable, owner: string, scope: Scope, in
   // F3: importação (prévia) e cenários têm validadores próprios em finance-io.
   if (input && typeof input === 'object' && !Array.isArray(input) && financeIoViews.has((input as { view?: string }).view ?? ''))
     return readFinanceIo(tx, owner, scope, input as Record<string, unknown>, await financeToday(tx, owner, now));
-  const q = record(input, ['view'], ['month', 'currency', 'id', 'direction', 'status', 'projectId', 'matchWindowDays']);
+  const q = record(input, ['view'], ['month', 'currency', 'id', 'accountId', 'direction', 'status', 'projectId', 'matchWindowDays']);
   const today = await financeToday(tx, owner, now);
   const month = q.month === undefined ? today.slice(0, 7) : checkMonth(q.month);
   const currency = q.currency === undefined ? null : checkCurrency(q.currency);
   switch (q.view) {
+    case 'cashflow': {
+      if (!currency) return fail('VALIDATION_ERROR', 'Informe a moeda do fluxo de caixa.');
+      const accountId = q.accountId === undefined ? null : checkId(q.accountId);
+      const accs = await accounts(tx, owner, scope);
+      if (accountId && !accs.some((a) => a.id === accountId && a.currency === currency)) return notFound('Conta nesta moeda');
+      const [moves, obs] = await Promise.all([
+        movements(tx, owner, scope, 'AND m.currency=$3', [currency]),
+        obligations(tx, owner, scope, today, `AND o.currency=$3 AND to_char(o.due_date,'YYYY-MM')=$4`, [currency, month]),
+      ]);
+      return financeCashflow({ scope, month, currency, today, accountId, accounts: accs, movements: moves, obligations: obs });
+    }
     case 'book':
       return { scope, accounts: await accounts(tx, owner, scope), categories: await categories(tx, owner, scope) } satisfies FinanceBook;
     case 'overview':
@@ -259,7 +275,9 @@ export async function readFinance(tx: Queryable, owner: string, scope: Scope, in
     case 'obligation': {
       const id = checkId(q.id);
       const o = (await obligations(tx, owner, scope, today, 'AND o.id=$3', [id]))[0] ?? notFound('Título');
-      return { obligation: o, movements: await movements(tx, owner, scope, 'AND (m.obligation_id=$3 OR m.reverses_id IN (SELECT id FROM finance_movements WHERE obligation_id=$3))', [id]) };
+      return { obligation: o, movements: await movements(tx, owner, scope, `AND (m.obligation_id=$3 OR mm.obligation_id=$3 OR m.reverses_id IN
+        (SELECT original.id FROM finance_movements original LEFT JOIN finance_movement_meta original_meta ON original_meta.movement_id=original.id
+         WHERE original.owner_id=$1 AND original.scope=$2 AND (original.obligation_id=$3 OR original_meta.obligation_id=$3)))`, [id]) };
     }
     case 'account': {
       const id = checkId(q.id);
@@ -346,11 +364,11 @@ async function overview(tx: Queryable, owner: string, scope: Scope, month: strin
     const active = moves.filter((m) => m.currency === currency && (m.kind === 'settlement' || isLooseMovement(m)) && !m.reversedById && m.classification?.treatment !== 'transfer');
     return {
       currency,
-      balanceCents: accs.filter((a) => a.currency === currency && !a.archivedAt).reduce((s, a) => s + a.balanceCents, 0),
-      payableCents: inMonth.filter((o) => o.direction === 'pay').reduce((s, o) => s + o.remainingCents, 0),
-      receivableCents: inMonth.filter((o) => o.direction === 'receive').reduce((s, o) => s + o.remainingCents, 0),
-      realizedInCents: active.filter((m) => m.flow === 'in').reduce((s, m) => s + m.amountCents, 0),
-      realizedOutCents: active.filter((m) => m.flow === 'out').reduce((s, m) => s + m.amountCents, 0),
+      balanceCents: sumCents(accs.filter((a) => a.currency === currency && !a.archivedAt).map((a) => a.balanceCents)),
+      payableCents: sumCents(inMonth.filter((o) => o.direction === 'pay').map((o) => o.remainingCents)),
+      receivableCents: sumCents(inMonth.filter((o) => o.direction === 'receive').map((o) => o.remainingCents)),
+      realizedInCents: sumCents(active.filter((m) => m.flow === 'in').map((m) => m.amountCents)),
+      realizedOutCents: sumCents(active.filter((m) => m.flow === 'out').map((m) => m.amountCents)),
       overdueCount: monthObs.filter((o) => o.currency === currency && o.status === 'overdue').length,
       unclassifiedCount: moves.filter((m) => m.currency === currency && isUnclassified(m)).length,
       unassignedCount: moves.filter((m) => m.currency === currency && !m.accountId && !m.reversedById && m.kind !== 'reversal').length,
@@ -649,7 +667,7 @@ export async function executeFinance(
         if (!cross && command.destinationCents != null && command.destinationCents !== command.amountCents) fail('VALIDATION_ERROR', 'Contas na mesma moeda: o valor no destino é o mesmo da origem.');
         const destinationCents = cross ? command.destinationCents! : command.amountCents;
         const rateMicros = cross ? Number((BigInt(destinationCents) * 1_000_000n + BigInt(command.amountCents) / 2n) / BigInt(command.amountCents)) : 0;
-        if (cross && rateMicros < 1) fail('VALIDATION_ERROR', 'A taxa efetiva ficou fora do intervalo aceito; confira os valores.');
+        if (cross && (!Number.isSafeInteger(rateMicros) || rateMicros < 1)) fail('VALIDATION_ERROR', 'A taxa efetiva ficou fora do intervalo de precisão aceito; confira os valores.');
         if (command.date > today) fail('VALIDATION_ERROR', 'A data efetiva não pode estar no futuro.');
         if (command.date < from.openingDate || command.date < to.openingDate) fail('VALIDATION_ERROR', 'A data é anterior ao saldo inicial de uma das contas.');
         const transferId = randomUUID();
@@ -662,8 +680,8 @@ export async function executeFinance(
         for (const [id, account, flow, amount, legCurrency, description] of legs)
           await tx.query(
             `INSERT INTO finance_movements(id,owner_id,scope,kind,account_id,flow,amount_cents,currency,date,description,transfer_id,operation_id,source,created_at)
-             VALUES($1,$2,$3,'transfer',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-            [id, owner, scope, account, flow, amount, legCurrency, command.date, description, transferId, operationId, source, now],
+             VALUES($1,$2,$3,$14,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+            [id, owner, scope, account, flow, amount, legCurrency, command.date, description, transferId, operationId, source, now, id === feeId ? 'direct' : 'transfer'],
           );
         if (cross)
           await tx.query(
@@ -677,7 +695,7 @@ export async function executeFinance(
         const target = (await movements(tx, owner, scope, 'AND m.id=$3', [command.movementId]))[0] ?? notFound('Movimento');
         await tx.query('SELECT id FROM finance_movements WHERE owner_id=$1 AND scope=$2 AND (id=$3 OR transfer_id=$4) FOR UPDATE', [owner, scope, target.id, target.transferId]);
         if (target.kind === 'reversal') fail('INVALID_STATE', 'Um estorno não é estornado; registre um novo movimento.');
-        const group = target.transferId ? await movements(tx, owner, scope, "AND m.transfer_id=$3 AND m.kind='transfer'", [target.transferId]) : [target];
+        const group = target.transferId ? await movements(tx, owner, scope, "AND m.transfer_id=$3 AND m.kind IN ('transfer','direct')", [target.transferId]) : [target];
         if (group.some((m) => m.reversedById)) fail('INVALID_STATE', 'Este movimento já foi estornado.');
         if (command.date > today) fail('VALIDATION_ERROR', 'A data do estorno não pode estar no futuro.');
         if (group.some((m) => command.date < m.date)) fail('VALIDATION_ERROR', 'O estorno não pode ser anterior ao movimento original.');
@@ -691,14 +709,17 @@ export async function executeFinance(
             [id, owner, scope, m.accountId, m.flow === 'in' ? 'out' : 'in', m.amountCents, m.currency, command.date, m.description, m.obligationId, m.transferId, m.id, command.reason, operationId, source, now],
           );
         }
-        let projectId: string | null = null;
-        const linkedObligation = target.obligationId ?? target.classification?.obligationId ?? null;
-        if (linkedObligation) {
+        const projects: string[] = [];
+        const linkedObligations = [...new Set(group.flatMap((m) => {
+          const id = m.obligationId ?? m.classification?.obligationId;
+          return id ? [id] : [];
+        }))];
+        for (const linkedObligation of linkedObligations) {
           const o = await lockedObligation(tx, owner, scope, linkedObligation, today);
-          projectId = project(o.projectIds);
+          projects.push(...o.projectIds);
           await tx.query('UPDATE finance_obligations SET version=version+1,updated_at=$4 WHERE owner_id=$1 AND scope=$2 AND id=$3', [owner, scope, o.id, now]);
         }
-        return { entityId: created[0], projectId, eventType: 'financeMovement.reversed', before: group, after: { reversals: created, reason: command.reason, date: command.date } };
+        return { entityId: created[0], projectId: project([...new Set(projects)]), eventType: 'financeMovement.reversed', before: group, after: { reversals: created, reason: command.reason, date: command.date } };
       }
       case 'financeBudget.save': {
         const cat = (await tx.query<Row>('SELECT archived_at FROM finance_categories WHERE owner_id=$1 AND scope=$2 AND id=$3', [owner, scope, command.categoryId])).rows[0];

@@ -5,6 +5,7 @@ import type { StudiesEvent } from '@imperador/contracts/src/studies';
 import { DomainError } from '@imperador/domain';
 import type { Queryable } from './read-model';
 export type StudyTable =
+  | 'study_paths'
   | 'study_materials'
   | 'study_curricula'
   | 'study_activities'
@@ -66,6 +67,11 @@ function stable(value: unknown): string {
 export function studyEntity<T>(row: StudyRow): T {
   return {
     ...row.data,
+    ...Object.fromEntries(
+      Object.entries({ subject_id: 'subjectId', curriculum_id: 'curriculumId', task_id: 'taskId', block_id: 'blockId', reference_id: 'referenceId', project_id: 'projectId', status: 'status' })
+        .filter(([column]) => Object.hasOwn(row, column))
+        .map(([column, field]) => [field, (row as unknown as Record<string, unknown>)[column]]),
+    ),
     id: row.id,
     scope: row.scope,
     version: row.version,

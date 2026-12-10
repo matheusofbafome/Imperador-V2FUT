@@ -2,10 +2,9 @@
 import type { SchedulingPolicy, StudyAgenda, StudyPlanProposal, StudyWeeklySlot } from '@imperador/contracts';
 import { civilWeekday } from '@imperador/domain/src/rest-calendar';
 import { planStudy, type PlannerItem } from '@imperador/domain/src/study-planner';
-import { shiftDay, studyRestDay } from './study-calendar';
 import type { Queryable } from './read-model';
-
-const EXAM_HORIZON_DAYS = 120;
+import { readAcademicExams } from './advanced-studies';
+import { readPlanProposal } from './day-plan';
 
 export async function readStudyPlan(
   tx: Queryable,
@@ -13,6 +12,7 @@ export async function readStudyPlan(
   policy: SchedulingPolicy | null,
   today: string,
   agenda: StudyAgenda,
+  now: Date = new Date(),
 ): Promise<StudyPlanProposal> {
   const subjects = (
     await tx.query<{ id: string; weekly_plan: StudyWeeklySlot[] }>(
@@ -55,11 +55,11 @@ export async function readStudyPlan(
        WHERE a.owner_id=$1 AND a.scope='pessoal' AND a.deleted_at IS NULL AND a.archived_at IS NULL AND a.status<>'done'
          AND c.deleted_at IS NULL AND c.archived_at IS NULL AND s.deleted_at IS NULL AND s.archived_at IS NULL
          AND NOT EXISTS(SELECT 1 FROM study_block_activities b WHERE b.owner_id=a.owner_id AND b.activity_id=a.id)
-       ORDER BY c.created_at,c.id,a.position LIMIT 500`,
+       ORDER BY c.created_at,c.id,a.position`,
       [owner],
     )
   ).rows;
-  const pendingIds = new Set(rows.map((row) => row.id));
+  const pendingIds = new Set((await tx.query<{id:string}>(`SELECT a.id FROM study_activities a JOIN study_curricula c ON c.owner_id=a.owner_id AND c.id=a.curriculum_id WHERE a.owner_id=$1 AND a.deleted_at IS NULL AND a.archived_at IS NULL AND c.deleted_at IS NULL AND c.archived_at IS NULL AND a.status<>'done'`,[owner])).rows.map(row=>row.id));
   const items: PlannerItem[] = rows.map((row, index) => {
     const estimate = row.data.estimateMinutes;
     return {
@@ -74,40 +74,11 @@ export async function readStudyPlan(
     };
   });
 
-  const exams = (
-    await tx.query<{ id: string; subject_id: string; data: Record<string, unknown> }>(
-      `SELECT id,subject_id,data FROM study_evaluations
-       WHERE owner_id=$1 AND scope='pessoal' AND deleted_at IS NULL AND archived_at IS NULL
-         AND data->>'phase'='planned' AND data->>'performedOn'>=$2 AND data->>'performedOn'<=$3
-       ORDER BY data->>'performedOn' LIMIT 20`,
-      [owner, today, shiftDay(today, EXAM_HORIZON_DAYS)],
-    )
-  ).rows.map((row) => ({
-    evaluationId: row.id,
-    subjectId: row.subject_id,
-    title: String(row.data.title ?? 'Prova'),
-    date: String(row.data.performedOn),
-  }));
-  // Minutos já programados em blocos por matéria e dia (reduzem a capacidade declarada).
-  const blocks = (
-    await tx.query<{ subject_id: string; date: string; minutes: number | null }>(
-      `SELECT subject_id,date::text AS date,coalesce((data->>'remainingMinutes')::integer,(data->>'reservedMinutes')::integer) AS minutes
-       FROM study_blocks WHERE owner_id=$1 AND scope='pessoal' AND status='planned' AND deleted_at IS NULL AND archived_at IS NULL AND date>=$2::date`,
-      [owner, today],
-    )
-  ).rows;
-  const examAvailability = (exam: { subjectId: string; date: string }) => {
-    let total = 0;
-    for (let day = today; day < exam.date; day = shiftDay(day, 1)) {
-      if (studyRestDay(policy, day)) continue;
-      const free =
-        declared(day, exam.subjectId) -
-        blocks
-          .filter((block) => block.subject_id === exam.subjectId && block.date === day)
-          .reduce((sum, block) => sum + (block.minutes ?? 0), 0);
-      total += Math.max(0, free);
-    }
-    return total;
-  };
-  return planStudy({ days, items, exams, examAvailability });
+  if(policy&&days.length){const capacity=await readPlanProposal(tx,owner,'pessoal',{from:days[0].date,to:days.at(-1)!.date,taskIds:[]},now);for(const day of days){const c=capacity.days.find(d=>d.capacity.day===day.date)?.capacity;const free=c&&c.estimateCertain&&c.breakMinutes!==null?Math.max(0,c.unallocatedMinutes??0):0;day.capacityMinutes=Math.min(day.capacityMinutes,day.committedMinutes+free);}}
+  else for(const day of days)day.capacityMinutes=day.committedMinutes;
+  const exams=await readAcademicExams(tx,owner,now);
+  const proposal=planStudy({ days, items, exams, examAvailability:()=>0 });
+  // Exam sufficiency has one calculation: content + declared practice/review against real shared capacity.
+  proposal.exams=exams;
+  return proposal;
 }

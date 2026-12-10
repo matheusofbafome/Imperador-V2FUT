@@ -11,7 +11,9 @@ import type {
 import { DomainError, record } from '@imperador/domain';
 import {
   buildTemplateContent,
+  parseProjectTemplateContent,
   parseProjectTemplateDraftInput,
+  projectTemplateCriticalPath,
   projectTemplateDraft,
 } from '@imperador/domain/src/project-templates';
 import { iso, type Queryable } from './read-model';
@@ -23,10 +25,12 @@ const templateOf = (row: Row): ProjectTemplate => ({
   name: row.name as string,
   description: row.description as string,
   sourceProjectId: (row.source_project_id as string | null) ?? null,
-  content: row.content as ProjectTemplateContent,
+  content: parseProjectTemplateContent(row.content),
   version: row.version as number,
   createdAt: iso(row.created_at as string | Date),
   updatedAt: iso(row.updated_at as string | Date),
+  archivedAt: row.archived_at ? iso(row.archived_at as string | Date) : null,
+  criticalPath: projectTemplateCriticalPath(row.content as ProjectTemplateContent),
 });
 async function loadTemplate(tx: Queryable, owner: string, scope: Scope, id: string, lock = false) {
   const row = (
@@ -39,7 +43,7 @@ async function loadTemplate(tx: Queryable, owner: string, scope: Scope, id: stri
   return row;
 }
 
-/** Reads the project's current structure: stages, milestones and live top-level tasks. */
+/** Reads structure only; execution status, history and original IDs never enter the template. */
 export async function snapshotProject(
   tx: Queryable,
   owner: string,
@@ -84,8 +88,8 @@ export async function snapshotProject(
   ).rows;
   const checklist = tasks.length
     ? (
-        await tx.query<{ taskId: string; text: string }>(
-          `SELECT task_id AS "taskId",text FROM task_checklist WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND subtask_id IS NULL ORDER BY position,id`,
+        await tx.query<{ taskId: string; text: string; required: boolean; subtaskId: string | null }>(
+          `SELECT task_id AS "taskId",text,required,subtask_id AS "subtaskId" FROM task_checklist WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) ORDER BY position,id`,
           [owner, scope, tasks.map((t) => t.id)],
         )
       ).rows
@@ -112,7 +116,7 @@ export async function snapshotProject(
     tasks: tasks.map((t) => ({
       ...t,
       dependsOnIds: dependencies.filter((d) => d.taskId === t.id).map((d) => d.dependsOnId),
-      checklist: checklist.filter((c) => c.taskId === t.id).map((c) => c.text),
+      checklist: checklist.filter((c) => c.taskId === t.id).map(({ text, required, subtaskId }) => ({ text, required, subtaskId })),
     })),
   });
 }
@@ -123,20 +127,32 @@ export async function readProjectTemplates(
   scope: Scope,
   input: unknown,
 ): Promise<unknown> {
-  const q = record(input, ['view'], ['id', 'draft']);
+  const q = record(input, ['view'], ['id', 'draft', 'status', 'pageSize', 'cursor']);
   if (q.view === 'templates') {
+    const status = q.status ?? 'active';
+    if (!['active', 'archived', 'all'].includes(status as string))
+      throw new DomainError('VALIDATION_ERROR', 'Use active, archived ou all para listar modelos.');
+    const pageSize = q.pageSize ?? 100;
+    const cursor = q.cursor ?? '0';
+    if (!Number.isInteger(pageSize) || Number(pageSize) < 1 || Number(pageSize) > 200 ||
+      typeof cursor !== 'string' || !/^(0|[1-9][0-9]{0,8})$/.test(cursor))
+      throw new DomainError('VALIDATION_ERROR', 'Paginação de modelos inválida.');
     const rows = (
       await tx.query<Row>(
-        'SELECT * FROM project_templates WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NULL ORDER BY lower(name),id LIMIT 200',
-        [owner, scope],
+        `SELECT * FROM project_templates WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NULL
+         AND ($3='all' OR ($3='active' AND archived_at IS NULL) OR ($3='archived' AND archived_at IS NOT NULL))
+         ORDER BY lower(name),id LIMIT $4 OFFSET $5`,
+        [owner, scope, status, Number(pageSize) + 1, Number(cursor)],
       )
     ).rows;
-    return { items: rows.map(templateOf) };
+    return { items: rows.slice(0, Number(pageSize)).map(templateOf),
+      nextCursor: rows.length > Number(pageSize) ? String(Number(cursor) + Number(pageSize)) : null };
   }
   if (typeof q.id !== 'string') throw new DomainError('VALIDATION_ERROR', 'Identificador inválido.');
   const template = templateOf(await loadTemplate(tx, owner, scope, q.id));
   if (q.view === 'template') return template;
   if (q.view === 'templateDraft') {
+    if (template.archivedAt) throw new DomainError('INVALID_STATE', 'Restaure o modelo antes de aplicá-lo.');
     // Pure: the draft goes to POST /api/v1/projects/preview and only project.prepare writes.
     const draft: ProjectPreparationDraft = projectTemplateDraft(
       template.content,
@@ -149,7 +165,7 @@ export async function readProjectTemplates(
 
 type TemplateCommand = Extract<
   ProjectDepthCommand,
-  { type: 'projectTemplate.save' | 'projectTemplate.delete' }
+  { type: 'projectTemplate.save' | 'projectTemplate.delete' | 'projectTemplate.update' | 'projectTemplate.archive' | 'projectTemplate.restore' }
 >;
 export async function executeProjectTemplate(
   tx: Queryable,
@@ -159,6 +175,36 @@ export async function executeProjectTemplate(
   sourceProject?: { id: string; version: number },
 ) {
   const scope = command.scope;
+  if (command.type === 'projectTemplate.update' || command.type === 'projectTemplate.archive' || command.type === 'projectTemplate.restore') {
+    const row = await loadTemplate(tx, owner, scope, command.templateId, true);
+    const before = templateOf(row);
+    if (before.version !== command.expectedVersion)
+      throw new DomainError('VERSION_CONFLICT', 'O modelo mudou. Reabra-o antes de alterar.');
+    if (command.type === 'projectTemplate.update') {
+      if (before.archivedAt) throw new DomainError('INVALID_STATE', 'Restaure o modelo antes de editar.');
+      const duplicate = await tx.query(
+        'SELECT 1 FROM project_templates WHERE owner_id=$1 AND scope=$2 AND id<>$3 AND lower(btrim(name))=lower(btrim($4)) AND deleted_at IS NULL',
+        [owner, scope, before.id, command.name],
+      );
+      if (duplicate.rows.length) throw new DomainError('DEPENDENCY_CONFLICT', 'Já existe um modelo com este nome neste âmbito.');
+      await tx.query(
+        'UPDATE project_templates SET name=$4,description=$5,content=$6::jsonb,version=version+1,updated_at=$7 WHERE owner_id=$1 AND scope=$2 AND id=$3',
+        [owner, scope, before.id, command.name, command.description, JSON.stringify(command.content), now],
+      );
+    } else {
+      const archive = command.type === 'projectTemplate.archive';
+      if (archive === Boolean(before.archivedAt))
+        throw new DomainError('INVALID_STATE', archive ? 'Este modelo já está arquivado.' : 'Este modelo já está ativo.');
+      await tx.query(
+        'UPDATE project_templates SET archived_at=$4,version=version+1,updated_at=$5 WHERE owner_id=$1 AND scope=$2 AND id=$3',
+        [owner, scope, before.id, archive ? now : null, now],
+      );
+    }
+    const eventType = command.type === 'projectTemplate.update' ? 'projectTemplate.updated' as const
+      : command.type === 'projectTemplate.archive' ? 'projectTemplate.archived' as const : 'projectTemplate.restored' as const;
+    return { entityId: before.id, projectId: null, eventType, before: { ...before },
+      after: { ...templateOf(await loadTemplate(tx, owner, scope, before.id)) } };
+  }
   if (command.type === 'projectTemplate.delete') {
     const before = await loadTemplate(tx, owner, scope, command.templateId, true);
     if (before.version !== command.expectedVersion)

@@ -23,7 +23,7 @@ export async function projectTemplateRoute(
   const { request, url, store, actor, readJson } = context;
   const path = url.pathname;
   if (path !== PREFIX && !path.startsWith(`${PREFIX}/`)) return null;
-  only(url, ['scope']);
+  only(url, path === PREFIX && request.method === 'GET' ? ['scope', 'status', 'pageSize', 'cursor'] : ['scope']);
   const owner = store.owner.id;
   const run = async (command: Record<string, unknown>) => {
     const result = await store.execute(
@@ -39,16 +39,23 @@ export async function projectTemplateRoute(
   const rest = path.slice(PREFIX.length);
   if (rest === '') {
     if (request.method === 'GET')
-      return { status: 200, body: await store.queryProjectTemplates(owner, scope, { view: 'templates' }) };
+      return { status: 200, body: await store.queryProjectTemplates(owner, scope, { view: 'templates', status: url.searchParams.get('status') ?? 'active',
+        ...(url.searchParams.has('pageSize') ? { pageSize: Number(url.searchParams.get('pageSize')) } : {}),
+        ...(url.searchParams.has('cursor') ? { cursor: url.searchParams.get('cursor') } : {}) }) };
     method(context, 'POST');
     // If-Match carries the source project's version: the snapshot matches what was reviewed.
     const body = record(await readJson(), ['projectId', 'name', 'description']);
     return run({ type: 'projectTemplate.save', ...body, expectedVersion: version(request) });
   }
-  const item = /^\/([^/]+)(\/draft)?$/.exec(rest);
+  const item = /^\/([^/]+)(?:\/(draft|archive|restore))?$/.exec(rest);
   if (!item) return null;
   const id = parseId(item[1], 'Molde');
-  if (item[2]) {
+  if (item[2] === 'archive' || item[2] === 'restore') {
+    method(context, 'POST');
+    record(await readJson(), []);
+    return run({ type: `projectTemplate.${item[2]}`, templateId: id, expectedVersion: version(request) });
+  }
+  if (item[2] === 'draft') {
     method(context, 'POST');
     const body = record(await readJson(), ['name', 'startDate'], ['outcome']);
     return {
@@ -61,6 +68,10 @@ export async function projectTemplateRoute(
       version: number;
     };
     return { status: 200, body, headers: { ETag: `"${body.version}"` } };
+  }
+  if (request.method === 'PATCH') {
+    const body = record(await readJson(), ['name', 'description', 'content']);
+    return run({ type: 'projectTemplate.update', templateId: id, expectedVersion: version(request), ...body });
   }
   method(context, 'DELETE');
   record(await readJson(), []);

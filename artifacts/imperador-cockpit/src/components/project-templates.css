@@ -1,0 +1,50 @@
+.c-template-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.c-template-fields fieldset {
+  min-width: 0;
+}
+.c-template-fields section {
+  display: grid;
+  gap: 12px;
+}
+.c-template-fields .c-pad {
+  padding: 12px;
+}
+.c-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.c-template-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.c-template-row .c-field {
+  flex: 1;
+  min-width: 180px;
+}
+.c-template-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.c-template-task summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.c-template-task[open] summary {
+  margin-bottom: 12px;
+}

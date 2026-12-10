@@ -1,0 +1,61 @@
+.c-finance-item {
+  flex-wrap: wrap;
+}
+.c-finance-item .c-item-main {
+  flex-basis: 210px;
+}
+.c-finance-item .c-item-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.c-finance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  width: 100%;
+}
+.c-finance-preview {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.c-finance-preview table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.c-finance-preview th,
+.c-finance-preview td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.c-finance-preview th {
+  color: var(--muted-c);
+}
+
+.c-finance-budget-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.c-finance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.c-finance-totals dt {
+  color: var(--muted-c);
+  font-size: 12px;
+}
+.c-finance-totals dd {
+  margin: 5px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.c-finance-warning {
+  color: var(--gold);
+  font-size: 13px;
+}

@@ -45,6 +45,7 @@ interface TaskRow extends Record<string, unknown> {
   waiting_reason: string;
   due_kind: ScheduledTask['dueKind'];
   due_source: string;
+  notes: string;
   due_time: string | null;
   planned_date: unknown;
   planned_time: string | null;
@@ -132,6 +133,7 @@ function trace(row: TaskRow): Record<string, unknown> {
     due_date: civil(row.due_date),
     due_kind: row.due_kind,
     due_source: row.due_source,
+    notes: row.notes,
     due_time: row.due_time,
     estimate_minutes: row.estimate_minutes,
     planning_flexible: row.planning_flexible,
@@ -998,7 +1000,7 @@ export async function executeTaskDepth(
     const next = { ...scheduled(before), ...command };
     assertTaskSchedule(next, rows.map(scheduled), await ownerRestCalendar(tx, owner));
     await tx.query(
-      `UPDATE tasks SET due_kind=$4,due_source=$5,due_time=$6,planned_date=$7,planned_time=$8,planning_flexible=$9,rest_day_exception=$10,version=version+1,updated_at=$11 WHERE owner_id=$1 AND scope=$2 AND id=$3`,
+      `UPDATE tasks SET due_kind=$4,due_source=$5,due_time=$6,planned_date=$7,planned_time=$8,planning_flexible=$9,rest_day_exception=$10,version=version+1,updated_at=$11,notes=COALESCE($12,notes) WHERE owner_id=$1 AND scope=$2 AND id=$3`,
       [
         owner,
         scope,
@@ -1011,6 +1013,7 @@ export async function executeTaskDepth(
         command.planningFlexible,
         command.restDayException,
         now,
+        command.notes ?? null,
       ],
     );
     return taskResult(tx, owner, scope, before, 'task.details_changed');

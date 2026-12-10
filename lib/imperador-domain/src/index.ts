@@ -208,7 +208,7 @@ function parseCommandInner(
   raw: Record<string, unknown>,
   type: unknown,
 ): CommandRequest {
-  const extension = parseFollowupCommand(raw) ?? parseCalendarEventCommand(raw) ?? parseSettingsCommand(raw) ?? parseHealthCommand(raw) ??parseFocusCommand(raw) ?? parseRoutineCommand(raw) ?? parseFinanceCommand(raw) ?? parseDayPlanCommand(raw) ?? parseNoticeCommand(raw) ?? parseKnowledgeCommand(raw) ?? parseStudiesCommand(raw) ?? parseProjectPreparation(raw) ?? parsePreparationResource(raw) ?? parseProjectDepth(raw) ?? parseTaskDepth(raw) ?? parseProjectDiscard(raw);
+  const extension = parseProjectDevelopmentCommand(raw) ?? parseTreatmentCommand(raw) ?? parseAdvancedStudiesCommand(raw) ?? parseGoalCommand(raw) ?? parseAutomationCommand(raw) ?? parsePortabilityCommand(raw) ?? parseFollowupCommand(raw) ?? parseCalendarEventCommand(raw) ?? parseSettingsCommand(raw) ?? parseHealthCommand(raw) ??parseFocusCommand(raw) ?? parseRoutineCommand(raw) ?? parseFinanceCommand(raw) ?? parseDayPlanCommand(raw) ?? parseNoticeCommand(raw) ?? parseKnowledgeCommand(raw) ?? parseStudiesCommand(raw) ?? parseProjectPreparation(raw) ?? parsePreparationResource(raw) ?? parseProjectDepth(raw) ?? parseTaskDepth(raw) ?? parseProjectDiscard(raw);
   if (extension)
     return {
       operationId,
@@ -466,6 +466,16 @@ import { parseRoutineCommand } from './routine';
 import { parseFocusCommand } from './focus';
 import { parseHealthCommand } from './health';
 import { parseSettingsCommand } from './settings';
+import { parseAdvancedStudiesCommand } from './advanced-studies';
+export * from './advanced-studies';
+import { parsePortabilityCommand } from './portability';
+import { parseAutomationCommand } from './automations';
+import { parseGoalCommand } from './goals';
+import { parseProjectDevelopmentCommand } from './project-development';
+export * from './project-development';
+export * from './goals';
+export * from './automations';
+export * from './portability';
 export * from './time';
 export * from './settings';
 export * from './knowledge';
@@ -479,3 +489,6 @@ export * from './health';
 export * from './atena';
 export * from './study-cards-io';
 export * from './study-planner';
+
+import { parseTreatmentCommand } from './treatments';
+export * from './treatments';

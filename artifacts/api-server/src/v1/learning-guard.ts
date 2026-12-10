@@ -9,6 +9,11 @@ export async function assertLearningIntegrity(tx: Transaction, owner: string, co
   const c = command as unknown as Record<string, unknown>;
   const scope = command.scope;
   if (scope !== 'pessoal') return;
+  if(c.type==='subject.delete'||c.type==='studyCurriculum.delete'){
+    const id=c.type==='subject.delete'?c.subjectId:c.id;
+    const paths=await tx.query(`SELECT 1 FROM study_paths WHERE owner_id=$1 AND scope='pessoal' AND deleted_at IS NULL AND ${c.type==='subject.delete'?"(subject_id=$2 OR data->'prerequisiteSubjectIds' ? $2::text)":"data->'curriculumIds' ? $2::text"} LIMIT 1`,[owner,id]);
+    if(paths.rows.length)throw new DomainError('DEPENDENCY_CONFLICT','Este registro participa de uma trilha. Preserve-o por arquivo ou ajuste os vínculos da trilha.');
+  }
   const exists = async (sql: string, id: unknown, extra: unknown[] = []) =>
     (await tx.query(sql, [owner, scope, id, ...extra])).rows.length > 0;
   const dependent = () => {
@@ -135,6 +140,41 @@ export async function assertLearningIntegrity(tx: Transaction, owner: string, co
 
 const SCHEDULE_COMMAND = /^(?:task|activity|checklist|project|subject|studyProgram|studyCurriculum|dayPlan)\./;
 const SNAPSHOT_LIMIT = 500;
+
+interface LinkedStudyTaskPlan {
+  blockId: string;
+  taskId: string;
+  taskDate: string | null;
+  taskTime: string | null;
+  taskMinutes: number | null;
+  blockDate: string;
+  blockTime: string | null;
+  blockMinutes: number | null;
+}
+/** Capture only task planning, so unrelated edits never force repairs of legacy records. */
+export async function snapshotLinkedStudyTaskPlans(tx: Transaction, owner: string, command: Command): Promise<Map<string, LinkedStudyTaskPlan> | null> {
+  if (command.scope !== 'pessoal' || !/^(?:task|activity|checklist|project|focus|studySession|studyActivity|studyCurriculum|dayPlan)\./.test(command.type)) return null;
+  const rows = await tx.query<LinkedStudyTaskPlan>(
+    `SELECT b.id AS "blockId",t.id AS "taskId",t.planned_date::text AS "taskDate",t.planned_time AS "taskTime",t.estimate_minutes AS "taskMinutes",
+      b.date::text AS "blockDate",b.data->>'time' AS "blockTime",coalesce((b.data->>'remainingMinutes')::integer,(b.data->>'reservedMinutes')::integer) AS "blockMinutes"
+     FROM study_blocks b JOIN tasks t ON t.owner_id=b.owner_id AND t.scope=b.scope AND t.id=b.task_id
+     WHERE b.owner_id=$1 AND b.scope='pessoal' AND b.status='planned' AND b.deleted_at IS NULL AND b.archived_at IS NULL AND t.deleted_at IS NULL`,
+    [owner],
+  );
+  return new Map(rows.rows.map((row) => [row.blockId, row]));
+}
+
+/** Run once after the outer command: child effects may temporarily clear plans inside the transaction. */
+export async function assertLinkedStudyTaskPlans(tx: Transaction, owner: string, command: Command, before: Map<string, LinkedStudyTaskPlan> | null) {
+  if (!before) return;
+  const after = await snapshotLinkedStudyTaskPlans(tx, owner, command);
+  for (const [id, row] of after ?? []) {
+    const old = before.get(id);
+    const changed = !old || old.taskId !== row.taskId || old.taskDate !== row.taskDate || old.taskTime !== row.taskTime || old.taskMinutes !== row.taskMinutes;
+    if (changed && (row.taskDate !== row.blockDate || row.taskTime !== row.blockTime || row.taskMinutes !== row.blockMinutes))
+      throw new DomainError('DEPENDENCY_CONFLICT', 'Esta tarefa tem um bloco de estudo vinculado. Use Reagendar em Estudos para manter data, horário e duração sincronizados.');
+  }
+}
 
 /** ARQ-06: fotografia das colisões ANTES do comando (contagem por tipo e dia). */
 export async function snapshotLearningSchedule(

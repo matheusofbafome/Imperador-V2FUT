@@ -29,6 +29,7 @@ import { addCivilMonthsClamped, civilDayNumber, parseCivilDate, parseCivilMonth 
 import { checkCsvText, parseImportDecisions, parseImportMapping, parseMatchWindow, parseScenarioDefinition } from './finance-io';
 
 export * from './finance-io';
+export * from './finance-cashflow';
 
 export const financeCurrencies: readonly FinanceCurrency[] = ['EUR', 'BRL', 'USD'];
 const accountKinds: readonly FinanceAccountKind[] = ['checking', 'savings', 'payment', 'cash'];
@@ -75,6 +76,7 @@ export function formatCents(value: Cents, currency: FinanceCurrency): string {
 export function sumCents(values: readonly Cents[]): Cents {
   let total = 0;
   for (const v of values) {
+    if (!Number.isSafeInteger(v)) invalid('Valor monetário inválido na soma.');
     total += v;
     if (!Number.isSafeInteger(total)) invalid('Soma acima do limite aceito.');
   }
@@ -152,7 +154,7 @@ export function realizedByCategory(input: {
   const byId = new Map(input.obligations.map((o) => [o.id, o]));
   const natureById = new Map(input.categories.map((c) => [c.id, c.nature]));
   const realized = new Map<string, Cents>();
-  const add = (categoryId: string, amount: Cents) => realized.set(categoryId, (realized.get(categoryId) ?? 0) + amount);
+  const add = (categoryId: string, amount: Cents) => realized.set(categoryId, sumCents([realized.get(categoryId) ?? 0, amount]));
   for (const m of input.movements) {
     if (!activeMovement(m) || m.currency !== input.currency || !m.date.startsWith(input.month)) continue;
     if (m.kind === 'settlement') {
@@ -190,7 +192,7 @@ export function budgetLines(input: {
   const committed = new Map<string, Cents>();
   for (const o of input.obligations) {
     if (o.cancelledAt || o.currency !== input.currency || !o.dueDate.startsWith(input.month)) continue;
-    committed.set(o.categoryId, (committed.get(o.categoryId) ?? 0) + o.remainingCents);
+    committed.set(o.categoryId, sumCents([committed.get(o.categoryId) ?? 0, o.remainingCents]));
   }
   return input.categories
     .filter((c) => !c.archivedAt || realized.has(c.id) || committed.has(c.id))
@@ -200,6 +202,8 @@ export function budgetLines(input: {
         null;
       const r = realized.get(c.id) ?? 0;
       const k = committed.get(c.id) ?? 0;
+      const projected = sumCents([r, k]);
+      const margin = budget ? sumCents([budget.amountCents, -projected]) : null;
       return {
         categoryId: c.id,
         categoryName: c.name,
@@ -207,10 +211,10 @@ export function budgetLines(input: {
         budget,
         realizedCents: r,
         committedCents: k,
-        projectedCents: r + k,
-        marginCents: budget ? budget.amountCents - (r + k) : null,
-        availableCents: budget ? Math.max(0, budget.amountCents - (r + k)) : null,
-        excessCents: budget ? Math.max(0, r + k - budget.amountCents) : 0,
+        projectedCents: projected,
+        marginCents: margin,
+        availableCents: margin === null ? null : Math.max(0, margin),
+        excessCents: margin === null ? 0 : Math.max(0, -margin),
       };
     })
     .sort((a, b) => a.nature.localeCompare(b.nature) || a.categoryName.localeCompare(b.categoryName, 'pt-BR'));
@@ -631,8 +635,8 @@ export function parseFinanceCommand(value: unknown): FinanceCommand | null {
         decisions: parseImportDecisions(raw.decisions),
         matchWindowDays: parseMatchWindow(raw.matchWindowDays),
         ...(raw.rememberMapping === true ? { rememberMapping: true } : {}),
-        ...(typeof raw.statementBalanceCents === 'number' && Number.isSafeInteger(raw.statementBalanceCents)
-          ? { statementBalanceCents: raw.statementBalanceCents, statementBalanceDate: (raw.statementBalanceDate == null ? null : date(raw.statementBalanceDate, 'a data do saldo do extrato')) }
+        ...(raw.statementBalanceCents != null
+          ? { statementBalanceCents: cents(raw.statementBalanceCents, 'Saldo do extrato', { zero: true, signed: true }), statementBalanceDate: (raw.statementBalanceDate == null ? null : date(raw.statementBalanceDate, 'a data do saldo do extrato')) }
           : {}),
       };
     }

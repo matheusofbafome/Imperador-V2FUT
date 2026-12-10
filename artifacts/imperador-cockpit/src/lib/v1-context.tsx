@@ -5,6 +5,7 @@ import type { Command, CommandResult, LocalSession, Scope, WorkspaceState } from
 import { getSession, messageOf, postCommand, postJson, request } from './v1-api';
 
 type Toast = { id: number; text: string; tone: 'ok' | 'error'; meta?: string };
+type RunOptions = { onError?: (error: unknown) => void };
 
 interface Ctx {
   session: LocalSession;
@@ -12,8 +13,8 @@ interface Ctx {
   setScope: (s: Scope) => void;
   stateQuery: UseQueryResult<WorkspaceState>;
   state: WorkspaceState | undefined;
-  run: (command: Command, receipt?: string) => Promise<CommandResult | null>;
-  post: <T>(url: string, body?: unknown, receipt?: string) => Promise<T | null>;
+  run: (command: Command, receipt?: string, options?: RunOptions) => Promise<CommandResult | null>;
+  post: <T>(url: string, body?: unknown, receipt?: string, options?: RunOptions) => Promise<T | null>;
   toast: (text: string, tone?: 'ok' | 'error', meta?: string) => void;
   pending: boolean;
 }
@@ -89,7 +90,7 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
   }, []);
 
   const run = useCallback(
-    async (command: Command, receipt?: string) => {
+    async (command: Command, receipt?: string, options?: RunOptions) => {
       setPending(true);
       try {
         const result = await postCommand(session.csrfToken, command);
@@ -97,6 +98,7 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
         toast(receipt ?? 'Comando confirmado.', 'ok', `REV ${result.receipt.revision} · ${result.receipt.commandType}`);
         return result;
       } catch (e) {
+        options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
       } finally {
@@ -107,7 +109,7 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
   );
 
   const post = useCallback(
-    async <T,>(url: string, body?: unknown, receipt?: string) => {
+    async <T,>(url: string, body?: unknown, receipt?: string, options?: RunOptions) => {
       setPending(true);
       try {
         const r = await postJson<T>(session.csrfToken, url, body);
@@ -115,6 +117,7 @@ function Inner({ session, children }: { session: LocalSession; children: ReactNo
         if (receipt) toast(receipt);
         return r;
       } catch (e) {
+        options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
       } finally {

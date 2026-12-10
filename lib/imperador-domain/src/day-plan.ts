@@ -852,6 +852,9 @@ export function previewReplan(input: {
   blocks: readonly StudyBlock[];
   programs: readonly StudyProgram[];
   routines?: readonly { date: string; time: string | null; minutes: number }[];
+  events?: readonly BusyInput[];
+  foreign?: readonly BusyInput[];
+  nowMinutes?: number;
 }): Omit<ReplanPreview, 'fingerprint'> & { material: string } {
   const { request, scope, policy } = input;
   const day = request.day;
@@ -864,6 +867,7 @@ export function previewReplan(input: {
       day,
       scope,
       policy,
+      nowMinutes: day === input.today ? input.nowMinutes ?? null : null,
       occupations: dayOccupations({ ...input, day, today: input.today, tasks }),
     });
   const capacityBefore = occ(input.tasks);
@@ -885,6 +889,7 @@ export function previewReplan(input: {
     else if (task.status === 'waiting') skip('WAITING');
     else if (blockedTask(task, input.tasks)) skip('BLOCKED');
     else if (task.studyProgramId || linkedTasks.has(task.id)) skip('STUDY_LINKED');
+    else if (task.plannedDate && !task.planningFlexible) skip('FIXED_PLANNING');
     else if (task.dueKind === 'external' && task.dueDate !== null && day > task.dueDate)
       skip('BEYOND_EXTERNAL_DEADLINE');
     else if (task.plannedDate === day) skip('UNCHANGED');
@@ -893,13 +898,14 @@ export function previewReplan(input: {
       if (task.plannedTime && task.estimateMinutes !== null) {
         const start = minutesOf(task.plannedTime),
           end = start + task.estimateMinutes;
-        const others = dayOccupations({
+        const occupations = dayOccupations({
           ...input,
           day,
           today: input.today,
           tasks: working.filter((t) => t.id !== task.id),
-        }).timed;
-        const fitsWindow = start >= window.start && end <= window.end;
+        });
+        const others = [...occupations.timed, ...occupations.foreignTimed];
+        const fitsWindow = start >= Math.max(window.start, day === input.today ? input.nowMinutes ?? 0 : 0) && end <= window.end;
         const free = !others.some((o) => start < o.end && o.start < end);
         const withinLimit =
           !(task.dueKind === 'external' && task.dueDate === day && task.dueTime) ||
@@ -922,6 +928,8 @@ export function previewReplan(input: {
   const material = JSON.stringify({
     day,
     scope,
+    policy,
+    capacityAfter,
     // Covers exactly what will be applied; skipped items are informative and not re-sent.
     moves: moves.map((m) => [m.taskId, m.expectedVersion, m.after.plannedDate, m.after.plannedTime]),
   });

@@ -80,7 +80,7 @@ async function readBlocks(tx: Queryable, owner: string, scope: Scope): Promise<S
     status: row.status as StudyBlock['status'],
   }));
 }
-async function planningInputs(tx: Queryable, owner: string, scope: Scope, now: Date, range?: { from: string; to: string }) {
+export async function planningInputs(tx: Queryable, owner: string, scope: Scope, now: Date, range?: { from: string; to: string }) {
   const stored = await loadPolicy(tx, owner);
   const state = await readState(tx, owner, scope, now);
   const timezone = await effectiveTimeZoneName(tx, owner);
@@ -236,7 +236,7 @@ export async function readReplanPreview(
   now: Date,
 ): Promise<ReplanPreview> {
   const input = await planningInputs(tx, owner, scope, now, { from: request.day, to: request.day });
-  const { material, ...preview } = previewReplan({ ...input, request, scope });
+  const { material, ...preview } = previewReplan({ ...input, request, scope, nowMinutes: civilMinutesInTimeZone(now, input.timeZone) });
   return { ...preview, fingerprint: fingerprintOf(material) };
 }
 /** CAL-06: proposta determinística do planejador (somente leitura; o aceite é um comando próprio). */
@@ -303,11 +303,12 @@ async function setPlanning(
   plannedDate: string | null,
   plannedTime: string | null,
   now: string,
+  planningFlexible?: boolean,
 ) {
   const updated = await tx.query<{ version: number }>(
-    `UPDATE tasks SET planned_date=$5, planned_time=$6, version=version+1, updated_at=$7
+    `UPDATE tasks SET planned_date=$5, planned_time=$6, version=version+1, updated_at=$7, planning_flexible=COALESCE($8,planning_flexible)
      WHERE owner_id=$1 AND scope=$2 AND id=$3 AND version=$4 AND deleted_at IS NULL RETURNING version`,
-    [owner, scope, taskId, expectedVersion, plannedDate, plannedTime, now],
+    [owner, scope, taskId, expectedVersion, plannedDate, plannedTime, now, planningFlexible ?? null],
   );
   if (!updated.rows[0])
     throw new DomainError(
@@ -376,11 +377,11 @@ export async function executeDayPlan(
     for (const move of command.partial ? command.moves.filter(matches) : command.moves) {
       if (!matches(move)) throw new DomainError('VALIDATION_ERROR', 'Um dos itens não faz parte da proposta atual.');
       const before = (await readState(tx, owner, command.scope)).tasks.find((t) => t.id === move.taskId);
-      const version = await setPlanning(tx, owner, command.scope, move.taskId, move.expectedVersion, move.plannedDate, move.plannedTime, now);
+      const version = await setPlanning(tx, owner, command.scope, move.taskId, move.expectedVersion, move.plannedDate, move.plannedTime, now, true);
       items.push({
         taskId: move.taskId,
-        before: { plannedDate: before?.plannedDate ?? null, plannedTime: before?.plannedTime ?? null, version: move.expectedVersion },
-        after: { plannedDate: move.plannedDate, plannedTime: move.plannedTime, version },
+        before: { plannedDate: before?.plannedDate ?? null, plannedTime: before?.plannedTime ?? null, version: move.expectedVersion, planningFlexible: before?.planningFlexible ?? false },
+        after: { plannedDate: move.plannedDate, plannedTime: move.plannedTime, version, planningFlexible: true },
       });
     }
     await assertSchedules(tx, owner, command.scope, items.map((i) => i.taskId));
@@ -480,6 +481,7 @@ export async function executeDayPlan(
       item.before.plannedDate,
       item.before.plannedTime,
       now,
+      item.before.planningFlexible,
     ).catch(() => {
       throw new DomainError(
         'VERSION_CONFLICT',

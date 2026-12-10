@@ -65,7 +65,7 @@ export type HealthExportField = 'mood' | 'energy' | 'sleepMinutes' | 'trainingMi
 export interface ExportManifest {
   format: 'imperador-v1-export';
   formatVersion: 1;
-  kind: 'scope' | 'health-selective';
+  kind: 'scope' | 'modules' | 'health-selective';
   scope: Scope;
   schemaVersion: number;
   exportedAt: string;
@@ -80,6 +80,9 @@ export interface ExportManifest {
   /** O que ficou de fora de propósito (segredos, sessões, conteúdo binário). */
   excluded: { tables: string[]; columns: Record<string, string[]> };
   selection?: { from: string; to: string; fields: HealthExportField[] };
+  /** Seleção de módulos; vínculos transitivos são incluídos e discriminados. */
+  modules?: import('./portability').ExportModule[];
+  dependencies?: Record<string, number>;
 }
 export interface ExportFile {
   manifest: ExportManifest;

@@ -41,6 +41,11 @@ export type AgentModule =
   | 'settings'
   | 'export';
 
+/** Estado agregado contém todos estes módulos; REST e MCP usam o mesmo requisito. */
+export const WORKSPACE_READ_REQUIREMENTS: ReadonlyArray<{ module: AgentModule; action: AgentAction }> =
+  (['projects', 'tasks', 'followups', 'studies', 'calendar', 'focus'] as const)
+    .map((module) => ({ module, action: 'read' }));
+
 /** Módulos descontinuados na V1.1: comandos do Dot são recusados, preservando o domínio interno. */
 const DISCONTINUED_DOT_PREFIXES = [
   'knowledge.',
@@ -170,12 +175,13 @@ const ROUTE_MODULES: Record<string, AgentModule> = {
 export function routeRequirement(
   method: string,
   path: string,
-): { module: AgentModule; action: AgentAction } | null {
+): { module: AgentModule; action: AgentAction; requires?: typeof WORKSPACE_READ_REQUIREMENTS } | null {
   if (method !== 'GET') {
     if (method === 'POST' && path.startsWith('/api/v1/')) {
       if (path === '/api/v1/projects/preview' || /^\/api\/v1\/project-templates\/[^/]+\/draft$/.test(path))
         return { module: 'projects', action: 'read' };
       if (path === '/api/v1/day-plan/preview') return { module: 'planning', action: 'read' };
+      if (path === '/api/v1/task-batches/preview') return { module: 'tasks', action: 'read' };
       if (path === '/api/v1/calendar-imports/ics/preview') return { module: 'calendar', action: 'read' };
       if (/^\/api\/v1\/study\/.*(?:content-preview|replan-preview|import-preview)$/.test(path))
         return { module: 'studies', action: 'read' };
@@ -187,7 +193,8 @@ export function routeRequirement(
     return null;
   }
   if (!path.startsWith('/api/v1/')) {
-    if (path === '/api/state' || path === '/api/onboarding' || path.startsWith('/api/receipts/'))
+    if (path === '/api/state') return { module: 'tasks', action: 'read', requires: WORKSPACE_READ_REQUIREMENTS };
+    if (path === '/api/onboarding' || path.startsWith('/api/receipts/'))
       return { module: 'tasks', action: 'read' };
     return null;
   }
@@ -204,6 +211,7 @@ export function commandRequirement(type: string): { module: AgentModule; action:
   const suffix = type.split('.').at(-1) ?? '';
   const action = (): AgentAction =>
     suffix === 'delete' || suffix === 'discard' ? 'delete' : suffix === 'create' ? 'create' : 'update';
+  if (type==='projectNote.save') return {module:'projects',action:'update'};
   if (type.startsWith('task.') || type.startsWith('activity.') || type.startsWith('checklist.')) {
     const act: AgentAction =
       suffix === 'delete' || type === 'task.archive' ? 'delete' : suffix === 'create' ? 'create' : 'update';
@@ -217,7 +225,7 @@ export function commandRequirement(type: string): { module: AgentModule; action:
     type.startsWith('view.')
   ) {
     const act: AgentAction =
-      suffix === 'delete' || type === 'project.discard' || type === 'project.archive'
+      suffix === 'delete' || type === 'project.discard' || type === 'project.archive' || type === 'projectTemplate.archive'
         ? 'delete'
         : suffix === 'create' || type === 'project.prepare' || type === 'projectTemplate.save'
           ? 'create'

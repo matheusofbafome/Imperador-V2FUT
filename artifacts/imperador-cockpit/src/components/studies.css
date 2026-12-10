@@ -1,0 +1,36 @@
+.c-split.c-studies-split {
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+}
+.c-study-activity,
+.c-study-evaluation,
+.c-study-review {
+  flex-wrap: wrap;
+}
+.c-study-activity .c-item-main,
+.c-study-evaluation .c-item-main,
+.c-study-review .c-item-main {
+  flex-basis: 220px;
+}
+.c-study-activity .c-item-title,
+.c-study-evaluation .c-item-title,
+.c-study-review .c-item-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.c-study-activity .c-item-actions,
+.c-study-evaluation .c-item-actions,
+.c-study-review .c-item-actions {
+  max-width: 100%;
+}
+.c-study-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  width: 100%;
+}
+@media (max-width: 1100px) {
+  .c-split.c-studies-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

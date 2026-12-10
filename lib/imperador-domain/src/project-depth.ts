@@ -9,6 +9,7 @@ import type {
 } from '@imperador/contracts';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { parseCivilDate } from './task-planning';
+import { parseProjectTemplateContent } from './project-templates';
 
 const detailFields = [
   'criteria',
@@ -65,6 +66,9 @@ const fields = {
   ],
   'projectTemplate.save': ['projectId', 'expectedVersion', 'name', 'description'],
   'projectTemplate.delete': ['templateId', 'expectedVersion'],
+  'projectTemplate.update': ['templateId', 'expectedVersion', 'name', 'description', 'content'],
+  'projectTemplate.archive': ['templateId', 'expectedVersion'],
+  'projectTemplate.restore': ['templateId', 'expectedVersion'],
 } as const;
 /** Optional fields keep older clients (and their idempotency hashes) unchanged. */
 const optionalFields: Partial<Record<keyof typeof fields, readonly string[]>> = {
@@ -150,6 +154,8 @@ export function parseProjectDepth(value: unknown): ProjectDepthCommand | null {
       parsed[key] = text(item, 'Nome do molde', 120, true, false);
     } else if (key === 'description') {
       parsed[key] = text(item, 'Descrição do molde', 2000, false);
+    } else if (key === 'content') {
+      parsed[key] = parseProjectTemplateContent(item);
     } else if (key === 'relationType') {
       if (typeof item !== 'string' || !['depends_on', 'parent_of', 'related_to'].includes(item))
         throw new DomainError('VALIDATION_ERROR', 'Tipo de relação inválido.');

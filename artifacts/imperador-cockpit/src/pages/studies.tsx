@@ -8,6 +8,7 @@ import {
   CalendarPlus,
   Check,
   CheckCircle2,
+  ClipboardCheck,
   Clock3,
   GraduationCap,
   Layers,
@@ -23,16 +24,26 @@ import type {
   StudyActivityKind,
   StudyBlock,
   StudyCurriculum,
+  StudyEvaluation,
   StudyOverview,
   StudyReview,
   StudySession,
   StudySubject,
 } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
-import { fmtDate, fmtDateTime, fmtMinutes, fmtSeconds, isoDate, itemsOf } from '@/lib/v1-api';
+import { useStudyCollection } from '@/lib/use-study-collection';
+import { StudyActivityResult, type StudyResultTarget } from '@/components/study-activity-result';
+import { StudyEvaluations } from '@/components/study-evaluations';
+import { AdvancedStudiesPanel } from '@/components/advanced-studies-panel';
+import { StudyReviewResult } from '@/components/study-review-result';
+import { StudyReviewPlan } from '@/components/study-review-plan';
+import { StudyBlockPlan } from '@/components/study-block-plan';
+import '@/components/studies.css';
+import { fmtDate, fmtDateTime, fmtMinutes, fmtSeconds, isoDate, itemsOf, messageOf } from '@/lib/v1-api';
 import { DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, PageHead, Skeleton, Stat, TimePicker, tones } from '@/components/kit';
 
-type Tab = 'schedules' | 'subjects' | 'sessions' | 'reviews';
+type Tab = 'schedules' | 'subjects' | 'sessions' | 'evaluations' | 'reviews' | 'advanced';
+type StudyForm = 'subject' | 'lesson' | 'curriculum' | 'session' | 'review';
 
 const kindLabel: Record<StudyActivityKind, string> = {
   lesson: 'Aula',
@@ -69,25 +80,30 @@ export default function Studies() {
 }
 
 function StudiesInner() {
-  const { scope, state, run, pending } = useV1();
+  const { scope, state, stateQuery, run, pending } = useV1();
   const [, navigate] = useLocation();
   const [tab, setTab] = useState<Tab>('schedules');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState('');
   const [selectedCurriculumId, setSelectedCurriculumId] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<Partial<Record<StudyForm, string>>>({});
+  const clearFormError = (key: StudyForm) => setFormErrors((errors) => ({ ...errors, [key]: '' }));
+  const formErrorHandler = (key: StudyForm) => (error: unknown) => setFormErrors((errors) => ({ ...errors, [key]: messageOf(error) }));
 
-  // Queries (API pageSize max = 100)
+  // Read every page before displaying totals or resolving relationships.
   const ov = useV1Query<StudyOverview>(`/api/v1/study/overview?scope=${scope}`);
-  const subjects = useV1Query<unknown>(`/api/v1/study-subjects?scope=${scope}`);
-  const curricula = useV1Query<unknown>(`/api/v1/study/curricula?scope=${scope}&pageSize=100`);
-  const activitiesQ = useV1Query<unknown>(`/api/v1/study/activities?scope=${scope}&pageSize=100`);
-  const blocksQ = useV1Query<unknown>(`/api/v1/study/blocks?scope=${scope}&pageSize=100`);
-  const sessions = useV1Query<unknown>(`/api/v1/study/sessions?scope=${scope}&pageSize=100`);
-  const reviews = useV1Query<unknown>(`/api/v1/study/reviews?scope=${scope}&pageSize=100`);
+  const subjects = useStudyCollection<StudySubject>(`/api/v1/study-subjects?scope=${scope}`);
+  const curricula = useStudyCollection<StudyCurriculum>(`/api/v1/study/curricula?scope=${scope}`);
+  const activitiesQ = useStudyCollection<CurriculumActivity>(`/api/v1/study/activities?scope=${scope}`);
+  const blocksQ = useStudyCollection<StudyBlock>(`/api/v1/study/blocks?scope=${scope}`);
+  const sessions = useStudyCollection<StudySession>(`/api/v1/study/sessions?scope=${scope}`);
+  const reviews = useStudyCollection<StudyReview>(`/api/v1/study/reviews?scope=${scope}`);
+  const today = ov.data?.today ?? isoDate();
 
   const subjectList = itemsOf<StudySubject>(subjects.data).filter((s) => !s.archivedAt);
   const curriculaList = itemsOf<StudyCurriculum>(curricula.data).filter((c) => !c.archivedAt);
   const allActivities = itemsOf<CurriculumActivity>(activitiesQ.data).filter((a) => !a.archivedAt);
-  const allBlocks = itemsOf<StudyBlock>(blocksQ.data).filter((b) => !b.archivedAt && b.status !== 'cancelled');
+  const historicalBlocks = itemsOf<StudyBlock>(blocksQ.data).filter((b) => !b.archivedAt);
+  const allBlocks = historicalBlocks.filter((b) => b.status !== 'cancelled');
 
   const subjectName = (id: string | null) => subjectList.find((s) => s.id === id)?.name ?? 'Tema livre';
 
@@ -130,9 +146,18 @@ function StudiesInner() {
 
   const [sessionModal, setSessionModal] = useState(false);
   const [sessForm, setSessForm] = useState({ subjectId: '', topic: '', date: isoDate(), minutes: '45', note: '' });
+  const [reportTarget, setReportTarget] = useState<StudyResultTarget | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<StudyReview | null>(null);
+  const [reviewPlanTarget, setReviewPlanTarget] = useState<StudyReview | null>(null);
+  const [blockPlanTarget, setBlockPlanTarget] = useState<{ block: StudyBlock; curriculum: StudyCurriculum } | null>(null);
 
   const [reviewModal, setReviewModal] = useState(false);
-  const [revForm, setRevForm] = useState({ subjectId: '', title: '', prompt: '', answer: '', date: isoDate() });
+  const emptyReview = { subjectId: '', title: '', prompt: '', answer: '', date: today, evaluationId: null as string | null, activityId: null as string | null };
+  const [revForm, setRevForm] = useState(emptyReview);
+  const createEvaluationReview = (evaluation: StudyEvaluation) => {
+    setRevForm({ ...emptyReview, subjectId: evaluation.subjectId, title: evaluation.title, prompt: evaluation.reviewTopics, evaluationId: evaluation.id });
+    setReviewModal(true);
+  };
 
   const filteredCurricula = curriculaList.filter((c) =>
     selectedSubjectFilter ? c.subjectId === selectedSubjectFilter : true,
@@ -153,9 +178,9 @@ function StudiesInner() {
 
   // Subject progress calculation (combines overview + live activities)
   const subjectStats = useMemo(() => {
-    const map = new Map<string, { total: number; done: number; partial: number; minutesLeft: number; curricula: number }>();
+    const map = new Map<string, { total: number; done: number; partial: number; minutesLeft: number; missingEstimates: number; curricula: number }>();
     for (const s of subjectList) {
-      map.set(s.id, { total: 0, done: 0, partial: 0, minutesLeft: 0, curricula: 0 });
+      map.set(s.id, { total: 0, done: 0, partial: 0, minutesLeft: 0, missingEstimates: 0, curricula: 0 });
     }
     const currSubject = new Map(curriculaList.map((c) => [c.id, c.subjectId]));
     for (const c of curriculaList) {
@@ -172,6 +197,7 @@ function StudiesInner() {
       else {
         if (a.status === 'partial') entry.partial += 1;
         if (a.estimateMinutes) entry.minutesLeft += a.estimateMinutes;
+        else entry.missingEstimates += 1;
       }
     }
     return map;
@@ -179,14 +205,17 @@ function StudiesInner() {
 
   const totalActivitiesCount = allActivities.length;
   const totalDoneCount = allActivities.filter((a) => a.status === 'done').length;
-  const globalPct = totalActivitiesCount ? Math.round((totalDoneCount / totalActivitiesCount) * 100) : 0;
+  const collectionReady = subjects.isSuccess && curricula.isSuccess && activitiesQ.isSuccess;
+  const globalPct = collectionReady && totalActivitiesCount ? Math.round((totalDoneCount / totalActivitiesCount) * 100) : null;
 
   const createSubject = async () => {
     if (!subForm.name.trim()) return;
+    clearFormError('subject');
     const tags = subForm.tags.split(',').map((t) => t.trim()).filter(Boolean);
     const r = await run(
       { type: 'subject.create', scope, name: subForm.name.trim(), objective: subForm.objective.trim(), ...(tags.length ? { tags } : {}) } as never,
       'Matéria cadastrada.',
+      { onError: formErrorHandler('subject') },
     );
     if (r) {
       setSubjectModal(false);
@@ -197,6 +226,7 @@ function StudiesInner() {
   // Schedules a real lesson/topic in the subject schedule AND automatically creates the linked task in Tarefas!
   const submitLessonSchedule = async () => {
     if (!lessonForm.subjectId || !lessonForm.title.trim() || !lessonForm.date) return;
+    clearFormError('lesson');
     const r = await run(
       {
         type: 'studyActivity.schedule',
@@ -211,6 +241,7 @@ function StudiesInner() {
         notes: lessonForm.notes.trim(),
       },
       'Aula agendada no cronograma e tarefa criada automaticamente em Tarefas.',
+      { onError: formErrorHandler('lesson') },
     );
     if (r) {
       setScheduleLessonModal(false);
@@ -220,7 +251,8 @@ function StudiesInner() {
 
   // Creates a full curriculum (cronograma de aulas) with multiple lessons/topics
   const submitCurriculum = async () => {
-    if (!currForm.subjectId || !currForm.title.trim()) return;
+    if (!currForm.subjectId || !currForm.title.trim() || !currForm.lines.trim()) return;
+    clearFormError('curriculum');
     const lines = currForm.lines.split('\n').map((l) => l.trim()).filter(Boolean);
     const est = currForm.defaultMinutes ? Number(currForm.defaultMinutes) : null;
     const r = await run(
@@ -242,6 +274,7 @@ function StudiesInner() {
         })),
       },
       'Cronograma criado com todas as aulas.',
+      { onError: formErrorHandler('curriculum') },
     );
     if (r) {
       setCurriculumModal(false);
@@ -250,48 +283,26 @@ function StudiesInner() {
     }
   };
 
-  // Resolve linked task in Tarefas (from block.taskId or fallback by subjectId + title)
-  const findLinkedTask = (curr: StudyCurriculum, act: CurriculumActivity) => {
-    const blk = blockByActivity.get(act.id);
-    if (blk?.taskId) {
-      const byId = state?.tasks.find((t) => t.id === blk.taskId);
-      if (byId) return byId;
-    }
-    return state?.tasks.find((t) => !t.archivedAt && t.studySubjectId === curr.subjectId && t.title === act.title);
+  // Cancelled blocks retain the exact relationship for correcting an earlier report.
+  const linkedTasks = (act: CurriculumActivity) => {
+    const ids = new Set(historicalBlocks.filter((block) => block.curriculumId === act.curriculumId && block.activityIds.includes(act.id)).map((block) => block.taskId));
+    return state?.tasks.filter((task) => ids.has(task.id) && task.scope === scope && !task.archivedAt) ?? [];
   };
-
-  // Marks a lesson/topic as done / partial / not_done and syncs the linked task in Tarefas!
-  const markActivityStatus = async (curr: StudyCurriculum, act: CurriculumActivity, status: 'done' | 'partial' | 'not_done') => {
-    const r = await run(
-      {
-        type: 'studyActivity.report',
-        scope,
-        curriculumId: curr.id,
-        expectedVersion: curr.version,
-        activityIds: [act.id],
-        status,
-        performedOn: isoDate(),
-        completedPart: status === 'done' ? 'Concluído' : status === 'partial' ? 'Estudo parcial' : '',
-        pendingPart: status === 'done' ? '' : 'Retomar revisão',
-        note: '',
-        correctsReportId: null,
-      },
-      status === 'done' ? 'Assunto marcado como concluído.' : status === 'partial' ? 'Assunto marcado como parcial.' : 'Assunto reaberto.',
-    );
-    if (r && status === 'done') {
-      const linkedTask = findLinkedTask(curr, act);
-      if (linkedTask && linkedTask.status !== 'completed') {
-        await run({
-          type: 'task.progress',
-          scope,
-          taskId: linkedTask.id,
-          expectedVersion: linkedTask.version,
-          kind: 'complete',
-          note: 'Concluída via cronograma de Estudos.',
-          resolveChecklist: true,
-        }, 'Tarefa vinculada também concluída.');
-      }
-    }
+  const markActivityStatus = (curriculum: StudyCurriculum, activity: CurriculumActivity, status: StudyResultTarget['status']) => {
+    setReportTarget({ curriculum, activity, status, tasks: linkedTasks(activity) });
+  };
+  const refreshReportTarget = async () => {
+    if (!reportTarget) return false;
+    const [curriculaResult, activitiesResult, blocksResult, stateResult] = await Promise.all([
+      curricula.refetch(), activitiesQ.refetch(), blocksQ.refetch(), stateQuery.refetch(),
+    ]);
+    if ([curriculaResult, activitiesResult, blocksResult, stateResult].some((result) => result.isError)) return false;
+    const curriculum = curriculaResult.data?.find((item) => item.id === reportTarget.curriculum.id && !item.archivedAt);
+    const activity = activitiesResult.data?.find((item) => item.id === reportTarget.activity.id && !item.archivedAt);
+    if (!curriculum || !activity) return false;
+    const ids = new Set(blocksResult.data?.filter((block) => !block.archivedAt && block.curriculumId === curriculum.id && block.activityIds.includes(activity.id)).map((block) => block.taskId));
+    setReportTarget({ ...reportTarget, curriculum, activity, tasks: stateResult.data?.tasks.filter((task) => ids.has(task.id) && !task.archivedAt && task.scope === scope) ?? [] });
+    return true;
   };
 
   const openScheduleExisting = (curr: StudyCurriculum, act: CurriculumActivity) => {
@@ -300,22 +311,20 @@ function StudiesInner() {
       activityId: act.id,
       title: act.title,
       kind: act.kind,
-      date: act.originalDate || isoDate(),
+      date: today,
       time: '',
-      minutes: act.estimateMinutes ? String(act.estimateMinutes) : '50',
+      minutes: act.estimateMinutes ? String(act.estimateMinutes) : '',
       notes: act.notes ?? '',
     });
     setScheduleLessonModal(true);
   };
-
-  const today = isoDate();
 
   return (
     <>
       <PageHead
         kicker="Ambiente · Estudos · Pessoal"
         title="Estudos"
-        sub="Matérias, cronogramas reais de aulas e assuntos com criação automática de tarefas, barras de progresso e foco no Pomodoro."
+        sub="Planeje atividades, registre o que realizou, avalie resultados e revise. Concluir uma atividade não comprova domínio."
       >
         <button className="c-secondary" onClick={() => setSubjectModal(true)} data-testid="button-new-subject">
           <GraduationCap size={14} /> Nova matéria
@@ -354,13 +363,15 @@ function StudiesInner() {
       </PageHead>
 
       <section className="c-overview">
-        <Stat tone="mint" icon={<CheckCircle2 size={13} />} label="Progresso geral" value={`${globalPct}%`} detail={`${totalDoneCount} de ${totalActivitiesCount} aulas concluídas`} testid="stat-study-progress" />
-        <Stat tone="sky" icon={<GraduationCap size={13} />} label="Matérias ativas" value={subjectList.length} detail={`${curriculaList.length} cronograma(s)`} testid="stat-subjects" />
-        <Stat tone="violet" icon={<Clock3 size={13} />} label="Tempo estudado" value={ov.data ? fmtSeconds(ov.data.measuredSeconds + ov.data.confirmedSeconds) : '··'} detail={`${ov.data?.completedSessions ?? 0} sessões`} testid="stat-study-time" />
-        <Stat tone="gold" icon={<Brain size={13} />} label="Revisões FSRS" value={ov.data?.dueReviews ?? '··'} detail={ov.data?.nextReviewAt ? `Próxima ${fmtDateTime(ov.data.nextReviewAt)}` : 'Em dia'} testid="stat-due-reviews" />
+        <Stat tone="mint" icon={<CheckCircle2 size={13} />} label="Atividades realizadas" value={globalPct === null ? '—' : `${globalPct}%`} detail={collectionReady ? `${totalDoneCount} de ${totalActivitiesCount} atividades concluídas` : 'Aguardando dados completos'} testid="stat-study-progress" />
+        <Stat tone="sky" icon={<GraduationCap size={13} />} label="Matérias ativas" value={subjects.isSuccess ? subjectList.length : '—'} detail={curricula.isSuccess ? `${curriculaList.length} cronograma(s)` : 'Cronogramas indisponíveis'} testid="stat-subjects" />
+        <Stat tone="violet" icon={<Clock3 size={13} />} label="Tempo estudado" value={ov.isSuccess ? fmtSeconds(ov.data.measuredSeconds + ov.data.confirmedSeconds) : '—'} detail={ov.isSuccess ? `${ov.data.completedSessions} sessões · tempo medido e relatado` : 'Resumo indisponível'} testid="stat-study-time" />
+        <Stat tone="gold" icon={<Brain size={13} />} label="Revisões vencidas" value={ov.isSuccess ? ov.data.dueReviews : '—'} detail={ov.isSuccess ? (ov.data.nextReviewAt ? `Próximo vencimento: ${fmtDateTime(ov.data.nextReviewAt)}` : 'Sem próximo vencimento informado') : 'Resumo indisponível'} testid="stat-due-reviews" />
       </section>
+      {ov.isError && <ErrorState error={ov.error} onRetry={() => ov.refetch()} />}
 
       <div className="c-tabs">
+        <button data-active={tab === 'advanced'} aria-pressed={tab === 'advanced'} onClick={() => setTab('advanced')} data-testid="tab-advanced">Preparação e evidências</button>
         <button data-active={tab === 'schedules'} aria-pressed={tab === 'schedules'} onClick={() => setTab('schedules')} data-testid="tab-schedules">
           <BookOpen size={13} style={{ display: 'inline', marginRight: 6 }} />Cronogramas de aulas ({curriculaList.length})
         </button>
@@ -370,14 +381,17 @@ function StudiesInner() {
         <button data-active={tab === 'sessions'} aria-pressed={tab === 'sessions'} onClick={() => setTab('sessions')} data-testid="tab-sessions">
           <Clock3 size={13} style={{ display: 'inline', marginRight: 6 }} />Sessões registradas
         </button>
+        <button data-active={tab === 'evaluations'} aria-pressed={tab === 'evaluations'} onClick={() => setTab('evaluations')} data-testid="tab-evaluations">
+          <ClipboardCheck size={13} style={{ display: 'inline', marginRight: 6 }} />Avaliações
+        </button>
         <button data-active={tab === 'reviews'} aria-pressed={tab === 'reviews'} onClick={() => setTab('reviews')} data-testid="tab-reviews">
-          <Brain size={13} style={{ display: 'inline', marginRight: 6 }} />Revisões FSRS
+          <Brain size={13} style={{ display: 'inline', marginRight: 6 }} />Revisões
         </button>
       </div>
 
       {tab === 'schedules' && (
         <>
-          {subjectList.length === 0 ? (
+          {subjects.isLoading ? <Skeleton rows={3} /> : subjects.isError ? <ErrorState error={subjects.error} onRetry={() => subjects.refetch()} /> : subjectList.length === 0 ? (
             <Empty
               icon={<GraduationCap size={18} />}
               title="Comece cadastrando sua primeira matéria"
@@ -398,12 +412,14 @@ function StudiesInner() {
                 </div>
               </div>
 
-              {curricula.isLoading || activitiesQ.isLoading ? (
+              {curricula.isLoading || activitiesQ.isLoading || blocksQ.isLoading ? (
                 <Skeleton rows={4} />
               ) : curricula.isError ? (
                 <ErrorState error={curricula.error} onRetry={() => curricula.refetch()} />
               ) : activitiesQ.isError ? (
                 <ErrorState error={activitiesQ.error} onRetry={() => activitiesQ.refetch()} />
+              ) : blocksQ.isError ? (
+                <ErrorState error={blocksQ.error} onRetry={() => blocksQ.refetch()} />
               ) : filteredCurricula.length === 0 ? (
                 <Empty
                   icon={<CalendarDays size={18} />}
@@ -422,7 +438,7 @@ function StudiesInner() {
                   Agende aulas e assuntos vinculados a uma matéria para gerar automaticamente tarefas no módulo de Tarefas e acompanhá-los no Pomodoro.
                 </Empty>
               ) : (
-                <div className="c-split" style={{ gridTemplateColumns: '320px minmax(0,1fr)' }}>
+                <div className="c-split c-studies-split">
                   {/* Left: Curricula list with progress bars */}
                   <aside className="c-list">
                     {filteredCurricula.map((c, idx) => {
@@ -487,7 +503,7 @@ function StudiesInner() {
                                   setScheduleLessonModal(true);
                                 }}
                               >
-                                <CalendarPlus size={12} /> Nova aula + tarefa
+                                <CalendarPlus size={12} /> Agendar outra aula da matéria
                               </button>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 10 }}>
@@ -502,17 +518,18 @@ function StudiesInner() {
 
                       {activeActivities.length === 0 ? (
                         <Empty icon={<BookOpen size={18} />} title="Nenhuma aula cadastrada neste cronograma">
-                          Clique em "Nova aula + tarefa" para agendar o primeiro assunto.
+                          Este cronograma ainda não contém atividades. O agendamento de novas aulas fica no cronograma da matéria.
                         </Empty>
                       ) : (
                         <div className="c-list">
                           {activeActivities.map((act) => {
                             const blk = blockByActivity.get(act.id);
-                            const linkedTask = findLinkedTask(activeCurriculum, act);
+                            const activityTasks = linkedTasks(act);
+                            const linkedTask = activityTasks.find((task) => task.id === blk?.taskId) ?? activityTasks[0];
                             const done = act.status === 'done';
                             const badge = statusBadge[act.status];
                             return (
-                              <div className="c-item" key={act.id} data-testid={`row-activity-${act.id}`} style={{ alignItems: 'center' }}>
+                              <div className="c-item c-study-activity" key={act.id} data-testid={`row-activity-${act.id}`} style={{ alignItems: 'center' }}>
                                 <button
                                   className="c-check"
                                   data-done={done}
@@ -531,18 +548,19 @@ function StudiesInner() {
                                     <span className="c-tag">{kindLabel[act.kind]}</span>
                                     <span className="c-tag" data-tone={badge.tone}>{badge.label}</span>
                                     {act.estimateMinutes && <span>{fmtMinutes(act.estimateMinutes)}</span>}
-                                    {(blk?.date || act.originalDate) && (
-                                      <span>Data: {fmtDate(blk?.date ?? act.originalDate!)} {blk?.time ? `às ${blk.time}` : ''}</span>
-                                    )}
+                                    {blk && <span>Planejada: {fmtDate(blk.date)} {blk.time ? `às ${blk.time}` : ''}</span>}
+                                    {act.originalDate && <span>Data original: {fmtDate(act.originalDate)}</span>}
+                                    {act.performedOn && <span>{act.status === 'not_done' ? 'Resultado informado' : 'Realizada'}: {fmtDate(act.performedOn)}</span>}
                                     {linkedTask && (
                                       <Link href={`/tarefas?id=${linkedTask.id}`} className="c-tag" data-tone="mint" style={{ textDecoration: 'none' }}>
-                                        <ListChecks size={10} /> Tarefa criada
+                                        <ListChecks size={10} /> Tarefa {linkedTask.status === 'completed' ? 'concluída' : 'vinculada'}
                                       </Link>
                                     )}
                                   </div>
                                 </div>
                                 <div className="c-item-actions">
-                                  {!linkedTask && !done && (
+                                  {blk && !done && <button className="c-secondary c-sm" disabled={pending} onClick={() => setBlockPlanTarget({ block: blk, curriculum: activeCurriculum })} data-testid={`button-replan-activity-${act.id}`}><CalendarDays size={11} /> Reagendar bloco</button>}
+                                  {!blk && !done && (
                                     <button
                                       className="c-secondary c-sm"
                                       onClick={() => openScheduleExisting(activeCurriculum, act)}
@@ -565,11 +583,15 @@ function StudiesInner() {
                                       Parcial
                                     </button>
                                   )}
-                                  {done && (
+                                  {(done || act.status === 'partial') && (
                                     <button className="c-secondary c-sm" disabled={pending} onClick={() => void markActivityStatus(activeCurriculum, act, 'not_done')}>
                                       <RotateCcw size={11} /> Reabrir
                                     </button>
                                   )}
+                                  {(done || act.status === 'partial') && <button className="c-secondary c-sm" onClick={() => {
+                                    setRevForm({ ...emptyReview, subjectId: activeCurriculum.subjectId, title: act.title, activityId: act.id });
+                                    setReviewModal(true);
+                                  }}><Brain size={11} /> Criar revisão</button>}
                                 </div>
                               </div>
                             );
@@ -586,10 +608,14 @@ function StudiesInner() {
       )}
 
       {tab === 'subjects' && (
-        subjects.isLoading ? (
+        subjects.isLoading || curricula.isLoading || activitiesQ.isLoading ? (
           <Skeleton rows={3} h={100} />
         ) : subjects.isError ? (
           <ErrorState error={subjects.error} onRetry={() => subjects.refetch()} />
+        ) : curricula.isError ? (
+          <ErrorState error={curricula.error} onRetry={() => curricula.refetch()} />
+        ) : activitiesQ.isError ? (
+          <ErrorState error={activitiesQ.error} onRetry={() => activitiesQ.refetch()} />
         ) : subjectList.length === 0 ? (
           <Empty icon={<GraduationCap size={18} />} title="Nenhuma matéria cadastrada" action={<button className="c-primary" onClick={() => setSubjectModal(true)}><Plus size={13} /> Nova matéria</button>}>
             Cadastre suas matérias para organizar cronogramas de aulas, progresso e sessões Pomodoro.
@@ -597,7 +623,7 @@ function StudiesInner() {
         ) : (
           <div className="c-projectgrid">
             {subjectList.map((s, idx) => {
-              const st = subjectStats.get(s.id) ?? { total: 0, done: 0, partial: 0, minutesLeft: 0, curricula: 0 };
+              const st = subjectStats.get(s.id) ?? { total: 0, done: 0, partial: 0, minutesLeft: 0, missingEstimates: 0, curricula: 0 };
               const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
               const tone = tones[idx % tones.length];
               return (
@@ -622,10 +648,11 @@ function StudiesInner() {
                     </div>
                   )}
                   <div className="c-project-bottom" style={{ marginTop: 4 }}>
-                    <span className="c-project-percent">{pct}%</span>
+                    <span className="c-project-percent">{st.total ? `${pct}%` : '—'}</span>
                     <span className="c-project-note">
                       {st.done}/{st.total} aulas · {st.curricula} cronograma(s)
-                      {st.minutesLeft > 0 ? ` · resta ${fmtMinutes(st.minutesLeft)}` : ''}
+                      {st.minutesLeft > 0 ? ` · ${fmtMinutes(st.minutesLeft)} estimados para atividades pendentes e parciais` : ''}
+                      {st.missingEstimates > 0 ? ` · ${st.missingEstimates} sem estimativa` : ''}
                     </span>
                   </div>
                   <div className="c-progress-lg">
@@ -662,7 +689,7 @@ function StudiesInner() {
             <span className="c-panel-sub c-grow">{itemsOf<StudySession>(sessions.data).length} sessões registradas</span>
             <button className="c-primary c-sm" onClick={() => setSessionModal(true)}><Plus size={13} /> Registrar sessão manual</button>
           </div>
-          {sessions.isLoading ? <Skeleton rows={4} /> : itemsOf<StudySession>(sessions.data).length === 0 ? (
+          {sessions.isLoading ? <Skeleton rows={4} /> : sessions.isError ? <ErrorState error={sessions.error} onRetry={() => sessions.refetch()} /> : itemsOf<StudySession>(sessions.data).length === 0 ? (
             <Empty icon={<Clock3 size={18} />} title="Nenhuma sessão registrada" action={<button className="c-primary" onClick={() => navigate('/foco')}><Play size={13} /> Ir para Pomodoro</button>}>
               Estude um assunto pelo Pomodoro ou registre sessões manuais para contabilizar seu tempo.
             </Empty>
@@ -683,42 +710,37 @@ function StudiesInner() {
         </>
       )}
 
+      {tab === 'evaluations' && <StudyEvaluations subjects={subjectList} curricula={curriculaList} today={today} onCreateReview={createEvaluationReview} />}
+      {tab === 'advanced' && <AdvancedStudiesPanel subjects={subjectList} curricula={curriculaList} onOpenEvaluations={()=>setTab('evaluations')} />}
+
       {tab === 'reviews' && (
         <>
           <div className="c-toolbar">
-            <span className="c-panel-sub c-grow">{itemsOf<StudyReview>(reviews.data).length} cartões FSRS</span>
-            <button className="c-primary c-sm" onClick={() => setReviewModal(true)}><Plus size={13} /> Novo cartão FSRS</button>
+            <span className="c-panel-sub c-grow">{reviews.isSuccess ? `${reviews.data.length} cartões de revisão` : 'Carregando cartões'} · limites aplicados por matéria e configuração</span>
+            <button className="c-primary c-sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}><Plus size={13} /> Novo cartão FSRS</button>
           </div>
-          {reviews.isLoading ? <Skeleton rows={4} /> : itemsOf<StudyReview>(reviews.data).length === 0 ? (
+          {reviews.isLoading ? <Skeleton rows={4} /> : reviews.isError ? <ErrorState error={reviews.error} onRetry={() => reviews.refetch()} /> : itemsOf<StudyReview>(reviews.data).length === 0 ? (
             <Empty icon={<Brain size={18} />} title="Nenhum cartão de revisão">Crie cartões para revisar assuntos com algoritmo de repetição espaçada FSRS.</Empty>
           ) : (
             <div className="c-list">
               {itemsOf<StudyReview>(reviews.data).map((r) => {
-                const due = r.status === 'active' && r.dueAt.slice(0, 10) <= today;
+                const due = r.eligibility?.canReview === true;
                 return (
-                  <div className="c-item" key={r.id} data-testid={`row-review-${r.id}`}>
+                  <div className="c-item c-study-review" key={r.id} data-testid={`row-review-${r.id}`}>
                     <Brain size={14} color={due ? 'var(--gold)' : 'var(--violet)'} />
                     <div className="c-item-main">
                       <div className="c-item-title">{r.title}</div>
-                      <div className="c-item-sub">{subjectName(r.subjectId)} · {r.prompt} · vence {fmtDate(r.dueAt)} · {r.repetitions} repetições</div>
+                      <div className="c-item-sub">{subjectName(r.subjectId)} · {r.mode === 'fsrs' ? 'FSRS' : 'Manual'} · intervalo até {fmtDateTime(r.dueAt)} · planejada {fmtDate(r.plannedDate)} · {r.repetitions} revisões realizadas</div>
+                      {!due && <div className="c-item-sub">{r.eligibility?.message ?? 'Disponibilidade ainda não confirmada. Atualize os dados antes de revisar.'}</div>}
                     </div>
                     {due ? (
                       <div className="c-item-actions">
-                        {([[1, 'De novo'], [2, 'Difícil'], [3, 'Bom'], [4, 'Fácil']] as const).map(([rating, label]) => (
-                          <button
-                            key={rating}
-                            className={rating === 3 ? 'c-primary c-sm' : 'c-secondary c-sm'}
-                            disabled={pending}
-                            onClick={() => void run({ type: 'studyReview.record', scope, id: r.id, expectedVersion: r.version, rating, response: '', reviewedAt: new Date().toISOString(), nextDate: null }, `Revisão registrada: ${label}.`)}
-                            data-testid={`button-rate-${r.id}-${rating}`}
-                          >
-                            {label}
-                          </button>
-                        ))}
+                        <button className="c-primary c-sm" disabled={pending} onClick={() => setReviewTarget(r)} data-testid={`button-review-${r.id}`}>Revisar agora</button>
                       </div>
                     ) : (
                       <span className="c-tag">{r.status === 'active' ? 'Agendada' : r.status === 'suspended' ? 'Suspensa' : 'Encerrada'}</span>
                     )}
+                    {r.status === 'active' && <button className="c-secondary c-sm" onClick={() => setReviewPlanTarget(r)}>Replanejar</button>}
                   </div>
                 );
               })}
@@ -726,6 +748,11 @@ function StudiesInner() {
           )}
         </>
       )}
+
+      {reportTarget && <StudyActivityResult target={reportTarget} today={today} onRefresh={refreshReportTarget} onClose={() => setReportTarget(null)} />}
+      {reviewTarget && <StudyReviewResult review={reviewTarget} receivedAt={reviews.dataUpdatedAt} onClose={() => setReviewTarget(null)} />}
+      {reviewPlanTarget && <StudyReviewPlan review={reviewPlanTarget} today={today} onClose={() => setReviewPlanTarget(null)} />}
+      {blockPlanTarget && <StudyBlockPlan {...blockPlanTarget} activities={allActivities} today={today} onClose={() => setBlockPlanTarget(null)} />}
 
       {/* Modal: Nova Matéria */}
       <Modal
@@ -738,6 +765,7 @@ function StudiesInner() {
         <Field label="Nome da matéria *"><input className="c-input" autoFocus value={subForm.name} onChange={(e) => setSubForm({ ...subForm, name: e.target.value })} placeholder="Ex.: Direito Constitucional, Cálculo II, Inglês B2" data-testid="input-subject-name" /></Field>
         <Field label="Objetivo de estudo"><textarea className="c-input" value={subForm.objective} onChange={(e) => setSubForm({ ...subForm, objective: e.target.value })} placeholder="O que você quer dominar ou qual prova está preparando?" data-testid="input-subject-objective" /></Field>
         <Field label="Tags (separadas por vírgula)"><input className="c-input" value={subForm.tags} onChange={(e) => setSubForm({ ...subForm, tags: e.target.value })} placeholder="Ex.: concurso, base, prioridade" /></Field>
+        {formErrors.subject && <p role="alert">{formErrors.subject}</p>}
       </Modal>
 
       {/* Modal: Agendar Aula + Criar Tarefa Automática */}
@@ -764,13 +792,14 @@ function StudiesInner() {
           <Field label="Tipo de atividade">
             <DarkSelect
               value={lessonForm.kind}
+              disabled={!!lessonForm.activityId}
               onChange={(v) => setLessonForm({ ...lessonForm, kind: v as StudyActivityKind })}
               options={(Object.keys(kindLabel) as StudyActivityKind[]).map((k) => ({ value: k, label: kindLabel[k] }))}
             />
           </Field>
         </div>
         <Field label="Título da aula / assunto *">
-          <input className="c-input" autoFocus value={lessonForm.title} onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })} placeholder="Ex.: Aula 04 — Derivadas parciais e regra da cadeia" data-testid="input-lesson-title" />
+          <input className="c-input" autoFocus disabled={!!lessonForm.activityId} value={lessonForm.title} onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })} placeholder="Ex.: Aula 04 — Derivadas parciais e regra da cadeia" data-testid="input-lesson-title" />
         </Field>
         <div className="c-row3">
           <Field label="Data *"><DatePicker value={lessonForm.date} onChange={(v) => setLessonForm({ ...lessonForm, date: v })} clearable={false} testId="input-lesson-date" /></Field>
@@ -780,6 +809,7 @@ function StudiesInner() {
         <Field label="Observações / páginas / link">
           <textarea className="c-input" value={lessonForm.notes} onChange={(e) => setLessonForm({ ...lessonForm, notes: e.target.value })} placeholder="Capítulo, lista de exercícios ou resumo..." />
         </Field>
+        {formErrors.lesson && <p role="alert">{formErrors.lesson}</p>}
       </Modal>
 
       {/* Modal: Criar Cronograma em Lote */}
@@ -788,7 +818,7 @@ function StudiesInner() {
         onClose={() => setCurriculumModal(false)}
         kicker="Estudos · Cronograma em lote"
         title="Novo cronograma de aulas e assuntos"
-        footer={<><button className="c-secondary" onClick={() => setCurriculumModal(false)}>Cancelar</button><button className="c-primary" disabled={!currForm.subjectId || !currForm.title.trim() || pending} onClick={submitCurriculum} data-testid="button-submit-curriculum">Criar cronograma</button></>}
+        footer={<><button className="c-secondary" onClick={() => setCurriculumModal(false)}>Cancelar</button><button className="c-primary" disabled={!currForm.subjectId || !currForm.title.trim() || !currForm.lines.trim() || pending} onClick={submitCurriculum} data-testid="button-submit-curriculum">Criar cronograma</button></>}
       >
         <div className="c-row">
           <Field label="Matéria *">
@@ -820,6 +850,7 @@ function StudiesInner() {
         <Field label="Aulas e assuntos (um por linha)">
           <textarea className="c-input" style={{ minHeight: 130 }} value={currForm.lines} onChange={(e) => setCurrForm({ ...currForm, lines: e.target.value })} placeholder={'Aula 01 — Introdução ao tema\nAula 02 — Conceitos essenciais\nAula 03 — Exercícios guiados'} />
         </Field>
+        {formErrors.curriculum && <p role="alert">{formErrors.curriculum}</p>}
       </Modal>
 
       {/* Modal: Sessão manual */}
@@ -829,7 +860,8 @@ function StudiesInner() {
         kicker="Estudos · Tempo"
         title="Registrar sessão manual"
         footer={<><button className="c-secondary" onClick={() => setSessionModal(false)}>Cancelar</button><button className="c-primary" disabled={!(Number(sessForm.minutes) > 0) || pending} onClick={async () => {
-          const r = await run({ type: 'studySession.record', scope, subjectId: sessForm.subjectId || null, taskId: null, blockId: null, referenceId: null, topic: sessForm.topic.trim(), date: sessForm.date, seconds: Math.round(Number(sessForm.minutes) * 60), note: sessForm.note.trim() }, 'Sessão registrada.');
+          clearFormError('session');
+          const r = await run({ type: 'studySession.record', scope, subjectId: sessForm.subjectId || null, taskId: null, blockId: null, referenceId: null, topic: sessForm.topic.trim(), date: sessForm.date, seconds: Math.round(Number(sessForm.minutes) * 60), note: sessForm.note.trim() }, 'Sessão registrada.', { onError: formErrorHandler('session') });
           if (r) { setSessionModal(false); setSessForm({ ...sessForm, topic: '', note: '' }); }
         }}>Salvar</button></>}
       >
@@ -846,6 +878,7 @@ function StudiesInner() {
           <Field label="Minutos"><input className="c-input" type="number" min={1} value={sessForm.minutes} onChange={(e) => setSessForm({ ...sessForm, minutes: e.target.value })} /></Field>
         </div>
         <Field label="Nota"><input className="c-input" value={sessForm.note} onChange={(e) => setSessForm({ ...sessForm, note: e.target.value })} /></Field>
+        {formErrors.session && <p role="alert">{formErrors.session}</p>}
       </Modal>
 
       {/* Modal: Novo Cartão FSRS */}
@@ -855,13 +888,16 @@ function StudiesInner() {
         kicker="Estudos · FSRS"
         title="Novo cartão de revisão espaçada"
         footer={<><button className="c-secondary" onClick={() => setReviewModal(false)}>Cancelar</button><button className="c-primary" disabled={!revForm.title.trim() || !revForm.prompt.trim() || pending} onClick={async () => {
-          const r = await run({ type: 'studyReview.create', scope, subjectId: revForm.subjectId || null, referenceId: null, sessionId: null, evaluationId: null, mode: 'fsrs', title: revForm.title.trim(), prompt: revForm.prompt.trim(), answer: revForm.answer.trim(), plannedDate: revForm.date }, 'Cartão FSRS criado.');
-          if (r) { setReviewModal(false); setRevForm({ ...revForm, title: '', prompt: '', answer: '' }); }
+          clearFormError('review');
+          const r = await run({ type: 'studyReview.create', scope, subjectId: revForm.subjectId || null, referenceId: null, sessionId: null, evaluationId: revForm.evaluationId, activityId: revForm.activityId, mode: 'fsrs', title: revForm.title.trim(), prompt: revForm.prompt.trim(), answer: revForm.answer.trim(), plannedDate: revForm.date }, 'Cartão FSRS criado.', { onError: formErrorHandler('review') });
+          if (r) { setReviewModal(false); setRevForm(emptyReview); }
         }}>Criar cartão</button></>}
       >
+        {(revForm.evaluationId || revForm.activityId) && <p className="c-item-sub">Esta revisão manterá o vínculo com {revForm.evaluationId ? 'a avaliação realizada' : 'a atividade selecionada'}. Confirme a pergunta e a resposta antes de criar.</p>}
         <Field label="Matéria (opcional)">
           <DarkSelect
             value={revForm.subjectId}
+            disabled={!!revForm.evaluationId || !!revForm.activityId}
             onChange={(v) => setRevForm({ ...revForm, subjectId: v })}
             options={[{ value: '', label: 'Tema livre' }, ...subjectList.map((s) => ({ value: s.id, label: s.name }))]}
           />
@@ -870,6 +906,7 @@ function StudiesInner() {
         <Field label="Pergunta"><textarea className="c-input" value={revForm.prompt} onChange={(e) => setRevForm({ ...revForm, prompt: e.target.value })} /></Field>
         <Field label="Resposta"><textarea className="c-input" value={revForm.answer} onChange={(e) => setRevForm({ ...revForm, answer: e.target.value })} /></Field>
         <Field label="Primeira revisão"><DatePicker value={revForm.date} onChange={(v) => setRevForm({ ...revForm, date: v })} clearable={false} /></Field>
+        {formErrors.review && <p role="alert">{formErrors.review}</p>}
       </Modal>
     </>
   );

@@ -79,10 +79,11 @@ export interface ProjectTemplateMilestone {
 export interface ProjectTemplateTask {
   title: string;
   stageKey: string | null;
-  dueOffsetDays: number;
+  dueOffsetDays: number | null;
   priority: TaskPriority;
   estimateMinutes: number | null;
-  checklist: string[];
+  /** Text-only entries remain readable for templates saved before V2. */
+  checklist: Array<string | { text: string; required: boolean; subtaskIndex: number | null }>;
   /** PRO-06: posição (na lista de tarefas do molde) da tarefa principal e dos pré-requisitos. */
   parentIndex?: number | null;
   dependsOn?: number[];
@@ -113,10 +114,15 @@ export interface ProjectTemplate {
   version: number;
   createdAt: string;
   updatedAt: string;
+  archivedAt: string | null;
+  criticalPath: ProjectTemplateCriticalPath;
 }
+export type ProjectTemplateCriticalPath =
+  | { status: 'available'; durationMinutes: number; taskIndexes: number[]; explanation: string }
+  | { status: 'unavailable'; reason: 'no_tasks' | 'missing_estimates' | 'summary_tasks'; missingTaskIndexes: number[]; explanation: string };
 export interface ProjectTemplateDraftInput {
   name: string;
-  outcome: string;
+  outcome?: string;
   startDate: string;
 }
 export interface ProjectDeletionImpact {
@@ -191,6 +197,9 @@ export type ProjectDepthCommand =
   | (ProjectVersion & { type: 'project.restore'; reviewRevision?: number })
   | (ProjectVersion & { type: 'projectTemplate.save'; name: string; description: string })
   | { type: 'projectTemplate.delete'; scope: Scope; templateId: string; expectedVersion: number }
+  | { type: 'projectTemplate.update'; scope: Scope; templateId: string; expectedVersion: number; name: string; description: string; content: ProjectTemplateContent }
+  | { type: 'projectTemplate.archive'; scope: Scope; templateId: string; expectedVersion: number }
+  | { type: 'projectTemplate.restore'; scope: Scope; templateId: string; expectedVersion: number }
   | (ProjectVersion & {
       type: 'project.archive';
       reviewRevision: number;
@@ -222,4 +231,7 @@ export type ProjectDepthEvent =
   | 'project.relation_deleted'
   | 'project.structure_applied'
   | 'projectTemplate.saved'
+  | 'projectTemplate.updated'
+  | 'projectTemplate.archived'
+  | 'projectTemplate.restored'
   | 'projectTemplate.deleted';

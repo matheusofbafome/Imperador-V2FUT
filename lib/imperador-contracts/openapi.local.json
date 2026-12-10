@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Imperador V1 â€” API local implementada",
-    "version": "1.15.0",
-    "description": "API local nativa da V1: Projetos, Tarefas, Progresso, Acompanhamentos, preparaÃ§Ã£o integrada, Biblioteca e Estudos. Source atribuÃ­do pelo servidor; idempotÃªncia e auditoria transacionais. Somente loopback; nÃ£o comprova integraÃ§Ã£o hospedada com Dot. openapi.yaml permanece catÃ¡logo planejado."
+    "title": "Imperador V2 — API implementada",
+    "version": "2.0.0",
+    "description": "Superfície executável local. Contratos TypeScript e parsers de domínio são canônicos; anotações locais não comprovam publicação. Comandos V2 de metas, automações, trilhas, desenvolvimento e tratamento usam /api/commands, exigem versão/idempotência e aplicam restrições humanas declaradas em discovery."
   },
   "servers": [
     {
@@ -48560,7 +48560,7 @@
       "get": {
         "operationId": "listNotices",
         "summary": "Caixa de avisos do Ã¢mbito",
-        "description": "Avisos gerados pelo agendador do servidor (prazo de tarefa, marco, tÃ­tulo a vencer, rotina do dia, revisÃµes devidas), no fuso da polÃ­tica (padrÃ£o Europe/Madrid), respeitando descanso e janela de silÃªncio. status: active (padrÃ£o; sem adiamento vigente e de tipo nÃ£o silenciado), snoozed, dismissed ou all. Sem envio externo.",
+        "description": "Avisos persistidos com recálculo da origem, razões e ações. Fontes resolvidas deixam os ativos; dispensar não altera tarefas nem obrigações. Fuso efetivo do proprietário, silêncio, descanso e resumo na interface. Sem canal externo.",
         "tags": [
           "Avisos"
         ],
@@ -48598,8 +48598,30 @@
                 "active",
                 "snoozed",
                 "dismissed",
+                "resolved",
                 "all"
               ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 100,
+              "maximum": 200
             }
           }
         ],
@@ -55657,6 +55679,2248 @@
           }
         }
       }
+    },
+    "/api/v1/finance/cashflow": {
+      "get": {
+        "operationId": "getFinanceCashflow",
+        "summary": "Fluxo de caixa por mês, moeda e conta",
+        "description": "Leitura pura. Usa datas efetivas de movimentos e estornos, separa transferências, não inventa saldos anteriores à base e não distribui obrigações entre contas. Previsto usa o restante atual dos títulos com vencimento no mês.",
+        "x-implementation-status": "implemented-local",
+        "x-verification-status": "verified-local",
+        "tags": [
+          "Financeiro"
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "BRL",
+                "EUR",
+                "USD"
+              ]
+            }
+          },
+          {
+            "name": "accountId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fluxo local calculado sem alterar lançamentos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceCashflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Filtros inválidos."
+          },
+          "404": {
+            "description": "Conta não encontrada no âmbito e moeda."
+          }
+        }
+      }
+    },
+    "/api/v1/goals": {
+      "get": {
+        "operationId": "v2_get__api_v1_goals",
+        "summary": "Metas e progresso por evidências",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/GoalProgress"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/weekly-review": {
+      "get": {
+        "operationId": "v2_get__api_v1_weekly_review",
+        "summary": "Revisão semanal nas fontes originais",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklyReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/automations": {
+      "get": {
+        "operationId": "v2_get__api_v1_automations",
+        "summary": "Regras, execuções e falhas",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rules": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRule"
+                      }
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AutomationRun"
+                      }
+                    },
+                    "failures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "history",
+                    "failures"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/automations/{id}/preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_automations_id_preview",
+        "summary": "Simular regra sem gerar avisos",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/treatments": {
+      "get": {
+        "operationId": "v2_get__api_v1_treatments",
+        "summary": "Fila diária e cobertura de tratamento",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentQueue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/treatments/history": {
+      "get": {
+        "operationId": "v2_get__api_v1_treatments_history",
+        "summary": "Histórico de tratamento de uma tarefa",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TaskTreatment"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portability/trash": {
+      "get": {
+        "operationId": "v2_get__api_v1_portability_trash",
+        "summary": "Registros recuperáveis",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portability/import/preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_portability_import_preview",
+        "summary": "Validar arquivo sem aplicar",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortabilityPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/ExportFile"
+                  }
+                },
+                "required": [
+                  "file"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portability/restore/preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_portability_restore_preview",
+        "summary": "Verificar relações para restauração",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashRestorePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "table": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "table",
+                  "id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portability/import": {
+      "post": {
+        "operationId": "v2_post__api_v1_portability_import",
+        "summary": "Importar após prévia válida",
+        "description": "Máximo 20 MiB no transporte. IDs divergentes são recusados. Repetição idempotente pode responder 200.",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "$ref": "#/components/schemas/ExportFile"
+                  },
+                  "previewToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "previewToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portability/restore": {
+      "post": {
+        "operationId": "v2_post__api_v1_portability_restore",
+        "summary": "Restaurar registro e relações verificadas",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": true,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[0-9]+\"$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "security": [
+          {
+            "LocalSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "table": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "previewToken": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "table",
+                  "id",
+                  "previewToken"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/study/advanced": {
+      "get": {
+        "operationId": "v2_get__api_v1_study_advanced",
+        "summary": "Preparação acadêmica e evidências distintas",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvancedStudiesOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        }
+      }
+    },
+    "/api/v1/study/paths": {
+      "get": {
+        "operationId": "v2_get__api_v1_study_paths",
+        "summary": "Trilhas com currículos originais",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "subjectId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "records",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "archived",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/StudyPath"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "nextCursor",
+                    "revision"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        }
+      }
+    },
+    "/api/v1/calendar/interaction-preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_calendar_interaction_preview",
+        "summary": "Simular movimento ou edição da agenda",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarInteractionPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "$ref": "#/components/schemas/CalendarInteractionChange"
+                  }
+                },
+                "required": [
+                  "change"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/calendar/interaction-apply": {
+      "post": {
+        "operationId": "v2_post__api_v1_calendar_interaction_apply",
+        "summary": "Confirmar movimento sem alterar prazo externo",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarInteractionResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "change": {
+                    "$ref": "#/components/schemas/CalendarInteractionChange"
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  },
+                  "confirmed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "change",
+                  "operationId",
+                  "fingerprint",
+                  "confirmed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/development": {
+      "get": {
+        "operationId": "v2_get__api_v1_projects_id_development",
+        "summary": "Desenvolvimento do projeto",
+        "description": "Agentes recebem apenas notas MCP autorizadas, exigindo grant e consentimento revogável por projeto. Visão completa somente humana.",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDevelopment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/development/notes": {
+      "post": {
+        "operationId": "v2_post__api_v1_projects_id_development_notes",
+        "summary": "Salvar nota no desenvolvimento",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[0-9]+\"$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "#/components/schemas/ProjectNoteDefinition"
+                  }
+                },
+                "required": [
+                  "definition"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/development/notes/{noteId}": {
+      "put": {
+        "operationId": "v2_put__api_v1_projects_id_development_notes_noteId_",
+        "summary": "Salvar nota no desenvolvimento",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[0-9]+\"$"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "#/components/schemas/ProjectNoteDefinition"
+                  }
+                },
+                "required": [
+                  "definition"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-batches/preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_task_batches_preview",
+        "summary": "Simular lote com regras reais e rollback",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "fingerprint": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "object",
+                      "x-typescript-source": "src/task-depth.ts#TaskDepthCommand",
+                      "description": "Somente o comando task.batch; mesmo parser de /api/commands."
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "before": {
+                            "$ref": "#/components/schemas/Task"
+                          },
+                          "after": {
+                            "$ref": "#/components/schemas/Task"
+                          }
+                        },
+                        "required": [
+                          "before",
+                          "after"
+                        ]
+                      }
+                    },
+                    "undo": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "revision",
+                    "fingerprint",
+                    "command",
+                    "changes",
+                    "undo"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "type": "object",
+                    "x-typescript-source": "src/task-depth.ts#TaskDepthCommand",
+                    "description": "Somente o comando task.batch; mesmo parser de /api/commands."
+                  }
+                },
+                "required": [
+                  "command"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/task-batches/apply-preview": {
+      "post": {
+        "operationId": "v2_post__api_v1_task_batches_apply_preview",
+        "summary": "Confirmar lote com prévia vigente",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "command": {
+                    "type": "object",
+                    "x-typescript-source": "src/task-depth.ts#TaskDepthCommand",
+                    "description": "Somente o comando task.batch; mesmo parser de /api/commands."
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "fingerprint": {
+                    "type": "string"
+                  },
+                  "confirmed": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "command",
+                  "operationId",
+                  "revision",
+                  "fingerprint",
+                  "confirmed"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/editor/create": {
+      "post": {
+        "operationId": "v2_post__api_v1_tasks_editor_create",
+        "summary": "Criar tarefa completa atomicamente",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  },
+                  "required": [
+                    "item"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "draft": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "projectId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "stageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "priority": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "low",
+                          "normal",
+                          "high",
+                          "urgent"
+                        ]
+                      },
+                      "dueDate": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dueTime": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dueKind": {
+                        "type": "string"
+                      },
+                      "dueSource": {
+                        "type": "string"
+                      },
+                      "plannedDate": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "plannedTime": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "planningFlexible": {
+                        "type": "boolean"
+                      },
+                      "estimateMinutes": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parentTaskId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dependencyIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "inbox": {
+                        "type": "boolean"
+                      },
+                      "notes": {
+                        "type": "string"
+                      },
+                      "checklist": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "required": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "required"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "projectId",
+                      "stageId",
+                      "priority",
+                      "dueDate",
+                      "dueTime",
+                      "dueKind",
+                      "dueSource",
+                      "plannedDate",
+                      "plannedTime",
+                      "planningFlexible",
+                      "estimateMinutes",
+                      "parentTaskId",
+                      "dependencyIds",
+                      "inbox",
+                      "notes",
+                      "checklist"
+                    ]
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "draft"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/{id}/editor": {
+      "post": {
+        "operationId": "v2_post__api_v1_tasks_id_editor",
+        "summary": "Salvar editor completo da tarefa",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/CommandResult"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "draft": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "projectId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "stageId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "priority": {
+                        "type": "string",
+                        "enum": [
+                          "none",
+                          "low",
+                          "normal",
+                          "high",
+                          "urgent"
+                        ]
+                      },
+                      "dueDate": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dueTime": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dueKind": {
+                        "type": "string"
+                      },
+                      "dueSource": {
+                        "type": "string"
+                      },
+                      "plannedDate": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "plannedTime": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "planningFlexible": {
+                        "type": "boolean"
+                      },
+                      "estimateMinutes": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "parentTaskId": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "dependencyIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid"
+                        }
+                      },
+                      "status": {
+                        "type": "string"
+                      },
+                      "waitingReason": {
+                        "type": "string"
+                      },
+                      "notes": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "projectId",
+                      "stageId",
+                      "priority",
+                      "dueDate",
+                      "dueTime",
+                      "dueKind",
+                      "dueSource",
+                      "plannedDate",
+                      "plannedTime",
+                      "planningFlexible",
+                      "estimateMinutes",
+                      "parentTaskId",
+                      "dependencyIds",
+                      "status",
+                      "waitingReason"
+                    ]
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "expectedVersion",
+                  "draft"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{id}/editor": {
+      "post": {
+        "operationId": "v2_post__api_v1_projects_id_editor",
+        "summary": "Salvar editor completo do projeto",
+        "description": "",
+        "x-implementation-status": "implemented-local",
+        "x-human-only": false,
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pessoal",
+                "profissional"
+              ]
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resultado confirmado pelo servidor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "item": {
+                      "$ref": "#/components/schemas/Project"
+                    },
+                    "result": {
+                      "$ref": "#/components/schemas/CommandResult"
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "result"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Entrada inválida"
+          },
+          "401": {
+            "description": "Autenticação exigida"
+          },
+          "403": {
+            "description": "Âmbito, permissão ou consentimento insuficiente"
+          },
+          "409": {
+            "description": "Versão ou prévia obsoleta; nada foi aplicado"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "operationId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "draft": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "outcome": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "criteria": {
+                        "type": "string"
+                      },
+                      "lifecycle": {
+                        "type": "string"
+                      },
+                      "targetPrecision": {
+                        "type": "string"
+                      },
+                      "targetValue": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "outcome",
+                      "description",
+                      "criteria",
+                      "lifecycle",
+                      "targetPrecision",
+                      "targetValue"
+                    ]
+                  }
+                },
+                "required": [
+                  "operationId",
+                  "expectedVersion",
+                  "draft"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -55999,6 +58263,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Observações de contexto; não representam execução."
           }
         },
         "required": [
@@ -62883,6 +65151,24 @@
                     }
                   }
                 }
+              },
+              {
+                "$ref": "#/components/schemas/GoalCommand"
+              },
+              {
+                "$ref": "#/components/schemas/AutomationCommand"
+              },
+              {
+                "$ref": "#/components/schemas/AdvancedStudiesCommand"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDevelopmentCommand"
+              },
+              {
+                "$ref": "#/components/schemas/TreatmentCommand"
+              },
+              {
+                "$ref": "#/components/schemas/PortabilityCommand"
               }
             ]
           }
@@ -76215,7 +78501,7 @@
           "quietEnd",
           "mutedKinds"
         ],
-        "description": "Janela de silÃªncio (hh:mm, pode atravessar a meia-noite; os dois nulos = sem silÃªncio) e tipos silenciados, por Ã¢mbito.",
+        "description": "Preferências de silêncio, tipos e resumo diário na interface, por âmbito. Prioridade alta permanece visível antes do horário do resumo, fora do silêncio.",
         "properties": {
           "quietStart": {
             "type": [
@@ -76234,17 +78520,39 @@
           "mutedKinds": {
             "type": "array",
             "uniqueItems": true,
-            "maxItems": 5,
+            "maxItems": 14,
             "items": {
               "type": "string",
               "enum": [
+                "automation",
                 "task_due",
                 "milestone_due",
                 "finance_due",
                 "routine_today",
-                "review_due"
+                "review_due",
+                "document_due",
+                "treatment_pending",
+                "task_blocked",
+                "source_changed",
+                "followup_due",
+                "event_due",
+                "study_due",
+                "calendar_conflict"
               ]
             }
+          },
+          "deliveryMode": {
+            "type": "string",
+            "enum": [
+              "individual",
+              "daily_digest"
+            ],
+            "default": "individual"
+          },
+          "digestTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "default": "08:00"
           }
         }
       },
@@ -76308,11 +78616,20 @@
           "kind": {
             "type": "string",
             "enum": [
+              "automation",
               "task_due",
               "milestone_due",
               "finance_due",
               "routine_today",
-              "review_due"
+              "review_due",
+              "document_due",
+              "treatment_pending",
+              "task_blocked",
+              "source_changed",
+              "followup_due",
+              "event_due",
+              "study_due",
+              "calendar_conflict"
             ]
           },
           "triggerKey": {
@@ -76332,7 +78649,12 @@
               "milestone",
               "finance_obligation",
               "routine",
-              "study_review"
+              "study_review",
+              "knowledge_reference",
+              "followup",
+              "calendar_event",
+              "study_block",
+              "calendar_conflict"
             ]
           },
           "sourceId": {
@@ -76354,7 +78676,8 @@
             "type": "string",
             "enum": [
               "active",
-              "dismissed"
+              "dismissed",
+              "resolved"
             ]
           },
           "snoozedUntil": {
@@ -76375,6 +78698,47 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "high",
+              "normal"
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "href"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "href": {
+                  "type": "string",
+                  "pattern": "^/"
+                }
+              }
+            }
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Instante em que a resolução foi observada; a leitura recalcula sem modificar a origem."
           }
         }
       },
@@ -76426,6 +78790,91 @@
           },
           "timezone": {
             "type": "string"
+          },
+          "serverNow": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextMorning": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quietNow": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resolvedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nextOffset": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "available",
+              "high",
+              "normal",
+              "byKind"
+            ],
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "high": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "normal": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "byKind": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "count"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "automation",
+                        "task_due",
+                        "milestone_due",
+                        "finance_due",
+                        "routine_today",
+                        "review_due",
+                        "document_due",
+                        "treatment_pending",
+                        "task_blocked",
+                        "source_changed",
+                        "followup_due",
+                        "event_due",
+                        "study_due",
+                        "calendar_conflict"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -79006,9 +81455,3733 @@
             }
           }
         }
+      },
+      "FinanceCashflow": {
+        "type": "object",
+        "required": [
+          "scope",
+          "month",
+          "currency",
+          "today",
+          "accountId",
+          "accounts",
+          "openingBalanceCents",
+          "closingRecordedCents",
+          "expectedInCents",
+          "expectedOutCents",
+          "expectedObligationIds",
+          "projectedClosingCents",
+          "unassigned",
+          "notes"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "pessoal",
+              "profissional"
+            ]
+          },
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "BRL",
+              "EUR",
+              "USD"
+            ]
+          },
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "accountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "realizedInCents",
+                "realizedOutCents",
+                "transferInCents",
+                "transferOutCents",
+                "accountId",
+                "accountName",
+                "archived",
+                "baseDate",
+                "baseCents",
+                "openingBalanceCents",
+                "closingRecordedCents"
+              ],
+              "properties": {
+                "realizedInCents": {
+                  "type": "integer"
+                },
+                "realizedOutCents": {
+                  "type": "integer"
+                },
+                "transferInCents": {
+                  "type": "integer"
+                },
+                "transferOutCents": {
+                  "type": "integer"
+                },
+                "accountId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "accountName": {
+                  "type": "string"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "baseDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "baseCents": {
+                  "type": "integer"
+                },
+                "openingBalanceCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "closingRecordedCents": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "openingBalanceCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "closingRecordedCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expectedInCents": {
+            "type": "integer"
+          },
+          "expectedOutCents": {
+            "type": "integer"
+          },
+          "expectedObligationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "projectedClosingCents": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unassigned": {
+            "type": "object",
+            "required": [
+              "realizedInCents",
+              "realizedOutCents",
+              "transferInCents",
+              "transferOutCents"
+            ],
+            "properties": {
+              "realizedInCents": {
+                "type": "integer"
+              },
+              "realizedOutCents": {
+                "type": "integer"
+              },
+              "transferInCents": {
+                "type": "integer"
+              },
+              "transferOutCents": {
+                "type": "integer"
+              }
+            }
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StudyQuestionResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "activityId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "expectedAnswer": {
+            "type": "string"
+          },
+          "correct": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "activityId",
+          "prompt",
+          "answer",
+          "expectedAnswer",
+          "correct"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#StudyQuestionResponse"
+      },
+      "StudyExamPreparation": {
+        "type": "object",
+        "properties": {
+          "practiceMinutes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "reviewMinutes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        "required": [
+          "practiceMinutes",
+          "reviewMinutes"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#StudyExamPreparation"
+      },
+      "StudyPathInput": {
+        "type": "object",
+        "properties": {
+          "subjectId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "curriculumIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prerequisiteSubjectIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "subjectId",
+          "title",
+          "curriculumIds",
+          "prerequisiteSubjectIds"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#StudyPathInput"
+      },
+      "StudyPath": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "const": "pessoal"
+          },
+          "version": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "curriculumIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prerequisiteSubjectIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "version",
+          "createdAt",
+          "updatedAt",
+          "archivedAt",
+          "subjectId",
+          "title",
+          "curriculumIds",
+          "prerequisiteSubjectIds"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#StudyPath"
+      },
+      "AdvancedStudiesCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "studyPath.create"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "subjectId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "curriculumIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "prerequisiteSubjectIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "subjectId",
+              "title",
+              "curriculumIds",
+              "prerequisiteSubjectIds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "studyPath.update"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "subjectId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "curriculumIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "prerequisiteSubjectIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "subjectId",
+              "title",
+              "curriculumIds",
+              "prerequisiteSubjectIds"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "studyPath.archive"
+                  },
+                  {
+                    "type": "string",
+                    "const": "studyPath.restore"
+                  }
+                ]
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AdvancedStudiesCommand"
+      },
+      "AdvancedStudiesEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "studyPath.created"
+          },
+          {
+            "type": "string",
+            "const": "studyPath.updated"
+          },
+          {
+            "type": "string",
+            "const": "studyPath.archived"
+          },
+          {
+            "type": "string",
+            "const": "studyPath.restored"
+          }
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AdvancedStudiesEvent"
+      },
+      "AcademicExamProjection": {
+        "type": "object",
+        "properties": {
+          "contentMinutes": {
+            "type": "number"
+          },
+          "practiceMinutes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "reviewMinutes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "reservedMinutes": {
+            "type": "number"
+          },
+          "freeMinutes": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "capacityKnown": {
+            "type": "boolean"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "fits"
+              },
+              {
+                "type": "string",
+                "const": "shortage"
+              },
+              {
+                "type": "string",
+                "const": "inconclusive"
+              }
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evaluationId": {
+            "type": "string"
+          },
+          "subjectId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "remainingMinutes": {
+            "type": "number"
+          },
+          "unestimatedActivities": {
+            "type": "number"
+          },
+          "availableMinutes": {
+            "type": "number"
+          },
+          "enough": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "type": "boolean",
+                "const": true
+              }
+            ]
+          },
+          "shortageMinutes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "contentMinutes",
+          "practiceMinutes",
+          "reviewMinutes",
+          "reservedMinutes",
+          "freeMinutes",
+          "capacityKnown",
+          "status",
+          "reasons",
+          "alternatives",
+          "evaluationId",
+          "subjectId",
+          "title",
+          "date",
+          "remainingMinutes",
+          "unestimatedActivities",
+          "availableMinutes",
+          "enough",
+          "shortageMinutes"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AcademicExamProjection"
+      },
+      "AcademicSubjectEvidence": {
+        "type": "object",
+        "properties": {
+          "subjectId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "exposure": {
+            "type": "object",
+            "properties": {
+              "done": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "done",
+              "total"
+            ]
+          },
+          "practice": {
+            "type": "object",
+            "properties": {
+              "questions": {
+                "type": "number"
+              },
+              "correct": {
+                "type": "number"
+              },
+              "uncorrected": {
+                "type": "number"
+              },
+              "percent": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "questions",
+              "correct",
+              "uncorrected",
+              "percent"
+            ]
+          },
+          "assessments": {
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "number"
+              },
+              "percent": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "count",
+              "percent"
+            ]
+          },
+          "reviews": {
+            "type": "object",
+            "properties": {
+              "answered": {
+                "type": "number"
+              },
+              "again": {
+                "type": "number"
+              },
+              "percent": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "answered",
+              "again",
+              "percent"
+            ]
+          },
+          "effectiveSeconds": {
+            "type": "number"
+          },
+          "mastery": {
+            "type": "object",
+            "properties": {
+              "percent": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "rule": {
+                "type": "string",
+                "const": "minimum_of_practice_assessment_review"
+              },
+              "reasons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "percent",
+              "rule",
+              "reasons"
+            ]
+          }
+        },
+        "required": [
+          "subjectId",
+          "name",
+          "exposure",
+          "practice",
+          "assessments",
+          "reviews",
+          "effectiveSeconds",
+          "mastery"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AcademicSubjectEvidence"
+      },
+      "AcademicTopicEvidence": {
+        "type": "object",
+        "properties": {
+          "subjectId": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "activityId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "questions": {
+            "type": "number"
+          },
+          "correct": {
+            "type": "number"
+          },
+          "uncorrected": {
+            "type": "number"
+          },
+          "reinforcement": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "evaluationId": {
+                  "type": "string"
+                },
+                "questionId": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                },
+                "answer": {
+                  "type": "string"
+                },
+                "expectedAnswer": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "evaluationId",
+                "questionId",
+                "prompt",
+                "answer",
+                "expectedAnswer"
+              ]
+            }
+          }
+        },
+        "required": [
+          "subjectId",
+          "topic",
+          "activityId",
+          "questions",
+          "correct",
+          "uncorrected",
+          "reinforcement"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AcademicTopicEvidence"
+      },
+      "AdvancedStudiesOverview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "const": "pessoal"
+          },
+          "today": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "number"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StudyPath"
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcademicSubjectEvidence"
+            }
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcademicTopicEvidence"
+            }
+          },
+          "exams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AcademicExamProjection"
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "today",
+          "revision",
+          "paths",
+          "subjects",
+          "topics",
+          "exams"
+        ],
+        "x-typescript-source": "src/advanced-studies.ts#AdvancedStudiesOverview"
+      },
+      "AutomationTrigger": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "task_overdue"
+          },
+          {
+            "type": "string",
+            "const": "task_waiting"
+          },
+          {
+            "type": "string",
+            "const": "finance_due"
+          },
+          {
+            "type": "string",
+            "const": "study_review"
+          }
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationTrigger"
+      },
+      "AutomationAction": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "notice"
+          },
+          {
+            "type": "string",
+            "const": "suggest_checkin"
+          },
+          {
+            "type": "string",
+            "const": "suggest_replan"
+          },
+          {
+            "type": "string",
+            "const": "suggest_study"
+          }
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationAction"
+      },
+      "AutomationDefinition": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AutomationTrigger"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AutomationAction"
+          },
+          "delayDays": {
+            "type": "number"
+          },
+          "minimumPriority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any"
+              },
+              {
+                "type": "string",
+                "const": "high"
+              }
+            ]
+          },
+          "dailyLimit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "description",
+          "trigger",
+          "action",
+          "delayDays",
+          "minimumPriority",
+          "dailyLimit"
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationDefinition"
+      },
+      "AutomationRule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "activatedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AutomationTrigger"
+          },
+          "action": {
+            "$ref": "#/components/schemas/AutomationAction"
+          },
+          "delayDays": {
+            "type": "number"
+          },
+          "minimumPriority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any"
+              },
+              {
+                "type": "string",
+                "const": "high"
+              }
+            ]
+          },
+          "dailyLimit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "enabled",
+          "version",
+          "activatedAt",
+          "createdAt",
+          "updatedAt",
+          "name",
+          "description",
+          "trigger",
+          "action",
+          "delayDays",
+          "minimumPriority",
+          "dailyLimit"
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationRule"
+      },
+      "AutomationCandidate": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "study_review"
+              },
+              {
+                "type": "string",
+                "const": "task"
+              },
+              {
+                "type": "string",
+                "const": "finance_obligation"
+              }
+            ]
+          },
+          "sourceKey": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "changedAt": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "sourceType",
+          "sourceKey",
+          "title",
+          "reason",
+          "date",
+          "changedAt",
+          "link"
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationCandidate"
+      },
+      "AutomationPreview": {
+        "type": "object",
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/AutomationRule"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutomationCandidate"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "alreadyRun": {
+            "type": "number"
+          },
+          "remainingLimit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rule",
+          "candidates",
+          "total",
+          "fingerprint",
+          "date",
+          "alreadyRun",
+          "remainingLimit"
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationPreview"
+      },
+      "AutomationRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "noticeId": {
+            "type": "string"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "scheduled"
+              },
+              {
+                "type": "string",
+                "const": "confirmed"
+              }
+            ]
+          },
+          "occurredAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ruleId",
+          "sourceId",
+          "noticeId",
+          "mode",
+          "occurredAt"
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationRun"
+      },
+      "AutomationCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "automation.save"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/AutomationDefinition"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "definition"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "automation.setEnabled"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "confirmed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "enabled",
+              "confirmed"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "automation.run"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "confirmed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "fingerprint",
+              "confirmed"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationCommand"
+      },
+      "AutomationEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "automation.saved"
+          },
+          {
+            "type": "string",
+            "const": "automation.enabled"
+          },
+          {
+            "type": "string",
+            "const": "automation.paused"
+          },
+          {
+            "type": "string",
+            "const": "automation.ran"
+          }
+        ],
+        "x-typescript-source": "src/automations.ts#AutomationEvent"
+      },
+      "CalendarInteractionChange": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "task"
+              },
+              "taskId": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "date": {
+                "type": "string"
+              },
+              "time": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "minutes": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "taskId",
+              "expectedVersion",
+              "date",
+              "time",
+              "minutes"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "event"
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "calendarEvent.create"
+                      },
+                      "scope": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "pessoal"
+                          },
+                          {
+                            "type": "string",
+                            "const": "profissional"
+                          }
+                        ]
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "location": {
+                        "type": "string"
+                      },
+                      "allDay": {
+                        "type": "boolean"
+                      },
+                      "startDate": {
+                        "type": "string"
+                      },
+                      "endDate": {
+                        "type": "string"
+                      },
+                      "startTime": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "endTime": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "nature": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "fixed"
+                          },
+                          {
+                            "type": "string",
+                            "const": "flexible"
+                          }
+                        ]
+                      },
+                      "recurrence": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "none"
+                          },
+                          {
+                            "type": "string",
+                            "const": "daily"
+                          },
+                          {
+                            "type": "string",
+                            "const": "weekly"
+                          },
+                          {
+                            "type": "string",
+                            "const": "monthly"
+                          },
+                          {
+                            "type": "string",
+                            "const": "yearly"
+                          }
+                        ]
+                      },
+                      "recurrenceUntil": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "alertMinutes": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "scope",
+                      "title",
+                      "description",
+                      "location",
+                      "allDay",
+                      "startDate",
+                      "endDate",
+                      "startTime",
+                      "endTime",
+                      "nature",
+                      "recurrence",
+                      "recurrenceUntil",
+                      "alertMinutes"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "calendarEvent.update"
+                      },
+                      "scope": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "pessoal"
+                          },
+                          {
+                            "type": "string",
+                            "const": "profissional"
+                          }
+                        ]
+                      },
+                      "eventId": {
+                        "type": "string"
+                      },
+                      "expectedVersion": {
+                        "type": "number"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      },
+                      "location": {
+                        "type": "string"
+                      },
+                      "allDay": {
+                        "type": "boolean"
+                      },
+                      "startDate": {
+                        "type": "string"
+                      },
+                      "endDate": {
+                        "type": "string"
+                      },
+                      "startTime": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "endTime": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "nature": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "fixed"
+                          },
+                          {
+                            "type": "string",
+                            "const": "flexible"
+                          }
+                        ]
+                      },
+                      "recurrence": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "const": "none"
+                          },
+                          {
+                            "type": "string",
+                            "const": "daily"
+                          },
+                          {
+                            "type": "string",
+                            "const": "weekly"
+                          },
+                          {
+                            "type": "string",
+                            "const": "monthly"
+                          },
+                          {
+                            "type": "string",
+                            "const": "yearly"
+                          }
+                        ]
+                      },
+                      "recurrenceUntil": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "alertMinutes": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "number"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "scope",
+                      "eventId",
+                      "expectedVersion",
+                      "title",
+                      "description",
+                      "location",
+                      "allDay",
+                      "startDate",
+                      "endDate",
+                      "startTime",
+                      "endTime",
+                      "nature",
+                      "recurrence",
+                      "recurrenceUntil",
+                      "alertMinutes"
+                    ]
+                  }
+                ]
+              },
+              "allowFixedChange": {
+                "type": "boolean"
+              },
+              "allowSeriesChange": {
+                "anyOf": [
+                  {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  {
+                    "type": "boolean",
+                    "const": true
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "command",
+              "allowFixedChange"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/calendar-interaction.ts#CalendarInteractionChange"
+      },
+      "CalendarInteractionPreview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "change": {
+            "$ref": "#/components/schemas/CalendarInteractionChange"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "task"
+                    },
+                    {
+                      "type": "string",
+                      "const": "event"
+                    }
+                  ]
+                },
+                "before": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CalendarEvent"
+                    }
+                  ]
+                },
+                "after": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CalendarEvent"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "before",
+                "after"
+              ]
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarConflict"
+            }
+          },
+          "capacity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCapacity"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "canApply": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "scope",
+          "change",
+          "fingerprint",
+          "from",
+          "to",
+          "changes",
+          "conflicts",
+          "capacity",
+          "warnings",
+          "blockers",
+          "canApply"
+        ],
+        "x-typescript-source": "src/calendar-interaction.ts#CalendarInteractionPreview"
+      },
+      "CalendarInteractionResult": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Task"
+              },
+              {
+                "$ref": "#/components/schemas/CalendarEvent"
+              }
+            ]
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommandResult"
+            }
+          }
+        },
+        "required": [
+          "operationId",
+          "item",
+          "receipts"
+        ],
+        "x-typescript-source": "src/calendar-interaction.ts#CalendarInteractionResult"
+      },
+      "GoalMetric": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "tasks"
+          },
+          {
+            "type": "string",
+            "const": "focus_minutes"
+          },
+          {
+            "type": "string",
+            "const": "study_minutes"
+          },
+          {
+            "type": "string",
+            "const": "study_confirmed_minutes"
+          },
+          {
+            "type": "string",
+            "const": "milestones"
+          }
+        ],
+        "x-typescript-source": "src/goals.ts#GoalMetric"
+      },
+      "GoalDefinition": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/GoalMetric"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "target": {
+            "type": "number"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "subjectId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "metric",
+          "from",
+          "to",
+          "target",
+          "projectId",
+          "subjectId"
+        ],
+        "x-typescript-source": "src/goals.ts#GoalDefinition"
+      },
+      "GoalEvidence": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "task"
+              },
+              {
+                "type": "string",
+                "const": "focus"
+              },
+              {
+                "type": "string",
+                "const": "study"
+              },
+              {
+                "type": "string",
+                "const": "milestone"
+              },
+              {
+                "type": "string",
+                "const": "replan"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "href": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "date",
+          "value",
+          "href"
+        ],
+        "x-typescript-source": "src/goals.ts#GoalEvidence"
+      },
+      "ReviewMeasure": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "available"
+              },
+              {
+                "type": "string",
+                "const": "unavailable"
+              }
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "count"
+              },
+              {
+                "type": "string",
+                "const": "minutes"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoalEvidence"
+            }
+          }
+        },
+        "required": [
+          "status",
+          "value",
+          "unit",
+          "reason",
+          "evidence"
+        ],
+        "x-typescript-source": "src/goals.ts#ReviewMeasure"
+      },
+      "Goal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "version": {
+            "type": "number"
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "metric": {
+            "$ref": "#/components/schemas/GoalMetric"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "target": {
+            "type": "number"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "subjectId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "version",
+          "archivedAt",
+          "createdAt",
+          "updatedAt",
+          "name",
+          "metric",
+          "from",
+          "to",
+          "target",
+          "projectId",
+          "subjectId"
+        ],
+        "x-typescript-source": "src/goals.ts#Goal"
+      },
+      "GoalProgress": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "$ref": "#/components/schemas/Goal"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          }
+        },
+        "required": [
+          "goal",
+          "progress"
+        ],
+        "x-typescript-source": "src/goals.ts#GoalProgress"
+      },
+      "WeeklyReview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "planned": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "completed": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "postponed": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "focus": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "study": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "studyConfirmed": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "milestones": {
+            "$ref": "#/components/schemas/ReviewMeasure"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "boolean"
+                },
+                "blocked": {
+                  "type": "boolean"
+                },
+                "overdue": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "waiting",
+                "blocked",
+                "overdue"
+              ]
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "lifecycle": {
+                  "type": "string"
+                },
+                "pending": {
+                  "type": "number"
+                },
+                "completed": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "lifecycle",
+                "pending",
+                "completed"
+              ]
+            }
+          },
+          "capacity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCapacity"
+            }
+          },
+          "policyConfigured": {
+            "type": "boolean"
+          },
+          "obligations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FinanceObligation"
+            }
+          },
+          "excluded": {
+            "type": "object",
+            "properties": {
+              "activeFocus": {
+                "type": "number"
+              },
+              "unfinishedStudy": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "activeFocus",
+              "unfinishedStudy"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextPeriod": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "from",
+          "to",
+          "today",
+          "timeZone",
+          "planned",
+          "completed",
+          "postponed",
+          "focus",
+          "study",
+          "studyConfirmed",
+          "milestones",
+          "pending",
+          "projects",
+          "capacity",
+          "policyConfigured",
+          "obligations",
+          "excluded",
+          "notes",
+          "nextPeriod"
+        ],
+        "x-typescript-source": "src/goals.ts#WeeklyReview"
+      },
+      "GoalCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "goal.save"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/GoalDefinition"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "definition"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "goal.archive"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "archived": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "id",
+              "expectedVersion",
+              "archived"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/goals.ts#GoalCommand"
+      },
+      "GoalEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "goal.saved"
+          },
+          {
+            "type": "string",
+            "const": "goal.archived"
+          },
+          {
+            "type": "string",
+            "const": "goal.restored"
+          }
+        ],
+        "x-typescript-source": "src/goals.ts#GoalEvent"
+      },
+      "ExportModule": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "tasks"
+          },
+          {
+            "type": "string",
+            "const": "focus"
+          },
+          {
+            "type": "string",
+            "const": "projects"
+          },
+          {
+            "type": "string",
+            "const": "studies"
+          },
+          {
+            "type": "string",
+            "const": "finance"
+          },
+          {
+            "type": "string",
+            "const": "calendar"
+          },
+          {
+            "type": "string",
+            "const": "library"
+          },
+          {
+            "type": "string",
+            "const": "goals"
+          },
+          {
+            "type": "string",
+            "const": "automations"
+          },
+          {
+            "type": "string",
+            "const": "settings"
+          },
+          {
+            "type": "string",
+            "const": "history"
+          }
+        ],
+        "x-typescript-source": "src/portability.ts#ExportModule"
+      },
+      "PortabilityIssue": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "x-typescript-source": "src/portability.ts#PortabilityIssue"
+      },
+      "PortabilityPreview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "canImport": {
+            "type": "boolean"
+          },
+          "newRecords": {
+            "type": "number"
+          },
+          "identicalRecords": {
+            "type": "number"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortabilityIssue"
+            }
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortabilityIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "newRecords": {
+                  "type": "number"
+                },
+                "identicalRecords": {
+                  "type": "number"
+                },
+                "conflicts": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "table",
+                "newRecords",
+                "identicalRecords",
+                "conflicts"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "previewToken",
+          "canImport",
+          "newRecords",
+          "identicalRecords",
+          "conflicts",
+          "errors",
+          "warnings",
+          "tables"
+        ],
+        "x-typescript-source": "src/portability.ts#PortabilityPreview"
+      },
+      "TrashItem": {
+        "type": "object",
+        "properties": {
+          "table": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "deletedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "table",
+          "id",
+          "title",
+          "version",
+          "deletedAt"
+        ],
+        "x-typescript-source": "src/portability.ts#TrashItem"
+      },
+      "TrashPage": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrashItem"
+            }
+          },
+          "offset": {
+            "type": "number"
+          },
+          "nextOffset": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "scope",
+          "items",
+          "offset",
+          "nextOffset",
+          "total"
+        ],
+        "x-typescript-source": "src/portability.ts#TrashPage"
+      },
+      "TrashRestorePreview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "item": {
+            "$ref": "#/components/schemas/TrashItem"
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "canRestore": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "table",
+                "id",
+                "title"
+              ]
+            }
+          },
+          "taskEffect": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "version": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "version"
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "item",
+          "previewToken",
+          "canRestore",
+          "problems",
+          "dependencies"
+        ],
+        "x-typescript-source": "src/portability.ts#TrashRestorePreview"
+      },
+      "PortabilityCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "portability.import"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "file": {
+                "$ref": "#/components/schemas/ExportFile"
+              },
+              "previewToken": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "file",
+              "previewToken"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "portability.restore"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "table": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "previewToken": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "table",
+              "id",
+              "expectedVersion",
+              "previewToken"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/portability.ts#PortabilityCommand"
+      },
+      "PortabilityEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "portability.imported"
+          },
+          {
+            "type": "string",
+            "const": "portability.restored"
+          }
+        ],
+        "x-typescript-source": "src/portability.ts#PortabilityEvent"
+      },
+      "ProjectNoteKind": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "idea"
+          },
+          {
+            "type": "string",
+            "const": "hypothesis"
+          },
+          {
+            "type": "string",
+            "const": "research"
+          },
+          {
+            "type": "string",
+            "const": "decision"
+          },
+          {
+            "type": "string",
+            "const": "mcp"
+          }
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectNoteKind"
+      },
+      "ProjectNoteDefinition": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProjectNoteKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "body"
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectNoteDefinition"
+      },
+      "ProjectNote": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "user"
+              },
+              {
+                "type": "string",
+                "const": "atena"
+              },
+              {
+                "type": "string",
+                "const": "dot"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "converted": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "task"
+                      },
+                      {
+                        "type": "string",
+                        "const": "milestone"
+                      },
+                      {
+                        "type": "string",
+                        "const": "stage"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "type",
+                  "id"
+                ]
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProjectNoteKind"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "projectId",
+          "version",
+          "archivedAt",
+          "source",
+          "createdAt",
+          "updatedAt",
+          "converted",
+          "kind",
+          "title",
+          "body"
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectNote"
+      },
+      "ProjectDevelopmentAccess": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "boolean"
+          },
+          "write": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "read",
+          "write",
+          "version",
+          "updatedAt"
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectDevelopmentAccess"
+      },
+      "ProjectDevelopment": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "scope",
+              "name"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectNote"
+            }
+          },
+          "access": {
+            "$ref": "#/components/schemas/ProjectDevelopmentAccess"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "$ref": "#/components/schemas/Project"
+                  },
+                  "review": {
+                    "$ref": "#/components/schemas/ProjectReview"
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Task"
+                    }
+                  },
+                  "stages": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ProjectStage"
+                    }
+                  },
+                  "milestones": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ProjectMilestone"
+                    }
+                  },
+                  "activities": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/TaskActivity"
+                    }
+                  },
+                  "period": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "from",
+                      "to"
+                    ]
+                  },
+                  "focus": {
+                    "$ref": "#/components/schemas/ReviewMeasure"
+                  },
+                  "study": {
+                    "$ref": "#/components/schemas/ReviewMeasure"
+                  },
+                  "studyConfirmed": {
+                    "$ref": "#/components/schemas/ReviewMeasure"
+                  }
+                },
+                "required": [
+                  "project",
+                  "review",
+                  "tasks",
+                  "stages",
+                  "milestones",
+                  "activities",
+                  "period",
+                  "focus",
+                  "study",
+                  "studyConfirmed"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "project",
+          "notes",
+          "access",
+          "overview"
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectDevelopment"
+      },
+      "ProjectDevelopmentCommand": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "projectNote.save"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "definition": {
+                "$ref": "#/components/schemas/ProjectNoteDefinition"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "projectId",
+              "id",
+              "expectedVersion",
+              "definition"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "projectNote.archive"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "archived": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "projectId",
+              "id",
+              "expectedVersion",
+              "archived"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "projectNote.convert"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "projectVersion": {
+                "type": "number"
+              },
+              "confirmed": {
+                "type": "boolean"
+              },
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "task"
+                  },
+                  {
+                    "type": "string",
+                    "const": "milestone"
+                  },
+                  {
+                    "type": "string",
+                    "const": "stage"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "criteria": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "projectId",
+              "id",
+              "expectedVersion",
+              "projectVersion",
+              "confirmed",
+              "target",
+              "title",
+              "criteria"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "projectDevelopment.access"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "projectId": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              },
+              "read": {
+                "type": "boolean"
+              },
+              "write": {
+                "type": "boolean"
+              },
+              "confirmed": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "projectId",
+              "expectedVersion",
+              "read",
+              "write",
+              "confirmed"
+            ]
+          }
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectDevelopmentCommand"
+      },
+      "ProjectDevelopmentEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "projectNote.saved"
+          },
+          {
+            "type": "string",
+            "const": "projectNote.archived"
+          },
+          {
+            "type": "string",
+            "const": "projectNote.restored"
+          },
+          {
+            "type": "string",
+            "const": "projectNote.converted"
+          },
+          {
+            "type": "string",
+            "const": "projectDevelopment.access_changed"
+          }
+        ],
+        "x-typescript-source": "src/project-development.ts#ProjectDevelopmentEvent"
+      },
+      "TreatmentStatus": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "draft"
+          },
+          {
+            "type": "string",
+            "const": "skipped"
+          },
+          {
+            "type": "string",
+            "const": "treated"
+          }
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentStatus"
+      },
+      "TreatmentNotes": {
+        "type": "object",
+        "properties": {
+          "observation": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation",
+          "blockers",
+          "decision",
+          "evidence",
+          "nextStep",
+          "result"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentNotes"
+      },
+      "TaskTreatment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TreatmentStatus"
+          },
+          "reviewedVersion": {
+            "type": "number"
+          },
+          "version": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "observation": {
+            "type": "string"
+          },
+          "blockers": {
+            "type": "string"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "nextStep": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "taskId",
+          "scope",
+          "date",
+          "status",
+          "reviewedVersion",
+          "version",
+          "updatedAt",
+          "observation",
+          "blockers",
+          "decision",
+          "evidence",
+          "nextStep",
+          "result"
+        ],
+        "x-typescript-source": "src/treatments.ts#TaskTreatment"
+      },
+      "TreatmentQueueItem": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "$ref": "#/components/schemas/Task"
+          },
+          "treatment": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TaskTreatment"
+              }
+            ]
+          },
+          "blockedBy": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "changedSinceReview": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "task",
+          "treatment",
+          "blockedBy",
+          "reasons",
+          "changedSinceReview"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentQueueItem"
+      },
+      "TreatmentQueue": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "date": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreatmentQueueItem"
+            }
+          },
+          "total": {
+            "type": "number"
+          },
+          "treated": {
+            "type": "number"
+          },
+          "remaining": {
+            "type": "number"
+          },
+          "skipped": {
+            "type": "number"
+          },
+          "coverage": {
+            "type": "number"
+          },
+          "resumeTaskId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "date",
+          "items",
+          "total",
+          "treated",
+          "remaining",
+          "skipped",
+          "coverage",
+          "resumeTaskId"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentQueue"
+      },
+      "TreatmentCommand": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "treatment.save"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "number"
+          },
+          "taskVersion": {
+            "type": "number"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TreatmentStatus"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/TreatmentNotes"
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "type",
+          "scope",
+          "taskId",
+          "date",
+          "expectedVersion",
+          "taskVersion",
+          "status",
+          "notes",
+          "confirmed"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentCommand"
+      },
+      "TreatmentEvent": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "treatment.saved"
+          },
+          {
+            "type": "string",
+            "const": "treatment.skipped"
+          },
+          {
+            "type": "string",
+            "const": "treatment.finished"
+          }
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentEvent"
       }
     }
   },
   "x-max-http-body-bytes": 524288
 }
-

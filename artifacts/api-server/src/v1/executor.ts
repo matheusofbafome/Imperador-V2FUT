@@ -1,3 +1,12 @@
+import { isProjectDevelopment } from '@imperador/domain';
+import { executeProjectDevelopment } from './project-development';
+import { isAdvancedStudies } from '@imperador/domain';
+import { executeAdvancedStudies } from './advanced-studies';
+import { isGoal } from '@imperador/domain';
+import { executeGoal } from './goals';
+import { isTreatment } from '@imperador/domain';
+import { executeTreatment } from './treatments';
+import { recomputeTask } from './task-activity-state';
 import {
   assertStudyTaskReopen,
   settleStudyTask,
@@ -34,10 +43,16 @@ import { executeProjectDiscard } from './project-discard';
 import { executeHealth } from './health';
 import { isSettings } from '@imperador/domain';
 import { executeSettings } from './settings';
+import { isPortability } from '@imperador/domain';
+import { isAutomation } from '@imperador/domain';
+import { executeAutomation } from './automations';
+import { executePortability, reservePortabilityRevision } from './portability';
 import {
   assertLearningIntegrity,
   assertLearningSchedule,
   snapshotLearningSchedule,
+  snapshotLinkedStudyTaskPlans,
+  assertLinkedStudyTaskPlans,
 } from './learning-guard';
 import type { ProjectPreparationIds } from '@imperador/contracts';
 import { assertWritable } from './depth-guard';
@@ -179,50 +194,6 @@ async function order(
       );
   }
 }
-async function recomputeTask(
-  tx: Transaction,
-  ownerId: string,
-  scope: Scope,
-  taskId: string,
-  now: string,
-) {
-  const baseline = (
-    await tx.query<{ state_revision: number; state_status: TaskStatus }>(
-      'SELECT state_revision,state_status FROM tasks WHERE owner_id=$1 AND scope=$2 AND id=$3',
-      [ownerId, scope, taskId],
-    )
-  ).rows[0];
-  const last = await tx.query<{ kind: 'progress' | 'complete' }>(
-    `SELECT kind FROM task_activity WHERE owner_id=$1 AND scope=$2 AND task_id=$3 AND deleted_at IS NULL
-    AND recorded_revision > GREATEST($4,COALESCE((SELECT max(revision) FROM domain_events WHERE owner_id=$1 AND scope=$2 AND entity_id=$3 AND event_type='task.reopened'),0))
-    ORDER BY recorded_revision DESC,id DESC LIMIT 1`,
-    [ownerId, scope, taskId, baseline.state_revision],
-  );
-  const status: TaskStatus = !last.rows[0]
-    ? baseline.state_status
-    : last.rows[0].kind === 'complete'
-      ? 'completed'
-      : 'in_progress';
-  const current = (await readTasks(tx, ownerId, scope)).find((task) => task.id === taskId)!;
-  if (status !== 'completed' && current.status === 'completed') {
-    await assertFollowupReopen(tx, ownerId, scope, taskId);
-    await assertStudyTaskReopen(tx, ownerId, scope, taskId);
-    await releaseRecurrenceSuccessor(tx, ownerId, scope, taskId, now);
-  }
-  if (status === 'completed') {
-    if (current.status !== 'completed') await assertAction(tx, ownerId, scope, taskId, true);
-  }
-  await tx.query(
-    'UPDATE tasks SET status=$4,version=version+1,updated_at=$5 WHERE owner_id=$1 AND scope=$2 AND id=$3',
-    [ownerId, scope, taskId, status, now],
-  );
-  if (status !== 'completed' && current.status === 'completed')
-    await assertReactivation(tx, ownerId, scope, taskId);
-  await assertTaskStudyRelations(tx, ownerId, scope, taskId);
-  await settleFollowupTask(tx, ownerId, scope, taskId, current.status, new Date(now));
-  await settleStudyTask(tx, ownerId, scope, taskId, current.status, new Date(now));
-  await settleRecurrenceTask(tx, ownerId, scope, taskId, current.status, new Date(now));
-}
 export async function assertActor(
   tx: Pick<Transaction, 'query'>,
   ownerId: string,
@@ -272,7 +243,7 @@ async function executeLightPulse(
   await assertWritable(tx, ownerId, command);
   const subActor: TrustedActor = actor.correlationId ? actor : { ...actor, correlationId: operationId };
   const extension = isFocus(command)
-    ? await executeFocus(tx, ownerId, command, now, actor.source, subCommandRunner(operationId, (sub) => executeCommand(tx, ownerId, sub, subActor, clock)))
+    ? await executeFocus(tx, ownerId, command, now, actor.source, subCommandRunner(operationId, (sub) => executeCommandEffect(tx, ownerId, sub, subActor, clock, true)))
     : await executeStudies(tx, ownerId, command as never, now, 0, actor.source);
   const revision =
     (
@@ -312,6 +283,19 @@ export async function executeCommand(
   actor: TrustedActor,
   clock = new Date(),
 ): Promise<CommandResult> {
+  return executeCommandEffect(tx, ownerId, request, actor, clock);
+}
+
+// Only this module can defer the final task/block check for a child command. No request or actor
+// field grants that ability; every public entry point validates the complete resulting operation.
+async function executeCommandEffect(
+  tx: Transaction,
+  ownerId: string,
+  request: CommandRequest,
+  actor: TrustedActor,
+  clock: Date,
+  child = false,
+): Promise<CommandResult> {
   await assertActor(tx, ownerId, actor);
   const { operationId, command, guideRunId } = request;
   await assertDotCommand(tx, ownerId, actor, command, clock);
@@ -327,7 +311,7 @@ export async function executeCommand(
   if (
     (
       await tx.query(
-        'SELECT 1 FROM onboarding_action_receipts WHERE owner_id=$1 AND operation_id=$2',
+        'SELECT 1 FROM onboarding_action_receipts WHERE owner_id=$1 AND operation_id=$2 UNION ALL SELECT 1 FROM entity_editor_receipts WHERE owner_id=$1 AND operation_id=$2',
         [ownerId, operationId],
       )
     ).rows.length
@@ -358,6 +342,10 @@ export async function executeCommand(
   }
   const now = clock.toISOString();
   const scope = command.scope;
+  if (isPortability(command)) {
+    if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION', 'A recuperação de dados exige a sessão do proprietário.');
+    await reservePortabilityRevision(tx, ownerId, command);
+  }
   const revision = (
     await tx.query<{ revision: number }>(
       'UPDATE workspace_revisions SET revision=revision+1 WHERE owner_id=$1 AND scope=$2 RETURNING revision',
@@ -367,6 +355,7 @@ export async function executeCommand(
   await assertWritable(tx, ownerId, command);
   await assertLearningIntegrity(tx, ownerId, command);
   const scheduleBefore = await snapshotLearningSchedule(tx, ownerId, command, now);
+  const linkedStudyPlansBefore = child ? null : await snapshotLinkedStudyTaskPlans(tx, ownerId, command);
   const studyProgramsBefore =
     'taskId' in command || 'activityId' in command
       ? (
@@ -408,6 +397,11 @@ export async function executeCommand(
     | 'routine'
     | 'focus'
     | 'health'
+    | 'portability'
+    | 'automation'
+    | 'treatment'
+    | 'projectNote'
+    | 'goal'
     | 'settings';
   let targetTable:
     'projects' | 'tasks' | 'task_activity' | 'followups' | 'project_stages' | 'project_milestones';
@@ -422,7 +416,36 @@ export async function executeCommand(
     after: unknown;
   } | null = null;
   const subActor: TrustedActor = actor.correlationId ? actor : { ...actor, correlationId: operationId };
-  if (isProjectDiscard(command)) {
+  if (isProjectDevelopment(command)) {
+    extension = await executeProjectDevelopment(tx,ownerId,command,now,actor,subCommandRunner(operationId,(sub)=>executeCommandEffect(tx,ownerId,sub,subActor,clock,true)));
+    ({entityId,projectId,eventType}=extension);
+    targetType='projectNote';targetTable='projects';
+  } else if (isAdvancedStudies(command)) {
+    extension = await executeAdvancedStudies(tx, ownerId, command, now);
+    ({ entityId, projectId, eventType } = extension);
+    targetType = 'studies';
+    targetTable = 'tasks';
+  } else if (isGoal(command)) {
+    extension = await executeGoal(tx, ownerId, command, now, actor.source);
+    ({ entityId, projectId, eventType } = extension);
+    targetType = 'goal';
+    targetTable = 'tasks';
+  } else if (isTreatment(command)) {
+    extension = await executeTreatment(tx, ownerId, command, now, actor.source);
+    ({ entityId, projectId, eventType } = extension);
+    targetType = 'treatment';
+    targetTable = 'tasks';
+  } else if (isAutomation(command)) {
+    extension = await executeAutomation(tx, ownerId, command, now, actor.source);
+    ({ entityId, projectId, eventType } = extension);
+    targetType = 'automation';
+    targetTable = 'tasks';
+  } else if (isPortability(command)) {
+    extension = await executePortability(tx, ownerId, command, now, actor.source);
+    ({ entityId, projectId, eventType } = extension);
+    targetType = 'portability';
+    targetTable = 'tasks';
+  } else if (isProjectDiscard(command)) {
     extension = await executeProjectDiscard(tx, ownerId, command, now);
     ({ entityId, projectId, eventType } = extension);
     targetType = 'project';
@@ -438,7 +461,7 @@ export async function executeCommand(
     targetType = 'health';
     targetTable = 'tasks';
   } else if (isFocus(command)) {
-    extension = await executeFocus(tx, ownerId, command, now, actor.source, subCommandRunner(operationId, (sub) => executeCommand(tx, ownerId, sub, subActor, clock)));
+    extension = await executeFocus(tx, ownerId, command, now, actor.source, subCommandRunner(operationId, (sub) => executeCommandEffect(tx, ownerId, sub, subActor, clock, true)));
     ({ entityId, projectId, eventType } = extension);
     targetType = 'focus';
     targetTable = 'tasks';
@@ -475,7 +498,7 @@ export async function executeCommand(
   } else if (isKnowledge(command) || isStudies(command)) {
     extension = isKnowledge(command)
       ? await executeKnowledge(tx, ownerId, command, now, revision, actor.source)
-      : await executeStudies(tx, ownerId, command, now, revision, actor.source);
+      : await executeStudies(tx, ownerId, command, now, revision, actor.source, subCommandRunner(operationId, (sub) => executeCommandEffect(tx, ownerId, sub, subActor, clock, true)));
     ({ entityId, projectId, eventType } = extension);
     targetType = isKnowledge(command) ? 'knowledge' : 'studies';
     targetTable = 'tasks';
@@ -506,8 +529,8 @@ export async function executeCommand(
     targetTable = 'tasks';
   } else if (isProjectDepth(command) || isTaskDepth(command)) {
     extension = isProjectDepth(command)
-      ? await executeProjectDepth(tx, ownerId, command, now, revision, subCommandRunner(operationId, (sub) => executeCommand(tx, ownerId, sub, subActor, clock)))
-      : await executeTaskDepth(tx, ownerId, command, now, revision, subCommandRunner(operationId, (sub) => executeCommand(tx, ownerId, sub, subActor, clock)));
+      ? await executeProjectDepth(tx, ownerId, command, now, revision, subCommandRunner(operationId, (sub) => executeCommandEffect(tx, ownerId, sub, subActor, clock, true)))
+      : await executeTaskDepth(tx, ownerId, command, now, revision, subCommandRunner(operationId, (sub) => executeCommandEffect(tx, ownerId, sub, subActor, clock, true)));
     ({ entityId, projectId, eventType } = extension);
     targetType = command.type.startsWith('view.')
       ? 'view'
@@ -940,6 +963,7 @@ export async function executeCommand(
   if (targetType === 'task' && command.type !== 'task.delete' && !command.type.startsWith('task.recurrence.') && entityId)
     await assertTaskStudyRelations(tx, ownerId, scope, entityId);
   await assertLearningSchedule(tx, ownerId, command, now, scheduleBefore);
+  await assertLinkedStudyTaskPlans(tx, ownerId, command, linkedStudyPlansBefore);
   const eventId = randomUUID();
   await tx.query(
     `INSERT INTO command_receipts(owner_id,scope,operation_id,request_hash,command_type,entity_id,revision,created_at,source,actor_id,credential_id,guide_run_id,activity_id,preparation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,

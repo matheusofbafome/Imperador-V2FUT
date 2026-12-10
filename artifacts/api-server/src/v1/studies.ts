@@ -1,5 +1,6 @@
 import type { Transaction } from '@electric-sql/pglite';
 import { readStudyPlan } from './study-planner';
+import { readAdvancedStudies } from './advanced-studies';
 import type { OperationSource, Scope } from '@imperador/contracts';
 import type {
   StudiesCommand,
@@ -15,8 +16,11 @@ import type {
   StudyReview,
 } from '@imperador/contracts/src/studies';
 import { studySearchKey, type StudyPreviewRequest } from '@imperador/domain/src/studies';
-import { policyToday } from '@imperador/domain/src/rest-calendar';
-import { studyPolicy } from './study-calendar';
+import { DomainError } from '@imperador/domain';
+import type { SubCommandRunner } from './task-subcommand';
+import { effectiveTimeZoneName } from './timezone';
+import { readReviewEligibilityContext, reviewEligibility } from './study-review-eligibility';
+import { studyPolicy, studyToday } from './study-calendar';
 import { readStudyAgenda, readStudyScheduleWarnings } from './studies-agenda';
 import type { Queryable } from './read-model';
 import { compileStudyPreview, createCurriculum, executeCurriculum, scheduleStudyActivity } from './studies-curriculum';
@@ -53,6 +57,7 @@ export async function previewStudies(
   return (await compileStudyPreview(tx, owner, input, new Date(now))).preview;
 }
 const tables = {
+  paths: 'study_paths',
   materials: 'study_materials',
   curricula: 'study_curricula',
   activities: 'study_activities',
@@ -129,10 +134,11 @@ export async function readStudies(
   now: Date | string = new Date(),
 ): Promise<StudiesResult> {
   personal(scope);
+  if(query.collection==='advanced')return readAdvancedStudies(tx,owner,query,new Date(now));
   const revision = await studyRevision(tx, owner);
   if (query.collection === 'overview') {
     const policy = await studyPolicy(tx, owner),
-      today = policyToday(policy, new Date(now));
+      today = await studyToday(tx, owner, now);
     const counts = (
       await tx.query<Record<string, unknown>>(
         `SELECT
@@ -158,6 +164,9 @@ export async function readStudies(
     const activeSession = active ? studyEntity<StudySession>(active) : null;
     const agenda = await readStudyAgenda(tx, owner, policy, new Date(now), activeSession);
     return {
+      serverNow: new Date(now).toISOString(),
+      today,
+      timezoneEffective: await effectiveTimeZoneName(tx, owner),
       revision,
       activeSession,
       materials: Number(counts.materials),
@@ -179,7 +188,7 @@ export async function readStudies(
         done: Number(counts.done),
       }),
       agenda,
-      plan: await readStudyPlan(tx, owner, policy, today, agenda),
+      plan: await readStudyPlan(tx, owner, policy, today, agenda, new Date(now)),
       lastSession: await readLastStudySession(tx, owner),
       scheduleWarnings: await readStudyScheduleWarnings(tx, owner, today),
     } satisfies StudyOverview;
@@ -204,7 +213,7 @@ export async function readStudies(
     );
   if (query.id) add('t.id=?', query.id);
   const columns: Record<string, string[]> = {
-    subjectId: ['materials', 'curricula', 'blocks', 'sessions', 'evaluations', 'reviews'],
+    subjectId: ['paths', 'materials', 'curricula', 'blocks', 'sessions', 'evaluations', 'reviews'],
     curriculumId: ['activities', 'blocks', 'reports', 'evaluations', 'replans'],
     sessionId: ['session-corrections'],
     reviewId: ['review-logs'],
@@ -236,6 +245,10 @@ export async function readStudies(
       add('t.status=?', query.status);
     else failStudy('VALIDATION_ERROR', 'Esta coleção não possui estado de execução.');
   }
+  if (query.outcomeStatus) {
+    if (collection !== 'sessions') failStudy('VALIDATION_ERROR', 'O filtro de resultado pertence às sessões.');
+    add("t.data->'outcome'->>'status'=?", query.outcomeStatus);
+  }
   for (const key of ['course', 'module'] as const)
     if (query[key] !== undefined) {
       if (collection !== 'materials')
@@ -259,6 +272,7 @@ export async function readStudies(
       `(t.data->>'dueAt')::timestamptz${query.due === 'now' ? '<=' : '>'}?::timestamptz`,
       new Date(now).toISOString(),
     );
+    if (query.due === 'now') add('t.planned_date<=?', await studyToday(tx, owner, now));
   }
   const joins =
     collection === 'materials'
@@ -341,6 +355,13 @@ export async function readStudies(
     }
     items.push(data as unknown as StudiesRecord);
   }
+  if (collection === 'reviews' && items.length) {
+    const context = await readReviewEligibilityContext(tx, owner, new Date(now));
+    for (const item of items) {
+      const review = item as StudyReview;
+      review.eligibility = reviewEligibility(review, context);
+    }
+  }
   // EST-20: na leitura de um único cartão FSRS ativo, expõe a prévia do próximo intervalo por nota.
   if (collection === 'reviews' && query.id && items.length === 1) {
     const review = items[0] as StudyReview;
@@ -371,6 +392,7 @@ export async function executeStudies(
   nowInput: string | Date,
   revision: number,
   source: OperationSource = 'user',
+  sub?: SubCommandRunner,
 ): Promise<StudiesExecutionResult> {
   personal(command.scope);
   const now = new Date(nowInput);
@@ -378,9 +400,27 @@ export async function executeStudies(
   if (command.type === 'studyActivity.schedule') return scheduleStudyActivity(tx, owner, command, now);
   if (command.type === 'studyCurriculum.create') return createCurriculum(tx, owner, command, now);
   if (command.type.startsWith('studyCurriculum.') || command.type === 'studyActivity.report')
-    return executeCurriculum(tx, owner, command, now, revision, source);
-  if (command.type.startsWith('studySession.'))
-    return executeStudySession(tx, owner, command, now, source);
+    return executeCurriculum(tx, owner, command, now, revision, source, sub);
+  if (command.type.startsWith('studySession.')) {
+    const result = await executeStudySession(tx, owner, command, now, source);
+    if (command.type === 'studySession.finish' && command.outcome) {
+      if (!sub) failStudy('INVALID_STATE', 'Este resultado precisa do executor de operações.');
+      const outcome = { ...command.outcome, sessionId: command.id };
+      await tx.query('SAVEPOINT study_outcome');
+      try {
+        await sub!({ type: 'studyActivity.report', scope: 'pessoal', ...outcome });
+        await tx.query('RELEASE SAVEPOINT study_outcome');
+      } catch (error) {
+        if (!(error instanceof DomainError)) throw error;
+        await tx.query('ROLLBACK TO SAVEPOINT study_outcome');
+        await tx.query('RELEASE SAVEPOINT study_outcome');
+        const row = await studyLoad(tx, owner, 'study_sessions', command.id);
+        await studySave(tx, owner, 'study_sessions', row, { ...row.data, outcome: { status: 'pending', error: { code: error.code, message: error.message }, request: outcome } }, {}, now);
+      }
+      result.after = studyEntity(await studyLoad(tx, owner, 'study_sessions', command.id));
+    }
+    return result;
+  }
   if (command.type.startsWith('studyEvaluation.') || command.type.startsWith('studyReview.'))
     return executeStudyEvidence(tx, owner, command, now, source);
   const c = command as Extract<StudiesCommand, { type: `studyMaterial.${string}` }>,

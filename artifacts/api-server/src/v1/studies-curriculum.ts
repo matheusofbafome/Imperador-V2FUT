@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { textSimilarity } from './study-card-edit';
 import type { Transaction } from '@electric-sql/pglite';
-import type { OperationSource } from '@imperador/contracts';
+import type { OperationSource, Task } from '@imperador/contracts';
 import type {
   CurriculumActivity,
   CurriculumActivityInput,
@@ -16,9 +16,11 @@ import type {
   StudyReplanBatch,
 } from '@imperador/contracts/src/studies';
 import type { StudyPreviewRequest } from '@imperador/domain/src/studies';
-import { isRestDay } from '@imperador/domain';
+import { isRestDay, restCalendar } from '@imperador/domain';
+import { assertTaskSchedule } from '@imperador/domain/src/task-depth';
 import { projectTargetBoundary } from '@imperador/domain/src/project-depth';
-import type { Queryable } from './read-model';
+import { readTasks, type Queryable } from './read-model';
+import type { SubCommandRunner } from './task-subcommand';
 import { studyPolicy, studyToday } from './study-calendar';
 import { assertReviewRevision } from './review-revision';
 import {
@@ -83,6 +85,7 @@ export async function assertStudySlotAvailable(
   minutes: number | null,
   exceptCurriculum?: string,
   planned: StudyBlock[] = [],
+  exceptTaskIds: string[] = [],
 ) {
   if (isRestDay(await studyPolicy(tx, owner), date))
     failStudy(
@@ -94,8 +97,8 @@ export async function assertStudySlotAvailable(
     end = start + minutes;
   const tasks = (
     await tx.query<{ id: string }>(
-      `SELECT id FROM tasks WHERE owner_id=$1 AND scope='pessoal' AND planned_date=$2 AND planned_time IS NOT NULL AND estimate_minutes IS NOT NULL AND deleted_at IS NULL AND archived_at IS NULL AND status NOT IN ('completed','cancelled') AND (split_part(planned_time,':',1)::integer*60+split_part(planned_time,':',2)::integer)<$3 AND $4<(split_part(planned_time,':',1)::integer*60+split_part(planned_time,':',2)::integer+estimate_minutes) LIMIT 1`,
-      [owner, date, end, start],
+      `SELECT id FROM tasks WHERE owner_id=$1 AND scope='pessoal' AND planned_date=$2 AND planned_time IS NOT NULL AND estimate_minutes IS NOT NULL AND deleted_at IS NULL AND archived_at IS NULL AND status NOT IN ('completed','cancelled') AND NOT(id=ANY($5::uuid[])) AND (split_part(planned_time,':',1)::integer*60+split_part(planned_time,':',2)::integer)<$3 AND $4<(split_part(planned_time,':',1)::integer*60+split_part(planned_time,':',2)::integer+estimate_minutes) LIMIT 1`,
+      [owner, date, end, start, exceptTaskIds],
     )
   ).rows;
   if (tasks.length)
@@ -245,12 +248,19 @@ export async function scheduleStudyActivity(
   now: Date,
 ): Promise<StudiesExecutionResult> {
   await studyParent(tx, owner, 'study_subjects', c.subjectId);
-  let curriculum = (
+  const existing = c.activityId ? await studyLoad(tx, owner, 'study_activities', c.activityId) : null;
+  if (existing) {
+    studyActive(existing);
+    if (existing.status === 'done') failStudy('INVALID_STATE', 'Retifique a atividade concluída antes de reagendar.');
+  }
+  let curriculum = existing ? await editableCurriculum(tx, owner, existing.curriculum_id!) : (
     await tx.query<StudyRow>(
       "SELECT * FROM study_curricula WHERE owner_id=$1 AND scope='pessoal' AND subject_id=$2 AND data->>'schedule'='true' AND deleted_at IS NULL AND archived_at IS NULL LIMIT 1",
       [owner, c.subjectId],
     )
   ).rows[0];
+  if (curriculum && curriculum.subject_id !== c.subjectId)
+    failStudy('DEPENDENCY_CONFLICT', 'A atividade pertence a outra matéria.');
   if (!curriculum) {
     curriculum = await studyInsert(
       tx,
@@ -286,21 +296,30 @@ export async function scheduleStudyActivity(
     );
     activityId = item.id;
   } else {
-    const existing = await studyLoad(tx, owner, 'study_activities', activityId);
-    if (existing.curriculum_id !== curriculum.id && existing.subject_id !== c.subjectId)
-      failStudy('DEPENDENCY_CONFLICT', 'A atividade pertence a outra matéria.');
+    const linked = (await tx.query<StudyRow>(
+      "SELECT b.* FROM study_blocks b JOIN study_block_activities a ON a.block_id=b.id AND a.owner_id=b.owner_id WHERE b.owner_id=$1 AND a.activity_id=$2 AND b.deleted_at IS NULL AND b.status='planned' ORDER BY b.created_at,b.id",
+      [owner, activityId],
+    )).rows;
+    if (linked.length) {
+      const block = studyEntity<StudyBlock>(linked[0]);
+      if (linked.length === 1 && block.date === c.date && block.time === c.time && block.plannedMinutes === c.minutes)
+        return { entityId: activityId!, projectId: curriculum.project_id ?? null, eventType: 'studyActivity.scheduled', before: { activityId, blockId: block.id, taskId: block.taskId }, after: { activityId, blockId: block.id, taskId: block.taskId } };
+      failStudy('DEPENDENCY_CONFLICT', 'A atividade já está planejada. Reagende a tarefa ou o bloco existente.');
+    }
   }
+  await projectBoundary(tx, owner, curriculum.project_id ?? null, c.date);
+  await noActiveSession(tx, owner, curriculum.id);
   await assertStudySlotAvailable(tx, owner, c.date, c.time, c.minutes);
   const taskId = randomUUID();
   await tx.query(
-    `INSERT INTO tasks(id,owner_id,scope,project_id,stage_id,title,due_date,due_kind,planned_date,planned_time,estimate_minutes,planning_flexible,study_subject_id,study_program_id,created_at,updated_at,position) VALUES($1,$2,'pessoal',NULL,NULL,$3,$4,'target',$4,$5,$6,$7,$8,NULL,$9,$9,(SELECT count(*) FROM tasks WHERE owner_id=$2 AND scope='pessoal' AND deleted_at IS NULL))`,
-    [taskId, owner, c.title, c.date, c.time, c.minutes, !c.time, c.subjectId, now.toISOString()],
+    `INSERT INTO tasks(id,owner_id,scope,project_id,stage_id,title,due_date,due_kind,planned_date,planned_time,estimate_minutes,planning_flexible,study_subject_id,study_program_id,created_at,updated_at,position) VALUES($1,$2,'pessoal',$10,NULL,$3,NULL,'target',$4,$5,$6,$7,$8,NULL,$9,$9,(SELECT count(*) FROM tasks WHERE owner_id=$2 AND scope='pessoal' AND deleted_at IS NULL))`,
+    [taskId, owner, existing?.data.title ?? c.title, c.date, c.time, c.minutes, !c.time, c.subjectId, now.toISOString(), curriculum.project_id ?? null],
   );
   const block = await studyInsert(
     tx,
     owner,
     'study_blocks',
-    { activityIds: [activityId], date: c.date, time: c.time, plannedMinutes: c.minutes, reservedMinutes: c.minutes, remainingMinutes: c.minutes },
+    { curriculumId: curriculum.id, subjectId: c.subjectId, taskId, status: 'planned', activityIds: [activityId], date: c.date, time: c.time, plannedMinutes: c.minutes, reservedMinutes: c.minutes, remainingMinutes: c.minutes },
     { curriculum_id: curriculum.id, subject_id: c.subjectId, task_id: taskId, date: c.date, status: 'planned' },
     now,
   );
@@ -310,10 +329,10 @@ export async function scheduleStudyActivity(
   );
   return {
     entityId: activityId,
-    projectId: null,
+    projectId: curriculum.project_id ?? null,
     eventType: 'studyActivity.scheduled',
     before: null,
-    after: { activityId, blockId: block.id, taskId },
+    after: { curriculumId: curriculum.id, activityId, blockId: block.id, taskId },
   };
 }
 
@@ -364,12 +383,15 @@ export async function protectedStudyActivities(
       if (!reasons.has(a.id)) reasons.set(a.id, 'O currículo tem avaliação registrada.');
   return reasons;
 }
+type TaskPlanSnapshot = Pick<Task, 'id' | 'version' | 'plannedDate' | 'plannedTime' | 'planningFlexible' | 'restDayException' | 'estimateMinutes'>;
+const taskPlanSnapshot = (task: Task): TaskPlanSnapshot => ({ id: task.id, version: task.version, plannedDate: task.plannedDate, plannedTime: task.plannedTime, planningFlexible: task.planningFlexible, restDayException: task.restDayException, estimateMinutes: task.estimateMinutes });
 interface Compiled {
   preview: StudyPreview;
   curriculum: StudyRow;
   before: StudyRow[];
   after: StudyBlock[];
   activities: StudyRow[];
+  taskPlans?: Array<{ before: TaskPlanSnapshot; after: TaskPlanSnapshot }>;
   content?: Array<{
     id: string;
     data: Record<string, unknown>;
@@ -409,6 +431,18 @@ export async function compileStudyPreview(
       if (!activity || activity.status === 'done')
         failStudy('DEPENDENCY_CONFLICT', 'Selecione apenas atividades pendentes deste currículo.');
     }
+    const linked = before.map((row) => studyEntity<StudyBlock>(row)).filter((b) => b.taskId && b.activityIds.some((id) => selected.has(id)));
+    for (const block of linked) {
+      const moves = request.moves.filter((m) => m.activityIds.some((id) => block.activityIds.includes(id)));
+      if (moves.length !== 1 || moves[0].activityIds.length !== block.activityIds.length || moves[0].activityIds.some((id) => !block.activityIds.includes(id)))
+        failStudy('DEPENDENCY_CONFLICT', 'Replaneje o bloco inteiro para preservar sua tarefa vinculada.');
+    }
+    const tasks = await readTasks(tx, owner, 'pessoal');
+    const linkedTasks = tasks.filter((t) => linked.some((b) => b.taskId === t.id));
+    if (linked.some((b) => !linkedTasks.some((t) => t.id === b.taskId && !t.archivedAt && !['completed', 'cancelled'].includes(t.status))))
+      failStudy('DEPENDENCY_CONFLICT', 'Restaure ou reabra a tarefa vinculada antes de replanejar o bloco.');
+    const movedTaskIds = linkedTasks.map((t) => t.id);
+    const taskPlans: NonNullable<Compiled['taskPlans']> = [];
     const after: StudyBlock[] = [];
     for (const block of before) {
       const prior = studyEntity<StudyBlock>(block),
@@ -445,14 +479,17 @@ export async function compileStudyPreview(
         move.minutes,
         curriculum.id,
         after,
+        movedTaskIds,
       );
+      const prior = linked.find((b) => b.activityIds.includes(move.activityIds[0]));
       const next: StudyBlock = {
-        id: 'new:' + index,
+        ...(prior ?? {}),
+        id: prior?.id ?? 'new:' + index,
         scope: 'pessoal',
-        version: 1,
+        version: prior?.version ?? 1,
         archivedAt: null,
-        createdAt: now.toISOString(),
-        updatedAt: now.toISOString(),
+        createdAt: prior?.createdAt ?? now.toISOString(),
+        updatedAt: prior?.updatedAt ?? now.toISOString(),
         curriculumId: curriculum.id,
         subjectId: curriculum.subject_id!,
         activityIds: move.activityIds,
@@ -461,11 +498,16 @@ export async function compileStudyPreview(
         plannedMinutes: move.minutes,
         remainingMinutes: move.minutes,
         reservedMinutes: null,
-        taskId: null,
+        taskId: prior?.taskId ?? null,
         status: 'planned',
         ...(move.category ? { category: move.category } : {}),
       };
       after.push(next);
+      if (prior?.taskId) {
+        const beforeTask = taskPlanSnapshot(linkedTasks.find((t) => t.id === prior.taskId)!);
+        const afterTask = { ...beforeTask, plannedDate: move.date, plannedTime: move.time, estimateMinutes: move.minutes };
+        if (studyHash(beforeTask) !== studyHash(afterTask)) taskPlans.push({ before: beforeTask, after: afterTask });
+      }
     }
     const assigned = new Map(
       after.flatMap((block) => block.activityIds.map((id) => [id, block] as const)),
@@ -510,7 +552,13 @@ export async function compileStudyPreview(
         .map((b) => b.date)
         .sort()
         .at(-1) ?? null;
-    return { preview, curriculum, before, after, activities };
+    if (taskPlans.length) {
+      const finalTasks = tasks.map((t) => ({ ...t, ...taskPlans.find((p) => p.after.id === t.id)?.after }));
+      const rest = restCalendar(await studyPolicy(tx, owner));
+      for (const plan of taskPlans) assertTaskSchedule(finalTasks.find((t) => t.id === plan.after.id)!, finalTasks, rest);
+      preview.warnings.push('As tarefas vinculadas acompanham os blocos; prazos e relatos anteriores são preservados.');
+    }
+    return { preview, curriculum, before, after, activities, taskPlans };
   }
   const requestContent = input.request,
     map = new Map(activities.map((a) => [a.id, a])),
@@ -750,6 +798,38 @@ async function replaceBlocks(
       );
   return result;
 }
+/** Use the existing task executor so authorization, schedule invariants and audit remain shared. */
+async function applyLinkedTaskPlans(tx: Transaction, owner: string, plans: TaskPlanSnapshot[], sub?: SubCommandRunner) {
+  if (!plans.length) return [];
+  if (!sub) failStudy('INVALID_STATE', 'Replanejar tarefas vinculadas precisa do executor de operações.');
+  const task = async (id: string) => {
+    const found = (await readTasks(tx, owner, 'pessoal')).find((t) => t.id === id);
+    if (!found) failStudy('NOT_FOUND', 'Tarefa vinculada não encontrada.');
+    return found!;
+  };
+  const details = async (current: Task, plan: Pick<TaskPlanSnapshot, 'plannedDate' | 'plannedTime' | 'planningFlexible' | 'restDayException'>) => sub!({
+    type: 'task.details', scope: 'pessoal', taskId: current.id, expectedVersion: current.version,
+    dueKind: current.dueKind, dueSource: current.dueSource, dueTime: current.dueTime, ...plan,
+  });
+  // Clear only the participating reservations inside this transaction, so swaps do not collide
+  // with their own previous slots. No intermediate state becomes visible outside the transaction.
+  for (const plan of plans) {
+    const current = await task(plan.id);
+    await details(current, { plannedDate: null, plannedTime: null, planningFlexible: false, restDayException: '' });
+  }
+  const result: TaskPlanSnapshot[] = [];
+  for (const plan of plans) {
+    let current = await task(plan.id);
+    if (current.estimateMinutes !== plan.estimateMinutes) {
+      await sub!({ type: 'task.configure', scope: 'pessoal', taskId: current.id, expectedVersion: current.version,
+        priority: current.priority, dueDate: current.dueDate, estimateMinutes: plan.estimateMinutes, parentTaskId: current.parentTaskId, dependencyIds: current.dependencyIds });
+      current = await task(plan.id);
+    }
+    await details(current, { plannedDate: plan.plannedDate, plannedTime: plan.plannedTime, planningFlexible: plan.planningFlexible, restDayException: plan.restDayException });
+    result.push(taskPlanSnapshot(await task(plan.id)));
+  }
+  return result;
+}
 export async function executeCurriculum(
   tx: Transaction,
   owner: string,
@@ -757,6 +837,7 @@ export async function executeCurriculum(
   now: Date,
   revision: number,
   source: OperationSource,
+  sub?: SubCommandRunner,
 ): Promise<StudiesExecutionResult> {
   if (command.type === 'studyCurriculum.create') return createCurriculum(tx, owner, command, now);
   if (command.type === 'studyActivity.report') {
@@ -766,6 +847,24 @@ export async function executeCurriculum(
       chosen = c.activityIds.map((id) => rows.find((r) => r.id === id));
     await noActiveSession(tx, owner, curriculum.id);
     if (chosen.some((x) => !x)) failStudy('NOT_FOUND', 'Atividade não encontrada neste currículo.');
+    const linkedBlocks = (await tx.query<StudyRow>(
+      "SELECT * FROM study_blocks WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND deleted_at IS NULL AND archived_at IS NULL",
+      [owner, curriculum.id],
+    )).rows;
+    const taskUpdates = c.taskUpdates ?? [];
+    for (const decision of taskUpdates) {
+      const linked = linkedBlocks.filter((b) => b.task_id === decision.taskId && (b.data.activityIds as string[]).some((id) => c.activityIds.includes(id)));
+      if (!linked.length) failStudy('DEPENDENCY_CONFLICT', 'A tarefa não está vinculada às atividades deste relato.');
+      if (decision.action === 'complete' && linked.some((b) => (b.data.activityIds as string[]).some((id) => !c.activityIds.includes(id) && rows.find((a) => a.id === id)?.status !== 'done')))
+        failStudy('DEPENDENCY_CONFLICT', 'A tarefa ainda inclui outras atividades pendentes.');
+    }
+    const sessionRow = c.sessionId ? await studyLoad(tx, owner, 'study_sessions', c.sessionId) : null;
+    if (sessionRow) {
+      if (sessionRow.status !== 'completed' || sessionRow.data.curriculumId !== curriculum.id || chosen.some((a) => !(sessionRow.data.activityIds as string[]).includes(a!.id)))
+        failStudy('DEPENDENCY_CONFLICT', 'O resultado não corresponde às atividades da sessão encerrada.');
+      if ((sessionRow.data.outcome as { status?: string } | undefined)?.status === 'recorded')
+        failStudy('INVALID_STATE', 'Esta sessão já tem resultado registrado. Retifique o relato existente.');
+    }
     if (c.performedOn > (await studyToday(tx, owner, now)))
       failStudy('VALIDATION_ERROR', 'Registre somente realizações já ocorridas.');
     if (c.correctsReportId) {
@@ -826,6 +925,21 @@ export async function executeCurriculum(
     }
     const priorBlocks = await blocks(tx, owner, curriculum.id),
       selected = new Set(c.activityIds);
+    if (c.status !== 'done' && c.correctsReportId) {
+      const tasks = await readTasks(tx, owner, 'pessoal');
+      const assigned = new Set(priorBlocks.flatMap((b) => b.data.activityIds as string[]));
+      // Reuse the most recent historical association. Correcting a result never creates a task.
+      for (const block of [...linkedBlocks].sort((a, b) => (stamp(b.updated_at) ?? '').localeCompare(stamp(a.updated_at) ?? ''))) {
+        const linkedTask = tasks.find((t) => t.id === block.task_id);
+        const activeTask = linkedTask && !linkedTask.archivedAt && !['completed', 'cancelled'].includes(linkedTask.status);
+        const reopening = taskUpdates.some((u) => u.action === 'reopen' && u.taskId === block.task_id);
+        const activityIds = (block.data.activityIds as string[]).filter((id) => !assigned.has(id) && (selected.has(id) || rows.find((a) => a.id === id)?.status !== 'done'));
+        if (block.status === 'cancelled' && (activeTask || reopening) && activityIds.some((id) => selected.has(id))) {
+          priorBlocks.push({ ...block, data: { ...block.data, activityIds } });
+          for (const id of activityIds) assigned.add(id);
+        }
+      }
+    }
     // EST-16: reagendar o restante move os blocos da atividade parcial para a nova data.
     if (c.rescheduleOn && c.rescheduleOn < (await studyToday(tx, owner, now)))
       failStudy('VALIDATION_ERROR', 'Escolha uma data de hoje em diante para o restante.');
@@ -835,11 +949,12 @@ export async function executeCurriculum(
         if (!block.activityIds.some((id) => selected.has(id))) return block;
         if (c.rescheduleOn) {
           if (block.taskId)
-            failStudy('DEPENDENCY_CONFLICT', 'O bloco está ligado a uma tarefa; reagende pela tarefa.');
+            failStudy('DEPENDENCY_CONFLICT', 'O bloco está ligado a uma tarefa; registre o relato e use a prévia de replanejamento do currículo.');
           return { ...block, date: c.rescheduleOn, time: null, remainingMinutes: null, reservedMinutes: block.remainingMinutes ?? block.reservedMinutes };
         }
         return {
           ...block,
+          status: 'planned' as const,
           activityIds:
             c.status === 'done'
               ? block.activityIds.filter((id) => !selected.has(id))
@@ -850,6 +965,15 @@ export async function executeCurriculum(
       })
       .filter((block) => block.activityIds.length);
     await replaceBlocks(tx, owner, curriculum, priorBlocks, afterBlocks, now);
+    if (taskUpdates.length && !sub) failStudy('INVALID_STATE', 'Este relato precisa do executor de operações.');
+    for (const decision of taskUpdates) {
+      if (decision.action === 'reopen')
+        await sub!({ type: 'task.reopen', scope: 'pessoal', taskId: decision.taskId, expectedVersion: decision.expectedVersion });
+      else
+        await sub!({ type: 'task.progress', scope: 'pessoal', taskId: decision.taskId, expectedVersion: decision.expectedVersion, kind: decision.action === 'complete' ? 'complete' : 'progress', note: decision.note, ...(decision.resolveChecklist !== undefined ? { resolveChecklist: decision.resolveChecklist } : {}) });
+    }
+    if (sessionRow)
+      await studySave(tx, owner, 'study_sessions', sessionRow, { ...sessionRow.data, outcome: { status: 'recorded', reportId: id } }, {}, now);
     const after = await studySave(
       tx,
       owner,
@@ -986,6 +1110,7 @@ export async function executeCurriculum(
         },
       };
     }
+    const updatedTasks = await applyLinkedTaskPlans(tx, owner, (compiled.taskPlans ?? []).map((p) => p.after), sub);
     const afterBlocks = await replaceBlocks(
         tx,
         owner,
@@ -1005,6 +1130,7 @@ export async function executeCurriculum(
       before: compiled.before.map((row) => studyEntity<StudyBlock>(row)),
       after: afterBlocks,
       curriculumVersion: after.version,
+      taskPlans: (compiled.taskPlans ?? []).map((p) => ({ before: p.before, after: updatedTasks.find((t) => t.id === p.before.id)! })),
     };
     await tx.query(
       "INSERT INTO study_replans(id,owner_id,scope,curriculum_id,data,created_at) VALUES($1,$2,'pessoal',$3,$4::jsonb,$5)",
@@ -1024,7 +1150,7 @@ export async function executeCurriculum(
         await tx.query<{
           id: string;
           curriculum_id: string;
-          data: StudyReplanBatch & { curriculumVersion: number };
+          data: StudyReplanBatch & { curriculumVersion: number; taskPlans?: Array<{ before: TaskPlanSnapshot; after: TaskPlanSnapshot }> };
           version: number;
           undone_at: unknown;
         }>("SELECT * FROM study_replans WHERE owner_id=$1 AND scope='pessoal' AND id=$2", [
@@ -1061,6 +1187,13 @@ export async function executeCurriculum(
         'VERSION_CONFLICT',
         'Há execução posterior. Preserve o histórico e replaneje novamente.',
       );
+    const taskPlans = journal.taskPlans ?? [];
+    const currentTasks = await readTasks(tx, owner, 'pessoal');
+    for (const plan of taskPlans) {
+      const currentTask = currentTasks.find((t) => t.id === plan.after.id);
+      if (!currentTask || studyHash(taskPlanSnapshot(currentTask)) !== studyHash(plan.after))
+        failStudy('VERSION_CONFLICT', 'Uma tarefa vinculada mudou depois deste replanejamento.');
+    }
     const checked: StudyBlock[] = [];
     for (const item of journal.before) {
       await assertStudySlotAvailable(
@@ -1071,10 +1204,12 @@ export async function executeCurriculum(
         item.remainingMinutes ?? item.reservedMinutes,
         curriculum.id,
         checked,
+        journal.before.flatMap((b) => b.taskId ? [b.taskId] : []),
       );
       await projectBoundary(tx, owner, curriculum.project_id ?? null, item.date);
       checked.push(item);
     }
+    await applyLinkedTaskPlans(tx, owner, taskPlans.map((p) => p.before), sub);
     await tx.query(
       "DELETE FROM study_block_activities WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2",
       [owner, curriculum.id],

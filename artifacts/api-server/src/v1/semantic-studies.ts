@@ -1,5 +1,5 @@
 import type { Command, Scope } from '@imperador/contracts';
-import { DomainError, parseId } from '@imperador/domain';
+import { DomainError, parseAdvancedStudiesCommand, parseId } from '@imperador/domain';
 import {
   parseStudiesCommand,
   parseStudiesQuery,
@@ -98,6 +98,7 @@ export async function studiesRoute(context: Context, scope: Scope): Promise<Rout
     id: string | undefined,
     extra: Record<string, unknown> = {};
   const prefixes: Record<string, string> = {
+    paths: 'studyPath',
     materials: 'studyMaterial',
     curricula: 'studyCurriculum',
     evaluations: 'studyEvaluation',
@@ -190,7 +191,8 @@ export async function studiesRoute(context: Context, scope: Scope): Promise<Rout
       throw new DomainError('VERSION_CONFLICT', 'If-Match diverge da versão informada.');
     extra.expectedVersion = expectedVersion;
   }
-  const command = parseStudiesCommand({ type, scope, ...raw, ...extra, ...(id ? { id } : {}) });
+  const commandInput = { type, scope, ...raw, ...extra, ...(id ? { id } : {}) };
+  const command = parseAdvancedStudiesCommand(commandInput) ?? parseStudiesCommand(commandInput);
   if (!command) throw new DomainError('VALIDATION_ERROR', 'Comando de Estudos inválido.');
   const result = await store.execute(owner, { operationId, command: command as Command }, actor);
   return {

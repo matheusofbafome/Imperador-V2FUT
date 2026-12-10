@@ -3,6 +3,7 @@
 import type {
   PlanProposal,
   PlanProposalItem,
+  DayCapacity,
   ProposalReason,
   SchedulingPolicy,
   Scope,
@@ -75,7 +76,7 @@ export function proposePlan(input: {
   const unplaced: PlanProposal['unplaced'] = [];
   const candidates: Task[] = [];
   for (const task of input.tasks) {
-    if (task.scope !== scope || task.archivedAt || !['inbox', 'open', 'in_progress'].includes(task.status)) continue;
+    if (task.scope !== scope || task.archivedAt || !['inbox', 'open', 'in_progress', 'waiting'].includes(task.status)) continue;
     if (wanted && !wanted.has(task.id)) continue;
     // Previsível: só toca no que não tem dia (ou ficou para trás). O que o dono já planejou não é movido.
     if (task.plannedDate !== null && task.plannedDate >= start) continue;
@@ -83,6 +84,7 @@ export function proposePlan(input: {
     const skip = (reason: ProposalReason, missingMinutes: number | null = null) =>
       unplaced.push({ taskId: task.id, title: task.title, reason, missingMinutes });
     if (blockedTask(task, input.tasks) || task.status === 'waiting') skip('BLOCKED');
+    else if (task.plannedDate && !task.planningFlexible) skip('FIXED_PLANNING');
     else if (!task.estimateMinutes) skip('NO_ESTIMATE');
     else candidates.push(task);
   }
@@ -99,7 +101,7 @@ export function proposePlan(input: {
   const items: PlanProposalItem[] = [];
   const versions: Record<string, number> = {};
   const budgetUsed = new Map<string, number>();
-  const dayInfo = new Map<string, { gaps: Gap[]; budget: number; closed: boolean }>();
+  const dayInfo = new Map<string, { gaps: Gap[]; budget: number; closed: boolean; uncertain: boolean; capacity: DayCapacity }>();
   const infoFor = (day: string) => {
     const cached = dayInfo.get(day);
     if (cached) return cached;
@@ -109,10 +111,11 @@ export function proposePlan(input: {
     const nowMinutes = day === input.today ? input.nowMinutes : null;
     const capacity = capacityForDay({ day, scope, policy, occupations, nowMinutes });
     const windowStart = Math.max(minutesOf(policy.planningStart), nowMinutes ?? 0);
-    const gaps = rest || capacity.state === 'closed'
+    const uncertain = !capacity.estimateCertain || capacity.breakMinutes === null;
+    const gaps = rest || capacity.state === 'closed' || uncertain
       ? []
       : freeGaps([...occupations.timed, ...occupations.foreignTimed], ceilStep(windowStart), minutesOf(policy.planningEnd));
-    const info = { gaps, budget: capacity.unallocatedMinutes ?? 0, closed: rest || capacity.state === 'closed' };
+    const info = { gaps, budget: capacity.unallocatedMinutes ?? 0, closed: rest || capacity.state === 'closed', uncertain, capacity };
     dayInfo.set(day, info);
     return info;
   };
@@ -121,10 +124,12 @@ export function proposePlan(input: {
     const external = task.dueKind === 'external' && task.dueDate !== null;
     let done = false;
     let sawWindow = false;
+    let sawUncertain = false;
     for (let day = start; day <= input.to && !done; day = addDays(day, 1)) {
       if (external && day > task.dueDate!) break;
       const info = infoFor(day);
       if (info.closed) continue;
+      if (info.uncertain) { sawUncertain = true; continue; }
       sawWindow = true;
       if (info.budget - (budgetUsed.get(day) ?? 0) < need) continue;
       const limit = external && task.dueDate === day && task.dueTime ? minutesOf(task.dueTime) : 1440;
@@ -152,7 +157,7 @@ export function proposePlan(input: {
       unplaced.push({
         taskId: task.id,
         title: task.title,
-        reason: external && sawWindow ? 'BEYOND_DEADLINE' : 'NO_WINDOW',
+        reason: external && (sawWindow || task.dueDate! < start) ? 'BEYOND_DEADLINE' : sawUncertain ? 'UNKNOWN_CAPACITY' : 'NO_WINDOW',
         missingMinutes: need,
       });
   }
@@ -161,7 +166,11 @@ export function proposePlan(input: {
     scope,
     from: input.from,
     to: input.to,
+    policy,
     items: items.map((i) => [i.taskId, i.expectedVersion, i.date, i.time]),
   });
-  return { scope, from: input.from, to: input.to, items, unplaced: unplaced.slice(0, 100), material, versions };
+  const days: PlanProposal['days'] = [];
+  for (let day = start; day <= input.to; day = addDays(day, 1))
+    days.push({ capacity: infoFor(day).capacity, proposedMinutes: budgetUsed.get(day) ?? 0 });
+  return { scope, from: input.from, to: input.to, items, unplaced, days, material, versions };
 }

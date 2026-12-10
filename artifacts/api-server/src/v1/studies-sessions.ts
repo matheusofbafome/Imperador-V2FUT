@@ -35,7 +35,7 @@ export async function assertSessionLinks(
   if (input.blockId) {
     const block = await studyLoad(tx, owner, 'study_blocks', input.blockId);
     studyActive(block);
-    if (block.status !== 'planned' || block.subject_id !== input.subjectId)
+    if ((!historical && block.status !== 'planned') || block.subject_id !== input.subjectId)
       failStudy('DEPENDENCY_CONFLICT', 'O bloco não está disponível nesta matéria.');
     const curriculum = await studyLoad(tx, owner, 'study_curricula', block.curriculum_id!);
     studyActive(curriculum);
@@ -43,6 +43,27 @@ export async function assertSessionLinks(
     await assertStudyProjectSubject(tx, owner, input.subjectId!, projectId);
     if (block.task_id && block.task_id !== input.taskId)
       failStudy('DEPENDENCY_CONFLICT', 'Preserve a tarefa vinculada ao bloco.');
+    if (input.curriculumId && input.curriculumId !== block.curriculum_id)
+      failStudy('DEPENDENCY_CONFLICT', 'Preserve o currículo vinculado ao bloco.');
+    if (input.activityIds?.some((id) => !(block.data.activityIds as string[]).includes(id)))
+      failStudy('DEPENDENCY_CONFLICT', 'A atividade não pertence ao bloco escolhido.');
+  }
+  if (input.curriculumId) {
+    const curriculum = await studyLoad(tx, owner, 'study_curricula', input.curriculumId);
+    studyActive(curriculum);
+    if (curriculum.subject_id !== input.subjectId) failStudy('DEPENDENCY_CONFLICT', 'O currículo pertence a outra matéria.');
+    projectId = curriculum.project_id ?? null;
+    await assertStudyProjectSubject(tx, owner, input.subjectId!, projectId);
+  }
+  if (input.activityIds?.length) {
+    const block = input.blockId ? await studyLoad(tx, owner, 'study_blocks', input.blockId) : null;
+    const curriculumId = input.curriculumId ?? block?.curriculum_id;
+    if (!curriculumId) failStudy('VALIDATION_ERROR', 'Escolha o currículo das atividades.');
+    for (const id of input.activityIds) {
+      const activity = await studyLoad(tx, owner, 'study_activities', id);
+      studyActive(activity);
+      if (activity.curriculum_id !== curriculumId) failStudy('DEPENDENCY_CONFLICT', 'A atividade pertence a outro currículo.');
+    }
   }
   if (input.taskId) {
     const task = historical
@@ -66,6 +87,9 @@ const payload = (c: StudySessionInput): StudySessionInput => ({
   blockId: c.blockId,
   referenceId: c.referenceId,
   topic: c.topic,
+  ...(c.curriculumId !== undefined ? { curriculumId: c.curriculumId } : {}),
+  ...(c.activityIds !== undefined ? { activityIds: c.activityIds } : {}),
+  ...(c.pomodoro !== undefined ? { pomodoro: c.pomodoro } : {}),
 });
 export const STUDY_HEARTBEAT_TOLERANCE_MS = 20 * 60_000;
 function closeGap(session: StudySession, now: Date, forceRecovery = false) {
@@ -77,6 +101,7 @@ function closeGap(session: StudySession, now: Date, forceRecovery = false) {
   // o intervalo pelo relógio do servidor é contado até 20 minutos; só além disso pede recuperação.
   if (forceRecovery || delta > STUDY_HEARTBEAT_TOLERANCE_MS) {
     session.status = 'recovery_required';
+    session.resumedAt = null;
     session.recoveryFrom = from.toISOString();
     session.recoveryTo = now.toISOString();
     return;
@@ -139,8 +164,8 @@ export async function executeStudySession(
     const block = input.blockId ? await studyLoad(tx, owner, 'study_blocks', input.blockId) : null;
     const data = {
       ...input,
-      curriculumId: block?.curriculum_id ?? null,
-      activityIds: block?.data.activityIds ?? [],
+      curriculumId: block?.curriculum_id ?? input.curriculumId ?? null,
+      activityIds: input.activityIds ?? block?.data.activityIds ?? [],
       date,
       status: measured ? 'active' : 'completed',
       measurementMode: measured ? 'measured' : 'reported',
@@ -151,6 +176,8 @@ export async function executeStudySession(
       startedAt: measured ? now.toISOString() : null,
       finishedAt: null,
       lastHeartbeatAt: measured ? now.toISOString() : null,
+      resumedAt: measured ? now.toISOString() : null,
+      pausedAt: null,
       recoveryFrom: null,
       recoveryTo: null,
       segments: [],
@@ -222,12 +249,16 @@ export async function executeStudySession(
       failStudy('INVALID_STATE', 'Sessão descartada não pode ser classificada.');
     if (session.blockId && c.subjectId !== session.subjectId)
       failStudy('DEPENDENCY_CONFLICT', 'A sessão vem de um bloco; preserve a matéria do bloco.');
+    if (session.activityIds.length && (c.subjectId !== session.subjectId || (c.curriculumId !== undefined && c.curriculumId !== session.curriculumId)))
+      failStudy('DEPENDENCY_CONFLICT', 'A sessão possui atividades registradas; preserve a matéria e o currículo de origem.');
     const next = {
       subjectId: c.subjectId,
       taskId: c.taskId,
-      blockId: null,
+      blockId: session.blockId,
       referenceId: c.referenceId,
       topic: c.topic,
+      curriculumId: session.activityIds.length ? session.curriculumId : undefined,
+      activityIds: session.activityIds,
     };
     projectId = await assertSessionLinks(tx, owner, next, true);
     // EST-02: currículo e projeto opcionais na classificação; sessão vinda de bloco preserva o currículo do bloco.
@@ -276,7 +307,11 @@ export async function executeStudySession(
     } else if (type === 'studySession.pause') {
       if (session.status !== 'active') failStudy('INVALID_STATE', 'A sessão já está pausada.');
       closeGap(session, now);
-      if (session.status === 'active') session.status = 'paused';
+      if (session.status === 'active') {
+        session.status = 'paused';
+        session.pausedAt = now.toISOString();
+        session.resumedAt = null;
+      }
       eventType = 'studySession.paused' as StudiesEvent;
     } else if (type === 'studySession.recover') {
       closeGap(session, now, true);
@@ -306,6 +341,8 @@ export async function executeStudySession(
       session.recoveryFrom = null;
       session.recoveryTo = null;
       session.status = 'paused';
+      session.pausedAt = now.toISOString();
+      session.resumedAt = null;
       session.lastHeartbeatAt = null;
       eventType = 'studySession.recovery_confirmed';
     } else if (type === 'studySession.resume') {
@@ -313,6 +350,8 @@ export async function executeStudySession(
         failStudy('INVALID_STATE', 'Resolva o intervalo incerto antes de retomar.');
       projectId = await assertSessionLinks(tx, owner, session);
       session.status = 'active';
+      session.pausedAt = null;
+      session.resumedAt = now.toISOString();
       session.lastHeartbeatAt = now.toISOString();
       eventType = 'studySession.resumed' as StudiesEvent;
     } else if (type === 'studySession.finish') {
@@ -322,12 +361,16 @@ export async function executeStudySession(
       if (session.effectiveSeconds < 1)
         failStudy('INVALID_STATE', 'A sessão ainda não contém tempo realizado.');
       session.status = 'completed';
+      session.pausedAt = null;
+      session.resumedAt = null;
       session.finishedAt = now.toISOString();
       session.lastHeartbeatAt = null;
       session.note = c.note;
       eventType = 'studySession.finished';
     } else if (type === 'studySession.discard') {
       session.status = 'discarded';
+      session.pausedAt = null;
+      session.resumedAt = null;
       session.finishedAt = now.toISOString();
       session.lastHeartbeatAt = null;
       session.recoveryFrom = null;

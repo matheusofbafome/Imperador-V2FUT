@@ -31,6 +31,7 @@ import type {
   TaskPriority,
 } from '@imperador/contracts';
 import { useV1 } from '@/lib/v1-context';
+import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
 import { completeCmd, projectProgress, reopenCmd } from '@/lib/tasks';
 import { fmtDate, fmtDateTime } from '@/lib/v1-api';
 import { DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, MonthPicker, PageHead, Skeleton, Stat, priorityLabel, statusLabel, tones } from '@/components/kit';
@@ -79,13 +80,16 @@ export default function Projects() {
   const [sortBy, setSortBy] = useState<'position' | 'name' | 'target' | 'progress' | 'updatedAt'>('position');
   const [page, setPage] = useState(0);
   const [q, setQ] = useState('');
+  const [templateCatalog, setTemplateCatalog] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const [createMode, setCreateMode] = useState<'quick' | 'full'>('quick');
   const [creating, setCreating] = useState(params.get('novo') === '1');
   const [form, setForm] = useState({
     name: '',
     outcome: '',
     description: '',
     criteria: '',
-    lifecycle: 'active' as Exclude<ProjectLifecycle, 'completed'>,
+    lifecycle: 'planned' as Exclude<ProjectLifecycle, 'completed'>,
     targetPrecision: 'none' as ProjectTargetPrecision,
     targetValue: '',
   });
@@ -153,7 +157,8 @@ export default function Projects() {
   }, [allProjects, state]);
 
   const create = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || pending) return;
+    setCreateError('');
     const targetVal =
       form.targetPrecision === 'none' ? null : form.targetValue.trim() || null;
     const r = await run(
@@ -171,6 +176,7 @@ export default function Projects() {
         },
       },
       'Projeto criado.',
+      { onError: (error) => setCreateError(error instanceof Error ? error.message : 'Não foi possível criar o projeto.') },
     );
     if (r) {
       setCreating(false);
@@ -179,7 +185,7 @@ export default function Projects() {
         outcome: '',
         description: '',
         criteria: '',
-        lifecycle: 'active',
+        lifecycle: 'planned',
         targetPrecision: 'none',
         targetValue: '',
       });
@@ -190,6 +196,7 @@ export default function Projects() {
   return (
     <>
       <PageHead kicker="Ambiente · Projetos" title="Projetos" sub="Resultados esperados, critérios, ciclo de vida, etapas, marcos, relações e conclusão.">
+        <button className="c-secondary" onClick={() => setTemplateCatalog(true)} data-testid="button-project-templates"><BookmarkPlus size={14} /> Modelos</button>
         <button className="c-primary" onClick={() => setCreating(true)} data-testid="button-new-project">
           <Plus size={14} /> Novo projeto
         </button>
@@ -314,13 +321,14 @@ export default function Projects() {
         </>
       )}
 
+      {templateCatalog && <ProjectTemplateCatalog key={scope} onClose={() => setTemplateCatalog(false)} onCreated={(id) => { setTemplateCatalog(false); navigate(`/projetos?id=${id}`); }} />}
       {selected && <ProjectDrawer project={selected} onClose={() => navigate('/projetos')} />}
 
       <Modal
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => { if (!pending) setCreating(false); }}
         kicker={`Novo projeto · ${scope}`}
-        title="Criar projeto completo"
+        title="Criar projeto"
         footer={
           <>
             <button className="c-secondary" onClick={() => setCreating(false)}>Cancelar</button>
@@ -330,12 +338,14 @@ export default function Projects() {
           </>
         }
       >
+        <div className="c-tabs" aria-label="Modo de criação"><button data-active={createMode === 'quick'} aria-pressed={createMode === 'quick'} onClick={() => setCreateMode('quick')}>Captura rápida</button><button data-active={createMode === 'full'} aria-pressed={createMode === 'full'} onClick={() => setCreateMode('full')}>Editor completo</button></div><p className="c-panel-sub">Alternar preserva todos os campos. A captura sugere Planejado; a situação escolhida no editor completo será respeitada.</p>{createError && <p role="alert">{createError} Os campos foram preservados.</p>}
         <Field label="Nome do projeto *">
           <input className="c-input" autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ex.: Lançamento do portal V2" data-testid="input-project-name" />
         </Field>
         <Field label="Resultado esperado">
           <input className="c-input" value={form.outcome} onChange={(e) => setForm({ ...form, outcome: e.target.value })} placeholder="Qual entrega concreta define o sucesso?" data-testid="input-project-outcome" />
         </Field>
+        <div hidden={createMode !== 'full'}>
         <div className="c-row">
           <Field label="Ciclo de vida">
             <DarkSelect
@@ -381,13 +391,19 @@ export default function Projects() {
         <Field label="Descrição e contexto">
           <textarea className="c-input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Escopo, restrições, premissas e notas importantes..." data-testid="input-project-description" />
         </Field>
+        <p className="c-panel-sub">Após criar, o editor permite organizar etapas, marcos, relações e acompanhamentos; modelos com estrutura completa estão no catálogo.</p>
+        </div>
       </Modal>
     </>
   );
 }
 
 function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { scope, state, run, pending } = useV1();
+  const { scope, state, stateQuery, run, post, pending } = useV1();
+  const [baseVersion, setBaseVersion] = useState(project.version);
+  const [draftError, setDraftError] = useState('');
+  const [reloadDraft, setReloadDraft] = useState(0);
+  const editAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [dtab, setDtab] = useState<'overview' | 'structure' | 'tasks' | 'relations'>('overview');
   const returnFocusRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -414,7 +430,9 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
     setLifecycle(project.lifecycle === 'completed' ? 'active' : project.lifecycle);
     setTargetPrecision(project.targetPrecision ?? 'none');
     setTargetValue(project.targetValue ?? '');
-  }, [project]);
+    setBaseVersion(project.version);
+    setDraftError('');
+  }, [project.id, reloadDraft]); // Atualização remota não apaga edição em andamento.
 
   // Structure state
   const [stageName, setStageName] = useState('');
@@ -439,6 +457,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const [completeBulk, setCompleteBulk] = useState<'keep' | 'complete' | 'archive'>('keep');
   const [archiveModal, setArchiveModal] = useState(false);
   const [archiveHandling, setArchiveHandling] = useState<'keep' | 'detach' | 'archive'>('keep');
+  const [tplError, setTplError] = useState('');
   const [tplModal, setTplModal] = useState(false);
   const [tplName, setTplName] = useState(`${project.name} (Modelo)`);
   const [tplDesc, setTplDesc] = useState('');
@@ -460,32 +479,13 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
 
   const saveGeneral = async () => {
     if (!name.trim()) return;
-    let ver = project.version;
-    if (name.trim() !== project.name || outcome.trim() !== (project.outcome ?? '')) {
-      const r1 = await run(
-        { type: 'project.update', scope, projectId: project.id, expectedVersion: ver, name: name.trim(), outcome: outcome.trim() },
-        'Nome e resultado salvos.',
-      );
-      if (!r1) return;
-      ver += 1;
-    }
-    if (project.lifecycle !== 'completed') {
-      const tv = targetPrecision === 'none' ? null : targetValue.trim() || null;
-      await run(
-        {
-          type: 'project.configure',
-          scope,
-          projectId: project.id,
-          expectedVersion: ver,
-          description: description.trim(),
-          criteria: criteria.trim(),
-          lifecycle,
-          targetPrecision: tv ? targetPrecision : 'none',
-          targetValue: tv,
-        },
-        'Detalhes do projeto salvos.',
-      );
-    }
+    setDraftError('');
+    const tv = targetPrecision === 'none' ? null : targetValue.trim() || null;
+    const body = { expectedVersion: baseVersion, draft: { name: name.trim(), outcome: outcome.trim(), description: description.trim(), criteria: criteria.trim(), lifecycle, targetPrecision: tv ? targetPrecision : 'none', targetValue: tv } };
+    const payload = JSON.stringify(body);
+    if (editAttempt.current?.payload !== payload) editAttempt.current = { payload, id: crypto.randomUUID() };
+    const result = await post<{ item: Project }>(`/api/v1/projects/${project.id}/editor?scope=${project.scope}`, { ...body, operationId: editAttempt.current!.id }, 'Projeto salvo.', { onError: e => { setDraftError(e instanceof Error ? e.message : 'Não foi possível salvar. O rascunho foi preservado.'); void stateQuery.refetch(); } });
+    if (result) setBaseVersion(result.item.version);
   };
 
   return (
@@ -529,6 +529,8 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
         </div>
 
         <div className="c-modal-body">
+          {draftError && <div role="alert" className="c-sync"><p>{draftError}</p><button className="c-secondary c-sm" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>Consultar versão atual sem apagar rascunho</button></div>}
+          {!pending && project.version !== baseVersion && <div role="status" className="c-sync">Este registro mudou após a abertura. Seu rascunho foi preservado. <button className="c-secondary c-sm" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>Descartar rascunho e carregar versão atual</button></div>}
           {dtab === 'overview' && (
             <>
               <div className="c-card c-pad">
@@ -538,6 +540,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 </div>
                 <div className="c-progress-lg"><div className="c-progress" style={{ width: `${pr.pct}%` }} /></div>
                 <div className="c-action-bar" style={{ marginTop: 12 }}>
+                  <Link className="c-secondary" href={`/projetos/${project.id}/desenvolvimento`}>Desenvolvimento do projeto</Link>
                   {!project.archivedAt && project.lifecycle !== 'completed' && (
                     <button className="c-primary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
                       <CheckCircle2 size={13} /> Concluir projeto
@@ -548,7 +551,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       <RotateCcw size={13} /> Reabrir
                     </button>
                   )}
-                  <button className="c-secondary" onClick={() => { setTplName(`${project.name} (Modelo)`); setTplModal(true); }}>
+                  <button className="c-secondary" onClick={() => { setTplName(`${project.name} (Modelo)`); setTplError(''); setTplModal(true); }}>
                     <BookmarkPlus size={13} /> Salvar modelo
                   </button>
                   {project.archivedAt ? (
@@ -658,7 +661,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       <span className="c-tone-dot" data-tone="sky" />
                       {editingStageId === s.id ? (
                         <div style={{ display: 'flex', gap: 6, flex: 1 }}>
-                          <input className="c-input" value={editingStageName} onChange={(e) => setEditingStageName(e.target.value)} />
+                          <input className="c-input" aria-label="Nome da etapa" value={editingStageName} onChange={(e) => setEditingStageName(e.target.value)} />
                           <button className="c-primary c-sm" onClick={async () => {
                             if (await run({ type: 'stage.update', scope, stageId: s.id, expectedVersion: s.version, name: editingStageName.trim() }, 'Etapa renomeada.')) setEditingStageId(null);
                           }}>Salvar</button>
@@ -856,7 +859,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                         <div className="c-item-title">{relationLabel[r.type]}: {other?.name ?? otherId}</div>
                         <div className="c-item-sub">Força: {r.strength === 'required' ? 'Obrigatória' : 'Recomendada'}</div>
                       </div>
-                      <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'project.relation.delete', scope, relationId: r.id, expectedVersion: r.version }, 'Relação removida.')}><Trash2 size={11} /></button>
+                      <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'project.relation.delete', scope, relationId: r.id, expectedVersion: r.version }, 'Relação removida.')} aria-label="Remover relação entre projetos"><Trash2 size={11} /></button>
                     </div>
                   );
                 })}
@@ -993,13 +996,14 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
           <>
             <button className="c-secondary" onClick={() => setTplModal(false)}>Cancelar</button>
             <button className="c-primary" disabled={!tplName.trim() || pending} onClick={async () => {
-              if (await run({ type: 'projectTemplate.save', scope, projectId: project.id, expectedVersion: project.version, name: tplName.trim(), description: tplDesc.trim() }, 'Modelo salvo.')) {
+              if (await run({ type: 'projectTemplate.save', scope, projectId: project.id, expectedVersion: project.version, name: tplName.trim(), description: tplDesc.trim() }, 'Modelo salvo.', { onError: error => setTplError(error instanceof Error ? error.message : 'Não foi possível salvar o modelo.') })) {
                 setTplModal(false);
               }
             }}>Salvar modelo</button>
           </>
         }
       >
+        {tplError && <p role="alert">{tplError} Seu rascunho foi preservado.</p>}
         <Field label="Nome do modelo"><input className="c-input" value={tplName} onChange={(e) => setTplName(e.target.value)} /></Field>
         <Field label="Descrição"><textarea className="c-input" value={tplDesc} onChange={(e) => setTplDesc(e.target.value)} placeholder="Quando reutilizar este modelo?" /></Field>
       </Modal>

@@ -2,7 +2,7 @@ import type {
   TaskDepthCommand,
   TaskDetails,
   TaskViewFilters,
-} from '../../contracts/src/task-depth';
+} from '../../imperador-contracts/src/task-depth';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { parseCivilDate, taskPriorities } from './task-planning';
 import { parseTaskRecurrenceInput } from './task-recurrence';
@@ -231,7 +231,7 @@ export function parseTaskDepth(raw: unknown): TaskDepthCommand | null {
       ? ['required']
       : type === 'checklist.convert'
         ? ['dueDate']
-        : [],
+        : type === 'task.details' ? ['notes'] : [],
   );
   const base = {
     scope,
@@ -255,6 +255,7 @@ export function parseTaskDepth(raw: unknown): TaskDepthCommand | null {
       plannedTime: parseTaskTime(c.plannedTime),
       planningFlexible: boolean(c.planningFlexible),
       restDayException: text(c.restDayException, 'Exceção de descanso', 500, false),
+      ...(c.notes === undefined ? {} : { notes: text(c.notes, 'Observações', 10000, false) }),
     };
   if (type === 'task.archive' || type === 'task.restore') return { type, ...base };
   if (type === 'checklist.create')

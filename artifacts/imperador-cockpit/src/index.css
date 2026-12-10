@@ -116,7 +116,7 @@
   --destructive-border: hsl(var(--destructive));
 
   /* Cockpit Tático */
-  --bg:#080c11;--rail:#0b1118;--panel:#101720;--panel2:#141e29;--line:#263442;--line-hi:#3a5060;--ink:#e9f0f5;--muted-c:#91a2ae;--quiet:#627583;--mint:#6ce5aa;--mint-dim:#143326;--sky:#79c8e8;--sky-dim:#142e3b;--gold:#e9bd71;--gold-dim:#362b1d;--violet:#b39af5;--rose:#ef8a80;
+  --bg:#080c11;--rail:#0b1118;--panel:#101720;--panel2:#141e29;--line:#263442;--line-hi:#3a5060;--ink:#e9f0f5;--muted-c:#91a2ae;--quiet:#8da0ae;--mint:#6ce5aa;--mint-dim:#143326;--sky:#79c8e8;--sky-dim:#142e3b;--gold:#e9bd71;--gold-dim:#362b1d;--violet:#b39af5;--rose:#ef8a80;
 }
 
 @layer base {
@@ -477,3 +477,65 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 /* Tablet / iPad landscape & portrait (PC + iPad focus — no phone layout) */
 @media(max-width:1180px){.c-shell{grid-template-columns:68px minmax(0,1fr)}.c-rail{align-items:center;padding-inline:8px}.c-brand{justify-content:center;width:100%;padding-inline:0}.c-brand-copy,.c-navtitle,.c-navlabel,.c-navbadge,.c-rail-note{display:none}.c-navgroup{width:100%;margin-top:16px}.c-nav{justify-items:center}.c-navbtn{justify-content:center;width:42px;padding:0}.c-inspector{position:static}.c-board{grid-template-columns:minmax(0,1fr) 290px}.c-main{padding-inline:20px}.c-split{grid-template-columns:minmax(0,1fr) 340px}}
 @media(max-width:960px){.c-board,.c-split,.c-grid2{grid-template-columns:minmax(0,1fr)}.c-inspector{grid-template-columns:repeat(2,minmax(0,1fr))}.c-inspector>:first-child{grid-column:1/-1}.c-topbar{padding-inline:16px}.c-main{padding-inline:16px}.c-grid3,.c-projectgrid{grid-template-columns:1fr 1fr}.c-overview{grid-template-columns:1fr 1fr}.c-row3{grid-template-columns:1fr 1fr}.c-hide-md{display:none!important}}
+
+/* Reflow at enlarged desktop/tablet zoom: preserve controls without page-wide scrolling. */
+.c-topbar,.c-top-left,.c-top-right{flex-wrap:wrap;min-width:0}
+.c-modal-foot{flex-wrap:wrap}
+.c-modal-body,.c-main{min-width:0}
+.c-template-task summary:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.c-task-list-row{grid-template-columns:22px 62px minmax(0,1fr) auto}
+.c-task-list-row[data-selecting=true]{grid-template-columns:22px 22px 62px minmax(0,1fr) auto}
+@media(max-width:700px){
+  .c-topbar{position:relative;gap:8px}
+  .c-top-left,.c-top-right{gap:8px}
+  .c-row,.c-row3,.c-grid3,.c-projectgrid{grid-template-columns:minmax(0,1fr)}
+  .c-pagehead p,.c-sync{overflow-wrap:anywhere}
+  .c-modal{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);width:min(640px,96vw)}
+  .c-modal-body{min-height:0;max-height:none;overflow-y:auto}
+  .c-modal-head,.c-modal-foot{flex-shrink:0;padding:10px 12px}
+  .c-backdrop{padding:12px 8px}
+  .c-drawer{width:96vw}
+  .c-tabs{flex-wrap:wrap;overflow-x:visible}
+  .c-tabs button{white-space:normal;text-align:left}
+  .c-finance-preview{overflow-x:auto}
+  .c-task-list-row,.c-task-list-row[data-selecting=true]{grid-template-columns:22px 62px minmax(0,1fr)}
+  .c-task-list-row[data-selecting=true]{grid-template-columns:22px 22px 62px minmax(0,1fr)}
+  .c-task-list-row .c-item-actions{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}
+  .c-task-list-row .c-tasktitle,.c-task-list-row .c-taskproject{white-space:normal;overflow-wrap:anywhere}
+}
+
+/* Treatment uses the original cockpit cards, controls and visual tokens. */
+.c-treatment-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+.c-treatment-layout>*{min-width:0}
+.c-treatment-queue{position:sticky;top:74px}
+.c-treatment-queue>.c-filter{width:100%;margin-bottom:12px}
+.c-treatment-queue>.c-filter button{flex:1}
+.c-treatment-queue-items{max-height:65vh;overflow-y:auto;scrollbar-width:thin}
+.c-treatment-item{width:100%;text-align:left;align-items:flex-start}
+.c-treatment-item[aria-pressed=true]{border-color:var(--mint);background:#12251c}
+.c-treatment-item>.c-tone-dot{margin-top:7px;flex:none}
+.c-treatment-item>svg{margin-top:4px;flex:none;color:var(--quiet)}
+.c-treatment-item .c-item-title,.c-treatment-item .c-item-sub{display:block;white-space:normal;overflow-wrap:anywhere}
+.c-treatment-item .c-tag{margin-top:7px;white-space:normal}
+.c-treatment-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.c-treatment-record{display:grid;gap:14px;min-width:0}
+.c-treatment-record>.c-next{margin-bottom:0}
+.c-treatment-record .c-next h2{overflow-wrap:anywhere}
+.c-treatment-dates{position:relative;z-index:1;display:flex;gap:8px 24px;flex-wrap:wrap;margin-top:12px;color:var(--muted-c);font-size:11.5px}
+.c-treatment-dates strong{margin-left:5px;color:var(--ink);font-weight:600}
+.c-treatment-help{margin:0;color:var(--muted-c);font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}
+.c-treatment-form>.c-treatment-help{margin-bottom:14px}
+.c-treatment-form>.c-error{margin-bottom:14px}
+.c-treatment-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.c-treatment-fields .c-input{min-width:0}
+.c-treatment-save{display:grid;gap:14px;border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+.c-treatment-save .c-action-bar{justify-content:flex-end}
+.c-treatment-save .c-action-bar>button,.c-treatment-form .c-error button{height:auto;min-height:36px;white-space:normal;padding-block:6px}
+.c-treatment-context details{border-top:1px solid var(--line);padding:10px 0}
+.c-treatment-context details:last-child{padding-bottom:0}
+.c-treatment-context summary{cursor:pointer;color:var(--ink);font-size:12px;font-weight:600}
+.c-treatment-context summary .c-panel-sub{margin-left:6px}
+.c-treatment-context details>.c-list{margin-top:10px}
+@media(max-width:1100px){.c-treatment-layout{grid-template-columns:260px minmax(0,1fr)}.c-treatment-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:960px){.c-treatment-layout{grid-template-columns:minmax(0,1fr)}.c-treatment-queue{position:static}.c-treatment-queue-items{max-height:300px}.c-treatment-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.c-treatment-fields{grid-template-columns:minmax(0,1fr)}.c-treatment-save .c-action-bar{justify-content:flex-start}.c-treatment-record .c-next-top{flex-wrap:wrap}.c-treatment-record .c-next-top .c-right{margin-left:0}}

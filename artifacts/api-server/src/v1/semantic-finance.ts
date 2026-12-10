@@ -46,6 +46,11 @@ export async function financeRoute(context: Context, scope: Scope): Promise<Rout
     only(url, ['scope', 'month']);
     return read({ view: 'overview', ...(query('month') ? { month: query('month') } : {}) });
   }
+  if (rest === '/cashflow') {
+    method(context, 'GET');
+    only(url, ['scope', 'month', 'currency', 'accountId']);
+    return read({ view: 'cashflow', ...Object.fromEntries(['month', 'currency', 'accountId'].filter((key) => query(key) !== undefined).map((key) => [key, query(key)])) });
+  }
   if (rest === '/book') {
     method(context, 'GET');
     only(url, ['scope']);

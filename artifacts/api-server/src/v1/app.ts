@@ -12,6 +12,7 @@ import type { RequestLogger } from './logger';
 import { isLibraryFileRoute, libraryFileRoute } from './library-files';
 import { assertRouteAuthorized, loadAgentGrantsStore, routeRequirement, type AgentGrants } from './agent-authz';
 import { issueDotCredentialScoped, listDotCredentialsDetailed, revokeDotCredentialScoped } from './agent-credentials';
+import { readAgentGovernance } from './agent-governance';
 import { handleMcpOAuthRequest } from './mcp-oauth';
 import { formatHttpError } from './error-format';
 
@@ -93,8 +94,10 @@ function send(response: ServerResponse, status: number, value: unknown) {
 }
 
 function readBody(request: IncomingMessage, allowEmpty = false): Promise<unknown> {
+  const path = (request.url ?? '').split('?')[0];
+  const limit = request.method === 'POST' && ['/api/v1/portability/import/preview', '/api/v1/portability/import'].includes(path) ? 20 * 1024 * 1024 : MAX_BODY_BYTES;
   const declared = request.headers['content-length'];
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > MAX_BODY_BYTES)) {
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
     request.resume();
     return Promise.reject(
       new HttpError(413, 'BODY_TOO_LARGE', 'O pedido excedeu o tamanho permitido.'),
@@ -107,7 +110,7 @@ function readBody(request: IncomingMessage, allowEmpty = false): Promise<unknown
     request.on('data', (chunk: Buffer) => {
       if (failed) return;
       size += chunk.length;
-      if (size > MAX_BODY_BYTES) {
+      if (size > limit) {
         failed = true;
         chunks.length = 0;
         reject(new HttpError(413, 'BODY_TOO_LARGE', 'O pedido excedeu o tamanho permitido.'));
@@ -345,7 +348,8 @@ export function createRequestHandler(
       const scope = url.searchParams.get('scope') ?? '';
       // Âmbito ausente/inválido segue para a validação (parseScope) e responde 400; aqui só se autoriza âmbito válido.
       if (scope !== 'pessoal' && scope !== 'profissional') return;
-      assertRouteAuthorized(agentGrants, scope, req.module, req.action);
+      for (const requirement of req.requires ?? [req])
+        assertRouteAuthorized(agentGrants, scope, requirement.module, requirement.action);
     };
     // G3: `binary` só para o upload de arquivo da Biblioteca (application/octet-stream, teto próprio).
     const verifyWrite = (binary = false) => {
@@ -612,14 +616,16 @@ export function createRequestHandler(
         body: await store.decideAtenaProposal(owner, parseScope(url.searchParams.get('scope')), proposal[1], proposal[2] as 'accept' | 'dismiss'),
       };
     }
+    if (path === '/api/agents/governance') {
+      method('GET'); params([]);
+      return { status: 200, body: await readAgentGovernance(store) };
+    }
     if (path === '/api/agents/dot/credentials') {
       params([]);
       if (request.method === 'GET') return { status: 200, body: await listDotCredentialsDetailed(store) };
       method('POST');
-      const body = record(await readBody(request, true), [], [
+      const body = record(await readBody(request, true), ['scopes', 'grants'], [
         'replacesId',
-        'scopes',
-        'grants',
         'expiresInDays',
         'revokeOthers',
       ]);

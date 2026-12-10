@@ -6,8 +6,8 @@ import type {
   ProjectPreparationReview,
   PreparedReference,
   PreparedSubject,
-} from '../../contracts/src/project-preparation';
-import type { Scope } from '../../contracts/src/index';
+} from '../../imperador-contracts/src/project-preparation';
+import type { Scope } from '../../imperador-contracts/src/index';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { requiredDueDate, followupIntervals } from './followups';
 import { parseCivilDate, taskPriorities } from './task-planning';
@@ -215,17 +215,19 @@ export function parseProjectPreparationDraft(
       clientRef: ref(t.clientRef),
       title: text(t.title, 'Tarefa', 180, true, false),
       stageRef: nullableRef(t.stageRef),
-      dueDate: requiredDueDate(t.dueDate),
+      dueDate: parseCivilDate(t.dueDate),
       priority: choice(t.priority, taskPriorities, 'Prioridade'),
       estimateMinutes,
       parentRef: nullableRef(t.parentRef),
       dependencies,
       checklist: list(t.checklist, 100, (value) => {
-        const c = record(value, ['clientRef', 'text', 'subtaskRef']);
+        const c = record(value, ['clientRef', 'text', 'subtaskRef'], ['required']);
+        if (c.required !== undefined && typeof c.required !== 'boolean') invalid('A obrigatoriedade do item deve ser verdadeira ou falsa.');
         return {
           clientRef: ref(c.clientRef),
           text: text(c.text, 'Item', 300, true, false),
           subtaskRef: nullableRef(c.subtaskRef),
+          ...(c.required === undefined ? {} : { required: c.required as boolean }),
         };
       }),
       planning: details,

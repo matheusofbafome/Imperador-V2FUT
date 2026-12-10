@@ -8,6 +8,7 @@ import type {
 } from '@imperador/contracts/src/studies';
 import type { Transaction } from '@electric-sql/pglite';
 import type { Queryable } from './read-model';
+import { effectiveTimeZoneName } from './timezone';
 import { failStudy, type StudiesExecutionResult } from './studies-storage';
 
 export const DEFAULT_STUDY_SETTINGS: StudySettings = {
@@ -132,8 +133,8 @@ export async function readStudyReviewLoad(
     await tx.query<{ n: number; r: number }>(
       `SELECT count(*) FILTER(WHERE coalesce((data->'before'->>'repetitions')::integer,0)=0)::integer n,
         count(*) FILTER(WHERE coalesce((data->'before'->>'repetitions')::integer,0)>0)::integer r
-       FROM study_review_logs WHERE owner_id=$1 AND scope='pessoal' AND (data->>'reviewedAt')::timestamptz>=$2::date AND (data->>'reviewedAt')::timestamptz<$2::date+1`,
-      [owner, today],
+       FROM study_review_logs WHERE owner_id=$1 AND scope='pessoal' AND data->>'rating' IS NOT NULL AND ((data->>'reviewedAt')::timestamptz AT TIME ZONE $3)::date=$2::date`,
+      [owner, today, await effectiveTimeZoneName(tx, owner)],
     )
   ).rows[0];
   const forecast = (

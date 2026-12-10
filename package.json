@@ -1,12 +1,19 @@
 {
   "name": "workspace",
   "version": "0.0.0",
+  "packageManager": "pnpm@10.34.9",
   "license": "MIT",
   "scripts": {
-    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
+    "preinstall": "node ./scripts/require-pnpm.mjs",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
-    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck"
+    "test:study-ui": "node ./scripts/test-study-collection.mjs",
+    "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
+    "build:replit": "node ./scripts/replit-runtime.mjs build",
+    "start:replit": "node ./scripts/replit-runtime.mjs start",
+    "test:finance-ui": "node ./scripts/test-finance-ui.mjs",
+    "test:project-ui": "node ./scripts/test-project-ui.mjs",
+    "test:built": "node ./scripts/test-built-runtime.mjs"
   },
   "private": true,
   "dependencies": {

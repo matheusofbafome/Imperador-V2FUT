@@ -34,12 +34,13 @@ export interface PreparedChecklistItem {
   clientRef: PreparationClientRef;
   text: string;
   subtaskRef: PreparationClientRef | null;
+  required?: boolean;
 }
 export interface PreparedTask {
   clientRef: PreparationClientRef;
   title: string;
   stageRef: PreparationClientRef | null;
-  dueDate: string;
+  dueDate: string | null;
   priority: TaskPriority;
   estimateMinutes: number | null;
   parentRef: PreparationClientRef | null;

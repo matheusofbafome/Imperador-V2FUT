@@ -4,6 +4,9 @@ import type { OwnerSettings, SchedulingPolicy, StoredSchedulingPolicy } from '@i
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { fmtDateTime } from '@/lib/v1-api';
 import { Checkbox, ErrorState, Field, PageHead, Skeleton, TimePicker } from '@/components/kit';
+import { AgentGovernancePanel } from '@/components/agent-governance-panel';
+import { PortabilityPanel } from '@/components/portability-panel';
+import { AutomationsPanel } from '@/components/automations-panel';
 
 const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
@@ -41,7 +44,7 @@ export default function Settings() {
   return (
     <>
       <PageHead kicker="Sistema · Configurações" title="Configurações" sub={`Sessão ${session.mode === 'local' ? 'local' : 'hospedada'} · ${session.owner.name}`}>
-        <a className="c-secondary" href={`/api/export?scope=${scope}`} download={`imperador-${scope}.json`} data-testid="link-export-json"><Download size={13} /> Exportar {scope === 'pessoal' ? 'Pessoal' : 'Profissional'} (JSON)</a>
+        <a className="c-secondary" href={`/api/v1/export?scope=${scope}`} download={`imperador-${scope}.json`} data-testid="link-export-json"><Download size={13} /> Exportar {scope === 'pessoal' ? 'Pessoal' : 'Profissional'} (JSON)</a>
       </PageHead>
 
       <div className="c-grid2">
@@ -94,6 +97,9 @@ export default function Settings() {
         </section>
       </div>
 
+      <AgentGovernancePanel />
+      <PortabilityPanel />
+      <AutomationsPanel />
       {/* Conector MCP para ChatGPT */}
       <section className="c-card c-pad c-section" data-testid="panel-mcp-connector">
         <div className="c-panel-title">
@@ -135,8 +141,8 @@ export default function Settings() {
               <li>No ChatGPT, abra <b>Configurações → Apps e Conectores → Criar conector MCP</b>.</li>
               <li>Cole a <b>URL do servidor MCP</b> (<span className="c-mono">/api/mcp</span>).</li>
               <li>Em Autenticação, escolha <b>OAuth com registro dinâmico (DCR)</b>, conclua a autorização do Imperador e confirme o acesso solicitado.</li>
-              <li>Esta implantação é privada. Crie um token externo <b>Production</b> nas configurações de publicação e acrescente <span className="c-mono">?project-protection-bypass=...</span> à URL do servidor. Trate-o como senha e nunca o cole no chat.</li>
-              <li>O conector poderá criar, consultar e alterar dados pessoais e profissionais, inclusive financeiros. Revogue a autorização no ChatGPT para encerrar o acesso.</li>
+              <li>Confira os âmbitos e permissões da credencial no painel de agentes acima. O acesso ao desenvolvimento de cada projeto depende também do consentimento desse projeto.</li>
+              <li>O conector só executa operações permitidas pela credencial. Para encerrar o acesso imediatamente, revogue a credencial no painel acima.</li>
             </ol>
           </div>
         </div>

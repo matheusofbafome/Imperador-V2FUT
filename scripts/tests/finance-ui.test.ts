@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type {
+  FinanceImportPreview,
+  FinanceImportPreviewLine,
+  FinanceImportInput,
+} from "../../lib/imperador-contracts/src/finance";
+import { parseFinanceCommand } from "../../lib/imperador-domain/src/finance";
+import {
+  financeMoneyInput,
+  readFinanceMoney,
+} from "../../artifacts/imperador-cockpit/src/lib/finance-money";
+import {
+  buildFinanceImportCommand,
+  defaultFinanceImportDecisions,
+  financeImportDecisionsComplete,
+} from "../../artifacts/imperador-cockpit/src/lib/finance-import-decisions";
+
+const accountId = "11111111-1111-4111-8111-111111111111";
+const movementId = "22222222-2222-4222-8222-222222222222";
+const input: FinanceImportInput = {
+  accountId,
+  fileName: "synthetic.csv",
+  csv: "date;description;amount\n2026-12-10;test;-10,00",
+  mapping: {
+    delimiter: ";",
+    hasHeader: true,
+    dateColumn: 0,
+    descriptionColumn: 1,
+    amountColumn: 2,
+    externalIdColumn: null,
+    invertSign: false,
+  },
+};
+const line = (
+  patch: Partial<FinanceImportPreviewLine> = {},
+): FinanceImportPreviewLine => ({
+  line: 2,
+  date: "2026-12-10",
+  description: "test",
+  amountCents: -1000,
+  externalId: null,
+  status: "new",
+  message: null,
+  candidates: [],
+  obligationCandidates: [],
+  defaultAction: "import",
+  allowed: ["import", "ignore"],
+  ...patch,
+});
+const preview = (lines: FinanceImportPreviewLine[]): FinanceImportPreview => ({
+  accountId,
+  currency: "BRL",
+  columns: [],
+  lines,
+  counts: { new: 1, duplicate: 0, conflict: 0, invalid: 0 },
+  matchWindowDays: 3,
+  previewToken: "a".repeat(64),
+});
+
+describe("Finance UI money preserves canonical cents", () => {
+  it("accepts localized amounts without binary decimal multiplication", () => {
+    assert.equal(readFinanceMoney("1.234,56").cents, 123456);
+    assert.equal(readFinanceMoney("1234.56").cents, 123456);
+    assert.equal(readFinanceMoney("0,29").cents, 29);
+  });
+  it("rejects fractional-cent rounding, exponent notation, empty and out-of-range values", () => {
+    for (const value of ["1,005", "1e3", "", "NaN", "10000000000,00"])
+      assert.equal(readFinanceMoney(value).cents, null, value);
+  });
+  it("keeps negative opening balances distinct from positive settlement amounts", () => {
+    assert.equal(readFinanceMoney("-10,05", true).cents, -1005);
+    assert.equal(readFinanceMoney("-10,05").cents, null);
+  });
+  it("round-trips integer cents exactly for editing, including the accepted boundary", () => {
+    for (const value of [0, 1, 29, 1005, -1005, 999999999999])
+      assert.equal(
+        readFinanceMoney(financeMoneyInput(value), true).cents,
+        value,
+      );
+  });
+});
+
+describe("Finance import decisions require explicit conflict resolution", () => {
+  it("uses allowed defaults while leaving ambiguous lines undecided", () => {
+    const data = preview([
+      line(),
+      line({
+        line: 3,
+        status: "conflict",
+        defaultAction: null,
+        allowed: ["ignore", "reconcile"],
+      }),
+    ]);
+    const decisions = defaultFinanceImportDecisions(data);
+    assert.equal(decisions[2]?.action, "import");
+    assert.equal(decisions[3], undefined);
+    assert.equal(financeImportDecisionsComplete(data, decisions), false);
+  });
+  it("cannot import a duplicate or reconcile without an exact existing movement", () => {
+    const duplicate = preview([
+      line({
+        status: "duplicate",
+        allowed: ["ignore"],
+        defaultAction: "ignore",
+      }),
+    ]);
+    assert.equal(
+      financeImportDecisionsComplete(duplicate, {
+        2: { line: 2, action: "import", movementId: null },
+      }),
+      false,
+    );
+    const conflict = preview([
+      line({
+        status: "conflict",
+        allowed: ["reconcile", "ignore"],
+        defaultAction: null,
+        candidates: [
+          {
+            movementId,
+            origin: "manual",
+            kind: "settlement",
+            date: "2026-12-10",
+            description: "paid",
+            amountCents: -1000,
+          },
+        ],
+      }),
+    ]);
+    assert.equal(
+      financeImportDecisionsComplete(conflict, {
+        2: { line: 2, action: "reconcile", movementId: null },
+      }),
+      false,
+    );
+    assert.equal(
+      financeImportDecisionsComplete(conflict, {
+        2: { line: 2, action: "reconcile", movementId },
+      }),
+      true,
+    );
+  });
+  it("builds a command accepted by the real domain and preserves the preview token", () => {
+    const data = preview([line()]);
+    const command = buildFinanceImportCommand(
+      "pessoal",
+      input,
+      data,
+      defaultFinanceImportDecisions(data),
+    );
+    assert.equal(parseFinanceCommand(command)?.type, "financeImport.confirm");
+    assert.equal(command.previewToken, data.previewToken);
+    assert.equal(command.accountId, accountId);
+  });
+  it("rejects an account change after preview and incomplete row decisions", () => {
+    const data = preview([line()]);
+    assert.throws(() =>
+      buildFinanceImportCommand(
+        "pessoal",
+        { ...input, accountId: movementId },
+        data,
+        defaultFinanceImportDecisions(data),
+      ),
+    );
+    assert.throws(() => buildFinanceImportCommand("pessoal", input, data, {}));
+  });
+});

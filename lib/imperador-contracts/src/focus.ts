@@ -67,6 +67,8 @@ export interface FocusExecution {
 }
 export interface FocusActive {
   execution: FocusExecution | null;
+  /** Referência mínima para manter o sinal ao trocar de âmbito, sem expor o conteúdo. */
+  focus?: { id: string; scope: Scope; version: number } | null;
   /** True when the active execution belongs to the other scope (content never crosses). */
   otherScope: boolean;
   /** True when a measured study session is in progress (Estudos owns that time). */
@@ -74,7 +76,7 @@ export interface FocusActive {
   /** EST-15: modalidade da execução cronometrada ativa (uma por pessoa); null = nada em andamento. */
   modality: TimedModality | null;
   /** EST-15: sessão de estudo em andamento, para oferecer a troca de modalidade (endStudy em focus.start). */
-  study?: { id: string; version: number } | null;
+  study?: { id: string; version: number; status?: 'active' | 'paused' | 'recovery_required' } | null;
   serverNow: string;
 }
 export interface FocusReportDay extends FocusTotals {

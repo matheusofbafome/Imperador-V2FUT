@@ -15,6 +15,8 @@ import { integer, parseId, parseScope, record } from '@imperador/domain';
 import type { TrustedActor } from './executor';
 import type { Store } from './store';
 import { depthRoute } from './semantic-depth';
+import { taskBatchPreviewRoute } from './task-batch-preview';
+import { entityEditorRoute } from './entity-editor';
 import { resourceRoute } from './semantic-resources';
 import { knowledgeCaptureRoute } from './knowledge-capture-route';
 import { knowledgeRoute } from './semantic-knowledge';
@@ -24,6 +26,8 @@ import { noticesRoute } from './semantic-notices';
 import { financeRoute } from './semantic-finance';
 import { routineRoute } from './semantic-routine';
 import { projectTemplateRoute } from './project-template-route';
+import { projectDevelopmentRoute } from './project-development-route';
+import { calendarInteractionRoute } from './calendar-interaction';
 import { focusRoute } from './semantic-focus';
 import { healthRoute } from './semantic-health';
 import { settingsRoute } from './settings-route';
@@ -97,6 +101,10 @@ export async function semanticRoute({
     };
   }
   const scope = parseScope(url.searchParams.get('scope'));
+  const editor = await entityEditorRoute({ request, url, store, actor, readJson }, scope);
+  if (editor) return editor;
+  const batchPreview = await taskBatchPreviewRoute({ request, url, store, actor, readJson }, scope);
+  if (batchPreview) return batchPreview;
   if(path==='/api/v1/projects/preview'||path==='/api/v1/projects/create/prepared') {
     if(request.method!=='POST') throw new RouteError(405,'METHOD_NOT_ALLOWED','Use POST para esta operação.');
     const raw=await readJson();
@@ -119,6 +127,10 @@ export async function semanticRoute({
   if (routine) return routine;
   const projectTemplates = await projectTemplateRoute({ request, url, store, actor, readJson }, scope);
   if (projectTemplates) return projectTemplates;
+  const projectDevelopment = await projectDevelopmentRoute({ request, url, store, actor, readJson }, scope);
+  if (projectDevelopment) return projectDevelopment;
+  const calendarInteraction = await calendarInteractionRoute({ request, url, store, actor, readJson }, scope);
+  if (calendarInteraction) return calendarInteraction;
   const finance = await financeRoute({ request, url, store, actor, readJson }, scope);
   if (finance) return finance;
   const dayPlan = await dayPlanRoute({ request, url, store, actor, readJson }, scope);

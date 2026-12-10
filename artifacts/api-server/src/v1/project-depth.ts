@@ -241,7 +241,7 @@ export async function executeProjectDepth(
   sub?: SubCommandRunner,
 ): Promise<ProjectDepthResult> {
   const scope = command.scope;
-  if (command.type === 'projectTemplate.delete')
+  if (command.type === 'projectTemplate.delete' || command.type === 'projectTemplate.update' || command.type === 'projectTemplate.archive' || command.type === 'projectTemplate.restore')
     return executeProjectTemplate(tx, ownerId, command, now);
   if (command.type === 'project.relation.delete') {
     const before = (

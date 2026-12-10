@@ -4,6 +4,7 @@ import type { ActivityPage, OperationSource } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { fmtDateTime } from '@/lib/v1-api';
 import { Empty, ErrorState, PageHead, Skeleton } from '@/components/kit';
+import { WeeklyReviewPanel } from '@/components/weekly-review';
 
 const sourceLabel: Record<OperationSource, string> = { user: 'Você', atena: 'Atena', dot: 'Automação' };
 const sourceIcon = { user: User, atena: Sparkles, dot: Bot };
@@ -16,13 +17,16 @@ function describe(type: string) {
 
 export default function ActivityPageView() {
   const { scope } = useV1();
+  const [tab, setTab] = useState<'audit' | 'review'>(() => new URLSearchParams(window.location.search).get('tab') === 'review' ? 'review' : 'audit');
   const [source, setSource] = useState<'all' | OperationSource>('all');
   const q = useV1Query<ActivityPage>(`/api/v1/activity?scope=${scope}&order=desc&limit=50`);
   const items = (q.data?.items ?? []).filter((i) => source === 'all' || (i.source ?? 'user') === source);
 
   return (
     <>
-      <PageHead kicker="Sistema · Auditoria" title="Atividade" sub="Cada comando confirmado, em ordem, com a sua origem." />
+      <PageHead kicker="Sistema · Registros e resultados" title="Atividade" sub="Acompanhe os registros e escolha os próximos resultados." />
+      <div className="c-filter" role="group" aria-label="Vista de atividade"><button data-active={tab==='audit'} onClick={()=>setTab('audit')}>Histórico de comandos</button><button data-active={tab==='review'} onClick={()=>setTab('review')}>Revisão e metas</button></div>
+      {tab==='review'?<WeeklyReviewPanel key={scope}/>:<>
       <div className="c-toolbar">
         <div className="c-filter">
           {(['all', 'user', 'atena', 'dot'] as const).map((s) => (
@@ -50,7 +54,7 @@ export default function ActivityPageView() {
             );
           })}
         </div>
-      )}
+      )}</>}
     </>
   );
 }

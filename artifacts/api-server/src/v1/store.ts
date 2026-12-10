@@ -1,3 +1,5 @@
+import { readProjectDevelopment } from './project-development';
+import { recordAutomationFailure } from './automations';
 import { reconcileStudyPrograms } from './preparation-resources';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -85,6 +87,7 @@ import type {
 } from '@imperador/contracts';
 import { DomainError, integer, parseCommandRequest, parseId, parseScope } from '@imperador/domain';
 import { executeCommand, localUser, type TrustedActor } from './executor';
+import { recordAgentFailure } from './agent-governance';
 import { applyOnboardingAction, readOnboarding } from './onboarding';
 import { iso, readState, receiptQuery, resultFromRow, type ReceiptRow } from './read-model';
 export interface StoreOptions {
@@ -174,6 +177,7 @@ export interface Store {
   queryFocus(ownerId: string, scope: Scope, input: unknown): Promise<unknown>;
   queryHealth(ownerId: string, scope: Scope, input: unknown): Promise<unknown>;
   /** G2: configurações, busca global e exportação (somente leitura; ver settings.ts). */
+  queryProjectDevelopment(ownerId:string,scope:Scope,projectId:string,actor:TrustedActor):Promise<unknown>;
   queryOwnerData(ownerId: string, scope: Scope, input: unknown): Promise<unknown>;
   previewFinanceSeries(ownerId: string, scope: Scope, input: unknown): Promise<FinanceSeriesPreviewItem[]>;
   getProjectReview(ownerId: string, scope: Scope, id: string): Promise<ProjectReview>;
@@ -189,7 +193,7 @@ export interface Store {
   executeAtomic<T>(
     ownerId: string,
     actor: TrustedActor,
-    work: (run: (request: unknown) => Promise<CommandResult>, tx: Transaction) => Promise<T>,
+    work: (run: (request: unknown) => Promise<CommandResult>, tx: Transaction, now: Date) => Promise<T>,
   ): Promise<T>;
   getReceipt(ownerId: string, scope: Scope, operationId: string): Promise<CommandResult | null>;
   getEvents(
@@ -234,7 +238,7 @@ export interface Store {
 const tokenPattern = /^iv1_dot_[A-Za-z0-9_-]{64}$/;
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 /** ARQ-09 / V2: módulos cujos valores são sensíveis; o diff expõe os campos, mas não os valores. */
-const SENSITIVE_AUDIT_TARGETS = new Set(['finance', 'health', 'settings']);
+const SENSITIVE_AUDIT_TARGETS = new Set(['finance', 'health', 'settings', 'projectNote']);
 const SENSITIVE_AUDIT_FIELD_PATTERN = /(?:token|secret|password|hash|credential|totp|mfa|api_?key|authorization|cookie|csrf)/i;
 const REDACTED = '[oculto]';
 
@@ -436,13 +440,23 @@ export async function createStore({
       [60, '060_est_cronograma_materia.sql'],
       [61, '061_mcp_oauth.sql'],
       [62, '062_v2_followups_context.sql'],
+      [63, '063_v2_agent_failures.sql'],
+      [64, '064_v2_project_templates.sql'],
+      [65, '065_v2_portability.sql'],
+      [66, '066_v2_automations.sql'],
+      [67, '067_v2_goals.sql'],
+      [68, '068_v2_advanced_studies.sql'],
+      [69, '069_v2_treatments.sql'],
+      [70, '070_v2_project_development.sql'],
+      [71, '071_v2_entity_editor_receipts.sql'],
+      [72, '072_v2_intelligent_notices.sql'],
     ] as const) {
       if (version.rows[0]?.version < number) {
         const sql = await readFile(resolveDatabaseFile(file), 'utf8');
         await db.transaction((tx) => tx.exec(sql));
       }
     }
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 58, 59, 60, 61, 62].includes(version.rows[0]?.version))
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72].includes(version.rows[0]?.version))
       throw new Error('A versão deste banco não é compatível com esta aplicação V1.');
     const owner = await db.transaction(async (tx) => {
       const result = await tx.query<{ id: string; name: string }>(
@@ -587,6 +601,9 @@ export async function createStore({
           return database.transaction((tx) => readHealth(tx, ownerId, checked, input, clock()));
         });
       },
+      queryProjectDevelopment(ownerId,scope,projectId,actor){
+        return queue(async()=>{authorize(ownerId);return database.transaction(tx=>readProjectDevelopment(tx,ownerId,parseScope(scope),parseId(projectId),clock(),actor));});
+      },
       queryOwnerData(ownerId, scope, input) {
         return queue(async () => {
           authorize(ownerId);
@@ -680,18 +697,30 @@ export async function createStore({
         return queue(async () => {
           authorize(ownerId);
           const parsed = parseCommandRequest(input);
-          return database.transaction((tx) => executeCommand(tx, ownerId, parsed, actor, clock()));
+          try {
+            return await database.transaction((tx) => executeCommand(tx, ownerId, parsed, actor, clock()));
+          } catch (error) {
+            if (actor.source === 'dot') await database.transaction(tx => recordAgentFailure(tx, ownerId, actor, parsed.command, error)).catch(() => undefined);
+            if (actor.source === 'user') await database.transaction(tx => recordAutomationFailure(tx,ownerId,parsed.command,error,clock(),parsed.operationId)).catch(()=>undefined);
+            throw error;
+          }
         });
       },
       executeAtomic(ownerId, actor, work) {
         return queue(async () => {
           authorize(ownerId);
-          return database.transaction((tx) =>
+          const transactionTime = clock();
+          let attempted: ReturnType<typeof parseCommandRequest>['command'] | null = null;
+          try { return await database.transaction((tx) =>
             work(async (input) => {
               const parsed = parseCommandRequest(input);
-              return executeCommand(tx, ownerId, parsed, actor, clock());
-            }, tx),
-          );
+              attempted = parsed.command;
+              return executeCommand(tx, ownerId, parsed, actor, transactionTime);
+            }, tx, transactionTime),
+          ); } catch (error) {
+            if (actor.source === 'dot') await database.transaction(tx => recordAgentFailure(tx, ownerId, actor, attempted, error)).catch(() => undefined);
+            throw error;
+          }
         });
       },
       getEvents(ownerId, scope, after = 0, limit = 50, source, order = 'asc') {

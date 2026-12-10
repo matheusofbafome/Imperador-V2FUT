@@ -1,4 +1,7 @@
-import { type ReactNode } from 'react';
+import Treatments from '@/pages/treatments';
+import General from '@/pages/general';
+import ProjectDevelopment from '@/pages/project-development';
+import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
@@ -18,18 +21,17 @@ import ActivityPageView from '@/pages/activity';
 import Search from '@/pages/search';
 import Settings from '@/pages/settings';
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 10_000, refetchOnWindowFocus: true, retry: 1 } },
-});
-
 function Router() {
   return (
     <Shell>
       <RoutedErrorBoundary>
         <Switch>
           <Route path="/" component={Home} />
+          <Route path="/geral" component={General} />
           <Route path="/projetos" component={Projects} />
+          <Route path="/projetos/:id/desenvolvimento" component={ProjectDevelopment} />
           <Route path="/tarefas" component={Tasks} />
+          <Route path="/tratamento" component={Treatments} />
           <Route path="/calendario" component={Calendar} />
           <Route path="/estudos" component={Studies} />
           <Route path="/financeiro" component={Finance} />
@@ -54,6 +56,9 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 }
 
 function App() {
+  const [queryClient] = useState(() => new QueryClient({
+    defaultOptions: { queries: { staleTime: 10_000, refetchOnWindowFocus: true, retry: 1 } },
+  }));
   return (
     <QueryClientProvider client={queryClient}>
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>

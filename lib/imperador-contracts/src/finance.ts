@@ -32,6 +32,40 @@ export interface FinanceCategory {
   archivedAt: string | null;
   version: number;
 }
+/** Cash chronology, never an accounting income statement. Reversals appear on their effective dates. */
+export interface FinanceCashflowAmounts {
+  realizedInCents: Cents;
+  realizedOutCents: Cents;
+  transferInCents: Cents;
+  transferOutCents: Cents;
+}
+export interface FinanceCashflowAccount extends FinanceCashflowAmounts {
+  accountId: string;
+  accountName: string;
+  archived: boolean;
+  baseDate: string;
+  baseCents: Cents;
+  /** null when the base does not cover the beginning/end of the selected month. */
+  openingBalanceCents: Cents | null;
+  closingRecordedCents: Cents | null;
+}
+export interface FinanceCashflow {
+  scope: Scope;
+  month: string;
+  currency: FinanceCurrency;
+  today: string;
+  accountId: string | null;
+  accounts: FinanceCashflowAccount[];
+  openingBalanceCents: Cents | null;
+  closingRecordedCents: Cents | null;
+  /** Remaining obligations now, due in the selected month; accounts are not inferred. */
+  expectedInCents: Cents;
+  expectedOutCents: Cents;
+  expectedObligationIds: string[];
+  projectedClosingCents: Cents | null;
+  unassigned: FinanceCashflowAmounts;
+  notes: string[];
+}
 export type FinanceObligationStatus = 'open' | 'partial' | 'overdue' | 'settled' | 'cancelled';
 export interface FinanceObligation {
   id: string;
@@ -339,7 +373,7 @@ export type FinanceCommand =
       description: string;
       /** FIN-10 — valor que chega ao destino, na moeda dele. Obrigatório entre moedas diferentes. */
       destinationCents?: Cents | null;
-      /** FIN-10 — tarifa cobrada, na moeda da origem (sai da conta de origem além do valor). */
+  /** FIN-10 — despesa de tarifa na moeda da origem; sai além do valor e estorna com a transferência. */
       feeCents?: Cents;
     })
   | (Base & { type: 'financeMovement.reverse'; movementId: string; date: string; reason: string })
@@ -435,7 +469,7 @@ export type FinanceImportLineStatus = 'new' | 'duplicate' | 'conflict' | 'invali
 export type FinanceImportAction = 'import' | 'ignore' | 'reconcile';
 export interface FinanceImportCandidate {
   movementId: string | null;
-  /** `manual`: baixa/transferência já registrada (pode ser conciliada); `imported`: outra linha já importada. */
+  /** `manual`: baixa, transferência ou lançamento direto já registrado; `imported`: outra linha importada. */
   origin: 'manual' | 'imported';
   kind: FinanceMovementKind;
   date: string;
@@ -485,7 +519,7 @@ export interface FinanceImportPreview {
 export interface FinanceBalanceCheck {
   statementCents: Cents;
   statementDate: string | null;
-  /** Saldo da conta hoje + linhas novas que seriam importadas (assinadas). */
+  /** Saldo do livro na data informada (incluindo estornos) + linhas novas; decisões de conflito não são presumidas. */
   projectedCents: Cents;
   differenceCents: Cents;
   matches: boolean;

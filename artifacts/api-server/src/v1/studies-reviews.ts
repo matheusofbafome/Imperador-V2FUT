@@ -13,6 +13,8 @@ import type {
   StudiesEvent,
 } from '@imperador/contracts/src/studies';
 import { effectiveStudyConfig, readStudySettings } from './study-settings';
+import { readReviewEligibilityContext, reviewEligibility } from './study-review-eligibility';
+import { effectiveTimeZoneName } from './timezone';
 import { studyPolicy, studyRestDay, studyToday } from './study-calendar';
 import { createFsrsState, advanceFsrsState, fsrsPlannedDate } from './studies-fsrs';
 import {
@@ -26,8 +28,12 @@ import {
   type StudiesExecutionResult,
 } from './studies-storage';
 import type { Queryable } from './read-model';
+import { parseStudyEvaluationInput } from '@imperador/domain';
 
 const evaluationInput = (c: StudyEvaluationInput): StudyEvaluationInput => ({
+  ...(c.sessionId!==undefined?{sessionId:c.sessionId}:{}),
+  ...(c.responses!==undefined?{responses:c.responses}:{}),
+  ...(c.preparation!==undefined?{preparation:c.preparation}:{}),
   subjectId: c.subjectId,
   curriculumId: c.curriculumId,
   referenceId: c.referenceId,
@@ -46,6 +52,7 @@ const evaluationInput = (c: StudyEvaluationInput): StudyEvaluationInput => ({
   ...(c.difficulties ? { difficulties: c.difficulties } : {}),
 });
 const reviewInput = (c: StudyReviewInput): StudyReviewInput => ({
+  ...(c.questionId!==undefined?{questionId:c.questionId}:{}),
   subjectId: c.subjectId,
   referenceId: c.referenceId,
   sessionId: c.sessionId,
@@ -269,7 +276,10 @@ export async function executeStudyEvidence(
       columns: Record<string, unknown> = {},
       eventType: StudiesEvent;
     if (c.type === 'studyEvaluation.create' || c.type === 'studyEvaluation.update') {
-      const input = evaluationInput(c);
+      const input = parseStudyEvaluationInput({...evaluationInput(c),
+        ...(c.responses===undefined&&row?.data.responses!==undefined?{responses:row.data.responses}:{}),
+        ...(c.preparation===undefined&&row?.data.preparation!==undefined?{preparation:row.data.preparation}:{}),
+        ...(c.sessionId===undefined&&row?.data.sessionId!==undefined?{sessionId:row.data.sessionId}:{})});
       // EST-25: prova futura (planned) pode ter data futura; a realizada precisa ter acontecido.
       if (input.phase !== 'planned' && input.performedOn > (await studyToday(tx, owner, now)))
         failStudy('VALIDATION_ERROR', 'A avaliação precisa ter acontecido.');
@@ -291,6 +301,9 @@ export async function executeStudyEvidence(
             'Avaliação e currículo precisam pertencer à mesma matéria.',
           );
       }
+      if(input.sessionId){const session=await studyLoad(tx,owner,'study_sessions',input.sessionId);studyActive(session);if(session.subject_id!==input.subjectId||session.status!=='completed')failStudy('DEPENDENCY_CONFLICT','Vincule uma sessão concluída da mesma matéria; o tempo continua registrado somente nela.');}
+      for(const question of input.responses??[])if(question.activityId){const activity=await studyLoad(tx,owner,'study_activities',question.activityId);studyActive(activity);const curriculum=await studyLoad(tx,owner,'study_curricula',String(activity.curriculum_id));if(curriculum.subject_id!==input.subjectId||(input.curriculumId&&activity.curriculum_id!==input.curriculumId))failStudy('DEPENDENCY_CONFLICT','A questão precisa referenciar uma atividade do currículo e da matéria da avaliação.');}
+      if(row){const linked=(await tx.query<{question_id:string;activity_id:string|null}>(`SELECT data->>'questionId' question_id,data->>'activityId' activity_id FROM study_reviews WHERE owner_id=$1 AND evaluation_id=$2 AND data->>'questionId' IS NOT NULL AND deleted_at IS NULL`,[owner,row.id])).rows;const questions=new Map((input.responses??[]).map(q=>[q.id,q]));if(linked.some(q=>!questions.has(q.question_id)||(q.activity_id&&questions.get(q.question_id)!.activityId!==q.activity_id)))failStudy('DEPENDENCY_CONFLICT','Uma questão tem revisão vinculada. Preserve sua identidade e atividade ao retificar a avaliação.');}
       data = { ...input };
       columns = {
         subject_id: input.subjectId,
@@ -326,12 +339,13 @@ export async function executeStudyEvidence(
     const input = reviewInput(c);
     await reviewDate(tx, owner, input.plannedDate, now);
     await links(tx, owner, input.subjectId, input.referenceId, input.sessionId, input.evaluationId);
+      if(input.questionId){if(!input.evaluationId)failStudy('VALIDATION_ERROR','Escolha a avaliação de origem da questão.');const evaluation=await studyLoad(tx,owner,'study_evaluations',input.evaluationId!);const question=(evaluation.data.responses as Array<{id:string;activityId:string|null}>|undefined)?.find(q=>q.id===input.questionId);if(!question)failStudy('DEPENDENCY_CONFLICT','Questão não encontrada nesta avaliação.');if(input.activityId&&question!.activityId!==input.activityId)failStudy('DEPENDENCY_CONFLICT','A atividade da revisão difere da questão.');}
     if (
       input.evaluationId &&
       (
         await tx.query(
-          "SELECT 1 FROM study_reviews WHERE owner_id=$1 AND scope='pessoal' AND evaluation_id=$2 AND status<>'closed' AND archived_at IS NULL AND deleted_at IS NULL",
-          [owner, input.evaluationId],
+            "SELECT 1 FROM study_reviews WHERE owner_id=$1 AND scope='pessoal' AND evaluation_id=$2 AND (data->>'questionId') IS NOT DISTINCT FROM $3::text AND status<>'closed' AND archived_at IS NULL AND deleted_at IS NULL",
+            [owner, input.evaluationId, input.questionId??null],
         )
       ).rows.length
     )
@@ -433,8 +447,8 @@ export async function executeStudyEvidence(
           ...(review.contentEdits ?? []),
           { at: now.toISOString(), kind: edit, prompt: review.prompt, answer: review.answer },
         ];
-      // Editar uma sugestão de IA é a revisão humana que a valida.
-      if (review.validated === false) review.validated = true;
+      // Only a content edit validates an AI suggestion; deferring its date is not a review.
+      if (review.validated === false && edit !== 'none') review.validated = true;
       if (review.mode === 'fsrs' && !c.prompt.trim() && !c.answer.trim())
         failStudy('VALIDATION_ERROR', 'Cartão FSRS: preencha a pergunta ou o conteúdo (resposta).');
       await reviewDate(tx, owner, c.plannedDate, now);
@@ -455,6 +469,8 @@ export async function executeStudyEvidence(
       const instant = new Date(c.reviewedAt);
       if (instant > now || instant.valueOf() < Date.parse(review.createdAt))
         failStudy('VALIDATION_ERROR', 'O instante real deve estar entre a criação e agora.');
+      const eligibility = reviewEligibility(review, await readReviewEligibilityContext(tx, owner, instant));
+      if (!eligibility.canReview) failStudy('INVALID_STATE', eligibility.message!);
       const prior = (
         await tx.query<{ created_at: Date | string; data: { reviewedAt: string } }>(
           "SELECT data,created_at FROM study_review_logs WHERE owner_id=$1 AND scope='pessoal' AND review_id=$2 ORDER BY (data->>'reviewedAt')::timestamptz DESC,created_at DESC,id DESC LIMIT 1",
@@ -473,7 +489,7 @@ export async function executeStudyEvidence(
         review.fsrs = result.state;
         algorithmLog = result.log;
         review.dueAt = result.state.dueAt;
-        review.plannedDate = fsrsPlannedDate(result.state.dueAt, await studyPolicy(tx, owner));
+        review.plannedDate = fsrsPlannedDate(result.state.dueAt, await studyPolicy(tx, owner), await effectiveTimeZoneName(tx, owner));
       } else {
         if (c.rating !== null)
           failStudy('VALIDATION_ERROR', 'Uma revisão manual não recebe nota de algoritmo.');
@@ -508,8 +524,8 @@ export async function executeStudyEvidence(
   ) {
     const conflict = (
       await tx.query(
-        "SELECT 1 FROM study_reviews WHERE owner_id=$1 AND scope='pessoal' AND evaluation_id=$2 AND id<>$3 AND status<>'closed' AND archived_at IS NULL AND deleted_at IS NULL",
-        [owner, review.evaluationId, review.id],
+        "SELECT 1 FROM study_reviews WHERE owner_id=$1 AND scope='pessoal' AND evaluation_id=$2 AND id<>$3 AND (data->>'questionId') IS NOT DISTINCT FROM $4::text AND status<>'closed' AND archived_at IS NULL AND deleted_at IS NULL",
+        [owner, review.evaluationId, review.id, review.questionId ?? null],
       )
     ).rows;
     if (conflict.length)

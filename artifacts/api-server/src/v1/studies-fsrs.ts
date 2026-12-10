@@ -191,6 +191,6 @@ export async function previewFsrsIntervals(
  * Presentation date only: the computed dueAt is never replaced. L1: fuso e descanso vêm da política
  * salva (calendário único); sem política, nenhum dia é tratado como descanso.
  */
-export function fsrsPlannedDate(dueAt: string, policy: SchedulingPolicy | null = null): string {
-  return fsrsPresentationDate(dueAt, policy);
+export function fsrsPlannedDate(dueAt: string, policy: SchedulingPolicy | null = null, ownerTimeZone?: string | null): string {
+  return fsrsPresentationDate(dueAt, policy, ownerTimeZone);
 }

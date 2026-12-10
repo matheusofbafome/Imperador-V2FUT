@@ -1,7 +1,7 @@
 // EST-24: exportação e importação de flashcards em formatos simples e verificáveis.
 // JSON próprio (versionado) e TSV no estilo "frente<TAB>verso<TAB>etiquetas" (compatível com a
 // importação de texto do Anki). Nada aqui inventa histórico de revisão: cartões importados nascem novos.
-import type { StudyCardType, StudyReview } from '../../contracts/src/studies';
+import type { StudyCardType, StudyReview } from '../../imperador-contracts/src/studies';
 import { DomainError } from './index';
 
 export interface FlashcardDraft {

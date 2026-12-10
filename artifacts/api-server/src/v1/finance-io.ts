@@ -38,6 +38,8 @@ import {
   projectScenario,
   record,
   statementLines,
+  parseCivilDate,
+  sumCents,
 } from '@imperador/domain';
 import { iso, type Queryable } from './read-model';
 import { civil } from './studies-storage';
@@ -85,8 +87,8 @@ export function parseStatementBalance(raw: Record<string, unknown>): { statement
   const date = raw.statementBalanceDate;
   if (cents === undefined || cents === null) return {};
   if (!Number.isSafeInteger(cents) || Math.abs(cents as number) > 999_999_999_999) fail('VALIDATION_ERROR', 'Saldo do extrato: informe um valor em centavos válido.');
-  if (date !== undefined && date !== null && (typeof date !== 'string' || !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T12:00:00Z`)))) fail('VALIDATION_ERROR', 'Data do saldo do extrato: use AAAA-MM-DD.');
-  return { statementBalanceCents: cents as number, statementBalanceDate: (date as string | null | undefined) ?? null };
+  const checkedDate = date == null ? null : parseCivilDate(date, 'statementBalanceDate');
+  return { statementBalanceCents: cents as number, statementBalanceDate: checkedDate };
 }
 async function importAccount(tx: Queryable, owner: string, scope: Scope, accountId: string, lock: boolean): Promise<FinanceAccount> {
   if (lock) await tx.query('SELECT id FROM finance_accounts WHERE owner_id=$1 AND scope=$2 AND id=$3 FOR UPDATE', [owner, scope, accountId]);
@@ -99,6 +101,8 @@ async function importAccount(tx: Queryable, owner: string, scope: Scope, account
 async function classify(tx: Queryable, owner: string, scope: Scope, input: FinanceImportInput, today: string, lock: boolean) {
   const account = await importAccount(tx, owner, scope, input.accountId, lock);
   const parsed = statementLines(input.csv, input.mapping);
+  if (parsed.meta.currency && parsed.meta.currency.toUpperCase() !== account.currency)
+    fail('VALIDATION_ERROR', `A moeda ${parsed.meta.currency} do arquivo difere da moeda ${account.currency} da conta. A importação não converte moedas.`);
   const windowDays = input.matchWindowDays ?? 3;
   const open = await listFinanceObligations(tx, owner, scope, today, 'AND o.cancelled_at IS NULL');
   const valid = parsed.lines.filter((l) => !l.error && l.date && l.date <= today && l.date >= account.openingDate);
@@ -121,17 +125,19 @@ async function classify(tx: Queryable, owner: string, scope: Scope, input: Finan
           tx,
           owner,
           scope,
-          `AND m.account_id=$3 AND m.kind IN ('settlement','transfer') AND m.date BETWEEN $4::date AND $5::date
+          `AND m.account_id=$3 AND m.kind IN ('settlement','transfer','direct') AND m.date BETWEEN $4::date AND $5::date
            AND NOT EXISTS (SELECT 1 FROM finance_import_lines l WHERE l.movement_id=m.id)`,
           [account.id, shiftDay(from, -windowDays), shiftDay(to, windowDays)],
         )
       ).filter((m) => !m.reversedById)
     : [];
-  const externals = new Set(existing.filter((r) => r.external_id).map((r) => r.external_id as string));
-  const groupCount = new Map<string, number>();
+  const externals = new Map(existing.filter((r) => r.external_id).map((r) => [r.external_id as string, r]));
+  const groupCount = new Map<string, Set<string>>();
   for (const r of existing) {
     const key = `${civil(r.date)}|${r.amount_cents}|${r.description_key}`;
-    groupCount.set(key, (groupCount.get(key) ?? 0) + 1);
+    const identities = groupCount.get(key) ?? new Set<string>();
+    identities.add(String(r.fingerprint));
+    groupCount.set(key, identities);
   }
   const ordinals = new Map<string, number>();
   const signed = (m: FinanceMovement) => (m.flow === 'in' ? m.amountCents : -m.amountCents);
@@ -153,18 +159,22 @@ async function classify(tx: Queryable, owner: string, scope: Scope, input: Finan
     };
     const reject = (message: string): Classified => ({ ...base, fingerprint: null, status: 'invalid', message, defaultAction: null, allowed: [] });
     if (l.error) return reject(l.error);
+    if (l.currency && l.currency !== account.currency) return reject(`A moeda ${l.currency} da linha difere da moeda ${account.currency} da conta.`);
     if (l.date! > today) return reject('Data futura: o extrato só registra o que já aconteceu.');
     if (l.date! < account.openingDate) return reject('Data anterior ao saldo inicial da conta.');
     const group = `${l.date}|${l.amountCents}|${l.descriptionKey}`;
     const ordinal = (ordinals.get(group) ?? 0) + 1;
     ordinals.set(group, ordinal);
-    if ((l.externalId && externals.has(l.externalId)) || ordinal <= (groupCount.get(group) ?? 0))
+    const external = l.externalId ? externals.get(l.externalId) : undefined;
+    if (external && (civil(external.date) !== l.date || Number(external.amount_cents) !== l.amountCents || external.description_key !== l.descriptionKey))
+      return { ...base, status: 'conflict', message: 'Identificador externo já registrado com data, valor ou descrição diferente. Confira o registro original.', defaultAction: null, allowed: ['ignore'] };
+    if (external || ordinal <= (groupCount.get(group)?.size ?? 0))
       return {
         ...base,
         status: 'duplicate',
         message: l.externalId && externals.has(l.externalId) ? 'Identificador externo já importado nesta conta.' : 'Mesma data, valor e descrição já importados nesta conta.',
         defaultAction: 'ignore',
-        allowed: ['ignore', 'import'],
+        allowed: external ? ['ignore'] : ['ignore', 'import'],
       };
     const candidates: FinanceImportCandidate[] = [];
     for (const r of existing)
@@ -200,6 +210,7 @@ async function classify(tx: Queryable, owner: string, scope: Scope, input: Finan
   const previewToken = sha(
     JSON.stringify({
       accountId: account.id,
+      accountState: [account.version, account.currency, account.openingCents, account.openingDate, account.balanceCents],
       csv: sha(input.csv),
       mapping: input.mapping,
       windowDays,
@@ -212,23 +223,19 @@ async function classify(tx: Queryable, owner: string, scope: Scope, input: Finan
   let balanceCheck: FinanceBalanceCheck | null = null;
   if (statementCents !== null && statementCents !== undefined) {
     const statementDate = input.statementBalanceCents != null ? (input.statementBalanceDate ?? null) : parsed.meta.balanceDate;
-    const after = statementDate
-      ? Number(
-          (
-            await tx.query<Row>(
-              "SELECT COALESCE(SUM(CASE WHEN flow='in' THEN amount_cents ELSE -amount_cents END),0) AS net FROM finance_movements WHERE owner_id=$1 AND scope=$2 AND account_id=$3 AND date > $4::date",
-              [owner, scope, account.id, statementDate],
-            )
-          ).rows[0]?.net ?? 0,
-        )
-      : 0;
-    const incoming = lines.filter((l) => l.status === 'new' && (!statementDate || l.date! <= statementDate)).reduce((s, l) => s + l.amountCents!, 0);
-    const projectedCents = account.balanceCents - after + incoming;
+    if (statementDate && (statementDate < account.openingDate || statementDate > today))
+      fail('VALIDATION_ERROR', 'A data do saldo do extrato deve estar entre o saldo inicial da conta e hoje.');
+    const net = Number((await tx.query<Row>(
+      "SELECT COALESCE(SUM(CASE WHEN flow='in' THEN amount_cents ELSE -amount_cents END),0) AS net FROM finance_movements WHERE owner_id=$1 AND scope=$2 AND account_id=$3 AND ($4::date IS NULL OR date<=$4::date)",
+      [owner, scope, account.id, statementDate],
+    )).rows[0]?.net ?? 0);
+    const incoming = sumCents(lines.filter((l) => l.status === 'new' && (!statementDate || l.date! <= statementDate)).map((l) => l.amountCents!));
+    const projectedCents = sumCents([account.openingCents, net, incoming]);
     balanceCheck = {
       statementCents,
       statementDate,
       projectedCents,
-      differenceCents: statementCents - projectedCents,
+      differenceCents: sumCents([statementCents, -projectedCents]),
       matches: statementCents === projectedCents,
       source: input.statementBalanceCents != null ? 'user' : 'file',
     };
@@ -398,6 +405,12 @@ export async function undoFinanceImport(
       [id, owner, scope, m.accountId, m.flow === 'in' ? 'out' : 'in', m.amountCents, m.currency, command.date, m.description, m.id, command.reason, operationId, source, now],
     );
   }
+  const obligationIds = [...new Set(targets.flatMap((m) => {
+    const id = m.obligationId ?? m.classification?.obligationId;
+    return id ? [id] : [];
+  }))];
+  if (obligationIds.length)
+    await tx.query('UPDATE finance_obligations SET version=version+1,updated_at=$4 WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[])', [owner, scope, obligationIds, now]);
   await tx.query('UPDATE finance_import_batches SET undone_at=$4,undo_reason=$5,undo_source=$6,undo_operation_id=$7 WHERE owner_id=$1 AND scope=$2 AND id=$3', [
     owner,
     scope,

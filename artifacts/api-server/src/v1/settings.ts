@@ -1,11 +1,15 @@
+import { readTreatmentQueue, readTreatmentHistory } from './treatments';
 // G2 — Configurações transversais do proprietário (perfil, fuso, privacidade de apresentação, canais).
 // Gravação somente pelo executor (recibo idempotente, evento, auditoria com origem). Leitura pura.
 // A visibilidade da Atena continua em atena_settings/atena_allowed: aqui não há cópia dessa política.
 import type { DomainEvent, OperationSource, OwnerSettings, Scope, SettingsCommand } from '@imperador/contracts';
-import { DEFAULT_TIME_ZONE, DomainError, parseHealthExportRequest, parseSearchQuery } from '@imperador/domain';
+import { DEFAULT_TIME_ZONE, DomainError, parseExportModules, parseHealthExportRequest, parseSearchQuery } from '@imperador/domain';
 import { iso, type Queryable } from './read-model';
 import { readSearch } from './search';
 import { buildExport, buildHealthExport } from './export';
+import { previewPortability, previewTrashRestore, readTrash } from './portability';
+import { previewAutomation, readAutomations } from './automations';
+import { readGoals, readWeeklyReview } from './goals';
 
 interface Row {
   display_name: string;
@@ -94,12 +98,30 @@ export async function executeSettings(
 export async function readOwnerData(tx: Queryable, owner: string, scope: Scope, input: unknown, now: Date) {
   const raw = (input ?? {}) as Record<string, unknown>;
   switch (raw.view) {
+    case 'goals':
+      return readGoals(tx, owner, scope, now);
+    case 'weeklyReview':
+      return readWeeklyReview(tx, owner, scope, raw.from === undefined ? {} : { from: raw.from }, now);
+    case 'treatmentQueue':
+      return readTreatmentQueue(tx, owner, scope, now);
+    case 'treatmentHistory':
+      return readTreatmentHistory(tx, owner, scope, raw.taskId);
+    case 'automations':
+      return readAutomations(tx, owner, scope);
+    case 'automationPreview':
+      return previewAutomation(tx, owner, scope, String(raw.id), now);
     case 'settings':
       return readOwnerSettings(tx, owner);
     case 'search':
       return readSearch(tx, owner, scope, parseSearchQuery({ q: raw.q, limit: raw.limit }));
     case 'export':
-      return buildExport(tx, owner, scope, now);
+      return buildExport(tx, owner, scope, now, parseExportModules(raw.modules));
+    case 'portabilityPreview':
+      return previewPortability(tx, owner, scope, raw.file, now);
+    case 'portabilityTrash':
+      return readTrash(tx, owner, scope, raw);
+    case 'portabilityRestorePreview':
+      return previewTrashRestore(tx, owner, scope, String(raw.table ?? ''), String(raw.id ?? ''), now);
     case 'healthExport':
       if (scope !== 'pessoal')
         throw new DomainError('VALIDATION_ERROR', 'A Saúde existe somente no âmbito pessoal.');

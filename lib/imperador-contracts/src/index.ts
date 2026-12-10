@@ -62,6 +62,12 @@ export interface WorkspaceState extends PreparationResourcesState {
   activities: TaskActivity[];
 }
 export type Command =
+  | TreatmentCommand
+  | AdvancedStudiesCommand
+  | GoalCommand
+  | ProjectDevelopmentCommand
+  | AutomationCommand
+  | PortabilityCommand
   | SettingsCommand
   | HealthCommand
   | FocusCommand
@@ -224,6 +230,12 @@ export interface DomainEvent {
   id: string;
   type:
     | SettingsEvent
+    | AdvancedStudiesEvent
+    | PortabilityEvent
+    | TreatmentEvent
+    | GoalEvent
+    | ProjectDevelopmentEvent
+    | AutomationEvent
     | HealthEvent
     | FocusEvent
     | RoutineEvent
@@ -418,5 +430,19 @@ export * from './focus';
 import type { HealthCommand, HealthEvent } from './health';
 export * from './health';
 import type { SettingsCommand, SettingsEvent } from './settings';
+import type { AdvancedStudiesCommand, AdvancedStudiesEvent } from './advanced-studies';
+export * from './advanced-studies';
+import type { PortabilityCommand, PortabilityEvent } from './portability';
+import type { AutomationCommand, AutomationEvent } from './automations';
+import type { GoalCommand, GoalEvent } from './goals';
+import type { ProjectDevelopmentCommand, ProjectDevelopmentEvent } from './project-development';
+export * from './project-development';
+export * from './calendar-interaction';
+export * from './goals';
+export * from './automations';
+export * from './portability';
 export * from './settings';
 export * from './atena';
+
+import type { TreatmentCommand, TreatmentEvent } from './treatments';
+export * from './treatments';

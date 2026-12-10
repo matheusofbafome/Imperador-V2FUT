@@ -114,6 +114,33 @@ export interface StudySessionInput {
   blockId: string | null;
   referenceId: string | null;
   topic: string;
+  /** Vínculos explícitos para estudo de atividade ainda sem bloco planejado. */
+  curriculumId?: string | null;
+  activityIds?: string[];
+  pomodoro?: { focusMinutes: number; breakMinutes: number } | null;
+}
+export interface StudyTaskUpdate {
+  taskId: string;
+  expectedVersion: number;
+  action: 'complete' | 'reopen' | 'progress';
+  note: string;
+  resolveChecklist?: boolean;
+}
+/** Resultado humano; sua gravação não cria tempo nem declara domínio. */
+export interface StudyActivityReportInput {
+  curriculumId: string;
+  expectedVersion: number;
+  activityIds: string[];
+  status: Exclude<StudyActivityStatus, 'unknown'>;
+  performedOn: string;
+  completedPart: string;
+  pendingPart: string;
+  note: string;
+  correctsReportId: string | null;
+  pagesStudied?: number[];
+  rescheduleOn?: string | null;
+  taskUpdates?: StudyTaskUpdate[];
+  sessionId?: string | null;
 }
 export interface StudySegment {
   id: string;
@@ -143,6 +170,15 @@ export interface StudySession extends StudyEntity, StudySessionInput {
   segments: StudySegment[];
   note: string;
   lastCorrectionId: string | null;
+  pausedAt?: string | null;
+  resumedAt?: string | null;
+  /** Falha no resultado preserva a sessão medida; relato e tarefas são atômicos entre si. */
+  outcome?: {
+    status: 'recorded' | 'pending';
+    reportId?: string;
+    error?: { code: string; message: string };
+    request?: StudyActivityReportInput;
+  };
 }
 export interface StudySessionCorrection {
   id: string;
@@ -155,6 +191,9 @@ export interface StudySessionCorrection {
   createdAt: string;
 }
 export interface StudyEvaluationInput {
+  sessionId?: string | null;
+  responses?: import('./advanced-studies').StudyQuestionResponse[];
+  preparation?: import('./advanced-studies').StudyExamPreparation;
   subjectId: string;
   curriculumId: string | null;
   referenceId: string | null;
@@ -184,6 +223,8 @@ export interface StoredFsrsState {
   lastReviewAt: string | null;
 }
 export interface StudyReviewInput {
+  /** One review per question can coexist with the evaluation summary review. */
+  questionId?: string | null;
   /** EST-02: cartão avulso e cartões de sessão de tema livre podem não ter matéria (null). */
   subjectId: string | null;
   referenceId: string | null;
@@ -216,6 +257,14 @@ export interface StudyReviewInterval {
   intervalDays: number;
 }
 export interface StudyReview extends StudyEntity, StudyReviewInput {
+  eligibility?: {
+    canReview: boolean;
+    reason: string | null;
+    message: string | null;
+    serverNow: string;
+    today: string;
+    timezone: string;
+  };
   /** F2: presente quando a revisão foi gerada a partir de uma atividade estudada. */
   activityId?: string | null;
   curriculumId?: string | null;
@@ -308,6 +357,7 @@ export interface StudyReplanBatch {
   curriculumVersion: number;
 }
 export type StudiesCollection =
+  | 'paths'
   | 'materials'
   | 'curricula'
   | 'activities'
@@ -320,7 +370,8 @@ export type StudiesCollection =
   | 'review-logs'
   | 'replans';
 export interface StudiesQuery {
-  collection: StudiesCollection | 'overview';
+  outcomeStatus?: 'pending' | 'recorded';
+  collection: StudiesCollection | 'overview' | 'advanced';
   id?: string;
   subjectId?: string;
   curriculumId?: string;
@@ -346,6 +397,9 @@ export interface StudyPage<T> {
   revision: number;
 }
 export interface StudyOverview {
+  serverNow?: string;
+  today?: string;
+  timezoneEffective?: string;
   revision: number;
   activeSession: StudySession | null;
   materials: number;
@@ -455,6 +509,7 @@ export interface StudyScheduleWarning {
   message: string;
 }
 export type StudiesRecord =
+  | import('./advanced-studies').StudyPath
   | StudyMaterial
   | StudyCurriculum
   | CurriculumActivity
@@ -466,7 +521,7 @@ export type StudiesRecord =
   | StudyReview
   | StudyReviewLog
   | StudyReplanBatch;
-export type StudiesResult = StudyOverview | StudyPage<StudiesRecord>;
+export type StudiesResult = StudyOverview | StudyPage<StudiesRecord> | import('./advanced-studies').AdvancedStudiesOverview;
 type Base = { scope: Scope };
 type Version = Base & { id: string; expectedVersion: number };
 export type StudiesCommand =
@@ -491,21 +546,7 @@ export type StudiesCommand =
         expectedRevision: number;
       })
   | (Version & { type: 'studyCurriculum.undo' })
-  | (Base & {
-      type: 'studyActivity.report';
-      curriculumId: string;
-      expectedVersion: number;
-      activityIds: string[];
-      status: Exclude<StudyActivityStatus, 'unknown'>;
-      performedOn: string;
-      completedPart: string;
-      pendingPart: string;
-      note: string;
-      correctsReportId: string | null;
-      pagesStudied?: number[];
-      /** EST-16: reagenda o restante (blocos sem tarefa) para esta data. Só com status parcial. */
-      rescheduleOn?: string | null;
-    })
+  | (Base & StudyActivityReportInput & { type: 'studyActivity.report' })
   /** Cronograma na matéria: cria (ou agenda) uma atividade e gera a tarefa vinculada. Projeto/programa opcionais. */
   | (Base & {
       type: 'studyActivity.schedule';
@@ -536,7 +577,7 @@ export type StudiesCommand =
         | 'studySession.discard';
     })
   | (Version & { type: 'studySession.confirmRecovery'; seconds: number; note: string })
-  | (Version & { type: 'studySession.finish'; note: string })
+  | (Version & { type: 'studySession.finish'; note: string; outcome?: StudyActivityReportInput })
   /** EST-02: classifica depois (matéria, tópico, tarefa, fonte) sem alterar o tempo registrado. */
   | (Version & {
       type: 'studySession.classify';
@@ -673,7 +714,7 @@ export interface StudyPlanExam {
   unestimatedActivities: number;
   /** Capacidade declarada até a prova, descontados blocos já programados. */
   availableMinutes: number;
-  enough: boolean;
+  enough: boolean | null;
   shortageMinutes: number;
 }
 export interface StudyPlanProposal {

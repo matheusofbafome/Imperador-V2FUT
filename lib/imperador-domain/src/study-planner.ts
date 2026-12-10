@@ -6,7 +6,7 @@ import type {
   StudyPlanProposal,
   StudyPlanSuggestion,
   StudyPlanUnplaced,
-} from '../../contracts/src/studies';
+} from '../../imperador-contracts/src/studies';
 
 export interface PlannerDay {
   date: string;
@@ -128,7 +128,7 @@ export function planStudy(input: {
         remainingMinutes,
         unestimatedActivities: mine.filter((item) => item.estimateMinutes === null).length,
         availableMinutes,
-        enough: availableMinutes >= remainingMinutes,
+        enough: mine.some((item) => item.estimateMinutes === null) ? null : availableMinutes >= remainingMinutes,
         shortageMinutes: Math.max(0, remainingMinutes - availableMinutes),
       };
     })

@@ -5,6 +5,7 @@ dist
 tmp
 out-tsc
 *.tsbuildinfo
+.test-dist/
 .expo
 .expo-shared
 .next
@@ -53,3 +54,10 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+private/
+deliverables/

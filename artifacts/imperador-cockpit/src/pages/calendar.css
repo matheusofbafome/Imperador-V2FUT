@@ -1,0 +1,40 @@
+.c-cal-grid.c-cal-view-day,
+.c-cal-grid.c-cal-view-agenda {
+  grid-template-columns: minmax(0, 1fr);
+}
+.c-cal-hours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+.c-cal-item {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.c-cal-item[draggable="true"] {
+  cursor: grab;
+}
+.c-cal-dayhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.c-cal-dayhead .c-iconbtn {
+  margin-left: auto;
+}
+@media (max-width: 700px) {
+  .c-cal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .c-cal-month > .c-cal-grid:first-child {
+    display: none;
+  }
+  .c-cal-grid.c-cal-view-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

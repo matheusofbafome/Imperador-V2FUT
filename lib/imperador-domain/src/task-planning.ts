@@ -12,7 +12,7 @@ export const emptyTaskPlan = (): TaskPlan => ({
   dependencyIds: [],
 });
 /** Includes the implicit parent -> child completion requirement in cycle detection. */
-export function assertTaskGraph(tasks: readonly Task[]): void {
+export function assertTaskGraph(tasks: readonly Pick<Task, 'id' | 'scope' | 'projectId' | 'parentTaskId' | 'dependencyIds'>[]): void {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const edges = new Map(tasks.map((task) => [task.id, [...task.dependencyIds]]));
   const parents = new Set(tasks.map((task) => task.parentTaskId).filter(Boolean));

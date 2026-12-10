@@ -1,4 +1,6 @@
 import { createServer } from "node:http";
+import { fileURLToPath } from 'node:url';
+import { createFrontendHandler } from './frontend-static';
 import type { AddressInfo } from "node:net";
 import { logger } from "./lib/logger";
 import { createRequestHandler } from "./v1/app";
@@ -21,24 +23,27 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-// Match original .replit behavior: in local/preview mode, use PGlite at V1_DATA_DIR
-// rather than Replit's default DATABASE_URL (which lacks sslmode=verify-full).
+// Local execution binds only to loopback; hosted configuration validates database and auth.
 const effectiveEnv: Record<string, string | undefined> = { ...process.env };
-if ((effectiveEnv.V1_MODE ?? "local") !== "hosted") {
-  delete effectiveEnv.DATABASE_URL;
-  effectiveEnv.V1_DATA_DIR ||= "/tmp/imperador-v1-replit-preview";
+if ((effectiveEnv.V1_MODE ?? 'local') === 'local') {
+  effectiveEnv.V1_WEB_ORIGIN ||= `http://127.0.0.1:${port}`;
 }
 effectiveEnv.V1_API_PORT = String(port);
 
 let config;
 try {
-  config = loadServerConfig(effectiveEnv, "/tmp/imperador-v1-replit-preview");
+  config = loadServerConfig(effectiveEnv, fileURLToPath(new URL('../../../private/imperador-v2-data/', import.meta.url)));
 } catch (error) {
   if (error instanceof ConfigError) {
     logger.error({ err: error }, error.message);
     process.exit(1);
   }
   throw error;
+}
+
+if (config.hosted) {
+  effectiveEnv.MCP_PUBLIC_ORIGIN ||= config.hosted.publicOrigin;
+  process.env.MCP_PUBLIC_ORIGIN ||= config.hosted.publicOrigin;
 }
 
 for (const warning of config.warnings) {
@@ -78,6 +83,7 @@ const filesDir = localLibraryFilesDir(
 const objectStorage = filesDir ? createDiskObjectStorage(filesDir) : undefined;
 
 const server = createServer();
+const frontend = createFrontendHandler(fileURLToPath(new URL('../../imperador-cockpit/dist/public/', import.meta.url)));
 const v1Handler = createRequestHandler(
   {
     store,
@@ -110,7 +116,10 @@ server.on("request", (req, res) => {
     });
     return;
   }
-  v1Handler(req, res);
+  void frontend(req,res).then(handled=>{if(!handled)v1Handler(req,res);}).catch(()=>{
+    if(!res.headersSent)res.writeHead(500,{'Content-Type':'text/plain; charset=utf-8'});
+    res.end('Não foi possível carregar a interface.');
+  });
 });
 
 server.requestTimeout = 15_000;
@@ -163,9 +172,13 @@ process.on("SIGTERM", () => {
   void shutdown();
 });
 
-server.listen(port, "0.0.0.0", () => {
+process.on('message', (message) => {
+  if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'shutdown') void shutdown();
+});
+server.listen(port, config.mode === "hosted" ? "0.0.0.0" : "127.0.0.1", () => {
   logger.info(
     { port, mode: config.mode, database: describeTarget(config.database) },
-    "Imperador V1 API Server listening",
+    "Imperador V2 API Server listening",
   );
+  process.send?.({ type: "ready", port });
 });

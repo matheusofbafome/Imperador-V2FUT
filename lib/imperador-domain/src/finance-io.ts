@@ -105,20 +105,25 @@ export function parseStatementDate(raw: string, order: FinanceDateOrder = 'dmy')
 export function parseStatementAmount(raw: string): Cents {
   let value = raw.trim().replace(/ /g, ' ');
   let negative = false;
+  let signs = 0;
   if (/^\(.*\)$/.test(value)) {
     negative = true;
+    signs++;
     value = value.slice(1, -1);
   }
   value = value.replace(/^(R\$|US\$|\$|€|EUR|BRL|USD)\s*/i, '').replace(/\s*(R\$|€|EUR|BRL|USD)$/i, '').replace(/\s/g, '');
-  if (value.startsWith('+')) value = value.slice(1);
+  if (value.startsWith('+')) { signs++; value = value.slice(1); }
   if (value.endsWith('-')) {
-    negative = !negative;
+    signs++;
+    negative = true;
     value = value.slice(0, -1);
   }
   if (value.startsWith('-')) {
-    negative = !negative;
+    signs++;
+    negative = true;
     value = value.slice(1);
   }
+  if (signs > 1) invalid('Valor com sinais contraditórios: use apenas um indicador de débito ou crédito.');
   if (/^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(value)) value = value.replace(/,/g, '');
   const cents = parseMoneyText(value);
   return negative ? -cents : cents;
@@ -138,6 +143,7 @@ export interface StatementLine {
   description: string;
   descriptionKey: string;
   amountCents: Cents | null;
+  currency: FinanceCurrency | null;
   externalId: string | null;
   /** Identity inside the file: date|amount|description|ordinal (ordinal separates repeated identical lines). */
   identity: string | null;
@@ -329,7 +335,9 @@ export function statementLines(csv: string, mapping: FinanceImportMapping): { co
     const externalRaw = map.externalIdColumn === null ? '' : cell(map.externalIdColumn);
     const externalId = externalRaw ? Array.from(externalRaw).slice(0, 80).join('') : null;
     const raw = Array.from(row.join(format === 'csv' ? (mapping.delimiter === 'tab' ? '\t' : mapping.delimiter) : ' | ').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 1000).join('');
-    const base = { line, description, descriptionKey: statementKey(description), externalId, identity: null, raw };
+    const amountText = split ? `${cell(map.debitColumn!)} ${cell(map.creditColumn!)}` : cell(map.amountColumn!);
+    const currency: FinanceCurrency | null = /R\$|\bBRL\b/i.test(amountText) ? 'BRL' : /€|\bEUR\b/i.test(amountText) ? 'EUR' : /US\$|\bUSD\b/i.test(amountText) ? 'USD' : null;
+    const base = { line, description, descriptionKey: statementKey(description), externalId, identity: null, raw, currency };
     const date = parseStatementDate(cell(map.dateColumn), order);
     if (!date) return { ...base, date: null, amountCents: null, error: order === 'mdy' ? 'Data inválida: use MM/DD/AAAA.' : order === 'ymd' ? 'Data inválida: use AAAA/MM/DD.' : 'Data inválida: use DD/MM/AAAA.' };
     let amountCents: Cents;

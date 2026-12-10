@@ -31,12 +31,29 @@ export function messageOf(error: unknown): string {
 
 export const getSession = () => request<LocalSession>('/api/session');
 
-export function postCommand(csrfToken: string, command: Command) {
-  return request<CommandResult>('/api/commands', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-    body: JSON.stringify({ operationId: crypto.randomUUID(), command }),
-  });
+// Uma resposta perdida não transforma a tentativa seguinte em uma segunda operação.
+// O cache fica apenas na memória desta sessão; jamais é exportado ou registrado em logs.
+const commandAttempts = new Map<string, string>();
+export async function postCommand(csrfToken: string, command: Command) {
+  const key = JSON.stringify([csrfToken, command]);
+  let operationId = commandAttempts.get(key);
+  if (!operationId) {
+    operationId = crypto.randomUUID();
+    if (commandAttempts.size >= 100) commandAttempts.delete(commandAttempts.keys().next().value!);
+    commandAttempts.set(key, operationId);
+  }
+  try {
+    const result = await request<CommandResult>('/api/commands', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({ operationId, command }),
+    });
+    commandAttempts.delete(key);
+    return result;
+  } catch (error) {
+    if (error instanceof RequestError && error.status < 500) commandAttempts.delete(key);
+    throw error;
+  }
 }
 
 export function postJson<T>(csrfToken: string, url: string, body?: unknown) {

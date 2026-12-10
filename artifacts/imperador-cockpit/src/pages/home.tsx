@@ -22,6 +22,7 @@ import { useFocus } from '@/lib/use-focus';
 import { completeCmd, isOpen, projectProgress, sortQueue, taskWhen } from '@/lib/tasks';
 import { fmtMinutes, fmtSeconds, isoDate, scopeLabel } from '@/lib/v1-api';
 import { Empty, ErrorState, Skeleton, Stat, priorityLabel, tones } from '@/components/kit';
+import { AdaptivePlanning } from '@/components/adaptive-planning';
 
 const capState: Record<string, string> = {
   unconfigured: 'Não configurada',
@@ -59,14 +60,15 @@ function fmtClock(minutes: number) {
 export default function Home() {
   const { scope, state, stateQuery, run, post, session } = useV1();
   const [, navigate] = useLocation();
-  const today = isoDate();
   const day = useV1Query<DayOverview>(`/api/v1/day/overview?scope=${scope}`);
-  const cal = useV1Query<CalendarView>(`/api/v1/calendar?scope=${scope}&from=${today}&to=${today}`);
+  const today = day.data?.day ?? isoDate();
+  const cal = useV1Query<CalendarView>(day.data ? `/api/v1/calendar?scope=${scope}&from=${today}&to=${today}` : null);
   const report = useV1Query<FocusReport>(`/api/v1/focus/report?scope=${scope}`);
   const policy = useV1Query<StoredSchedulingPolicy>(`/api/v1/scheduling-policy?scope=pessoal`);
   const atena = useV1Query<AtenaConversation>(`/api/atena/messages?scope=${scope}`);
   const focus = useFocus();
   const [filter, setFilter] = useState<'all' | 'high'>('all');
+  const [planningOpen, setPlanningOpen] = useState(false);
 
   const projectName = (id: string | null) => state?.projects.find((p) => p.id === id)?.name ?? 'Avulsa';
   const openTasks = useMemo(() => sortQueue((state?.tasks ?? []).filter(isOpen)), [state]);
@@ -128,6 +130,8 @@ export default function Home() {
           <p>{day.data ? `${day.data.pendingTotal} pendências relevantes · ${capState[day.data.capacity.state]}` : 'Lendo o seu dia...'}</p>
         </div>
         <div className="c-pagehead-actions">
+          <Link className="c-secondary" href="/atividade?tab=review">Revisão e metas</Link>
+          <button className="c-secondary" disabled={!day.data} onClick={() => setPlanningOpen(true)} data-testid="button-open-planning"><CalendarDays size={14} /> Planejar dia e semana</button>
           <button className="c-primary" onClick={() => navigate('/tarefas?nova=1')} data-testid="button-new-task-home"><Plus size={14} /> Nova tarefa</button>
         </div>
       </div>
@@ -388,6 +392,7 @@ export default function Home() {
           </article>
         </aside>
       </section>
+      {planningOpen && day.data && <AdaptivePlanning key={scope} today={day.data.day} configured={day.data.policyConfigured} onClose={() => setPlanningOpen(false)} />}
     </>
   );
 }

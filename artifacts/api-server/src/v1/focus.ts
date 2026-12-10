@@ -92,8 +92,8 @@ const bucket = (totals: ReturnType<typeof emptyTotals>, kind: FocusSegmentKind, 
 const activeStudy = async (tx: Queryable, owner: string) =>
   (await tx.query("SELECT 1 FROM study_sessions WHERE owner_id=$1 AND status IN ('active','paused','recovery_required') AND deleted_at IS NULL", [owner])).rows.length > 0;
 const activeStudyRef = async (tx: Queryable, owner: string) => {
-  const row = (await tx.query<{ id: string; version: number }>("SELECT id, version FROM study_sessions WHERE owner_id=$1 AND status IN ('active','paused','recovery_required') AND deleted_at IS NULL", [owner])).rows[0];
-  return row ? { id: row.id, version: row.version } : null;
+  const row = (await tx.query<{ id: string; version: number; status: 'active' | 'paused' | 'recovery_required' }>("SELECT id, version, status FROM study_sessions WHERE owner_id=$1 AND status IN ('active','paused','recovery_required') AND deleted_at IS NULL", [owner])).rows[0];
+  return row ? { id: row.id, version: row.version, status: row.status } : null;
 };
 const checkDate = (value: unknown, label: string, field = 'date') => {
   const parsed = parseCivilDate(value ?? null, field);
@@ -111,6 +111,7 @@ export async function readFocus(tx: Queryable, owner: string, scope: Scope, inpu
       const studyActive = await activeStudy(tx, owner);
       return {
         execution: row && row.scope === scope ? executionOf(row, nowIso) : null,
+        focus: row ? { id: row.id as string, scope: row.scope as Scope, version: row.version as number } : null,
         otherScope: Boolean(row && row.scope !== scope),
         studySession: studyActive,
         study: studyActive ? await activeStudyRef(tx, owner) : null,
@@ -131,7 +132,7 @@ export async function readFocus(tx: Queryable, owner: string, scope: Scope, inpu
       if (to < from) fail('VALIDATION_ERROR', 'O fim do período vem antes do início.');
       if (addDays(from, MAX_REPORT_DAYS - 1) < to) fail('VALIDATION_ERROR', `Consulte no máximo ${MAX_REPORT_DAYS} dias por vez.`);
       const filters: string[] = [];
-      const params: unknown[] = [owner, scope, addDays(from, -1), to];
+      const params: unknown[] = [owner, scope, from, to, `${addDays(from, -1)}T00:00:00Z`, `${addDays(to, 2)}T00:00:00Z`];
       const uuid = (value: unknown) => (typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value.toLowerCase() : fail('VALIDATION_ERROR', 'Identificador inválido.'));
       if (q.projectId !== undefined) (params.push(uuid(q.projectId)), filters.push(`AND t.project_id=$${params.length}`));
       if (q.taskId !== undefined) (params.push(uuid(q.taskId)), filters.push(`AND e.task_id=$${params.length}`));
@@ -140,12 +141,15 @@ export async function readFocus(tx: Queryable, owner: string, scope: Scope, inpu
         params.push(q.activity);
         filters.push(`AND e.activity=$${params.length}`);
       }
-      // FOC-06: um dia antes do início cobre sessões que atravessam a meia-noite; cada trecho é cortado nos dias civis.
+      // Inclui qualquer sessão que cruza o período, mesmo iniciada vários dias antes.
+      // As margens UTC só selecionam candidatas; a divisão abaixo usa os dias civis exatos.
       const rows = (
         await tx.query<Row>(
           `SELECT e.*, t.title AS task_title, t.project_id AS task_project, t.estimate_minutes AS task_estimate
            FROM focus_executions e LEFT JOIN tasks t ON t.owner_id=e.owner_id AND t.scope=e.scope AND t.id=e.task_id
-           WHERE e.owner_id=$1 AND e.scope=$2 AND e.status='finished' AND e.date BETWEEN $3::date AND $4::date ${filters.join(' ')}
+           WHERE e.owner_id=$1 AND e.scope=$2 AND e.status='finished'
+           AND ((e.manual AND e.date BETWEEN $3::date AND $4::date)
+             OR (NOT e.manual AND e.ended_at >= $5::timestamptz AND e.started_at < $6::timestamptz)) ${filters.join(' ')}
            ORDER BY e.started_at DESC`,
           params,
         )

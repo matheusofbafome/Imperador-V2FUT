@@ -92,7 +92,7 @@ async function shutdown() {
       server.close((error) => (error ? reject(error) : resolve())),
     );
     await store.close();
-    if (process.connected) process.disconnect();
+    if (process.connected) process.disconnect?.();
   })();
   await ending;
 }

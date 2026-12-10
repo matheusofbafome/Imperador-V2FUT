@@ -4,6 +4,8 @@ export type TaskWorkflowState =
   'inbox' | 'open' | 'in_progress' | 'waiting' | 'completed' | 'cancelled';
 export type TaskDueKind = 'unspecified' | 'target' | 'external';
 export interface TaskDetails {
+  /** Observações de contexto; não registram execução nem mudam a situação. */
+  notes?: string;
   waitingReason: string;
   dueKind: TaskDueKind;
   dueSource: string;

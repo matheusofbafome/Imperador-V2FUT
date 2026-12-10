@@ -11,11 +11,12 @@ import type {
   StudySessionInput,
   StudyActivityKind,
   StudyOutlineItem,
-} from '../../contracts/src/studies';
+} from '../../imperador-contracts/src/studies';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { requiredDueDate } from './followups';
 import { parseCivilDate } from './task-planning';
 import { parseTaskTime } from './task-depth';
+import { parseQuestionResponses, parseExamPreparation } from './advanced-studies';
 
 const fail = (message: string): never => {
   throw new DomainError('VALIDATION_ERROR', message);
@@ -177,26 +178,37 @@ export function parseStudyCurriculumInput(value: unknown): StudyCurriculumInput 
   };
 }
 export function parseStudySessionInput(value: unknown): StudySessionInput {
-  const r = record(value, ['subjectId', 'topic'], ['taskId', 'blockId', 'referenceId']);
+  const r = record(value, ['subjectId', 'topic'], ['taskId', 'blockId', 'referenceId', 'curriculumId', 'activityIds', 'pomodoro']);
   const subjectId = r.subjectId === null || r.subjectId === '' ? null : parseId(r.subjectId),
     taskId = nullableId(r.taskId),
     blockId = nullableId(r.blockId);
   // L1: uma sessão de estudo livre dispensa matéria, mas tarefa/bloco exigem a matéria para ancorar o vínculo.
-  if (!subjectId && (taskId || blockId))
+  if (!subjectId && (taskId || blockId || r.curriculumId || (Array.isArray(r.activityIds) && r.activityIds.length)))
     fail('Escolha uma matéria para vincular a tarefa ou o bloco.');
+  let pomodoro: StudySessionInput['pomodoro'];
+  if (r.pomodoro != null) {
+    const config = record(r.pomodoro, ['focusMinutes', 'breakMinutes']);
+    const focusMinutes = integer(config.focusMinutes, 'Minutos de foco', 1);
+    const breakMinutes = integer(config.breakMinutes, 'Minutos de pausa', 1);
+    if (focusMinutes > 240 || breakMinutes > 120) fail('Revise a duração do ciclo de estudo.');
+    pomodoro = { focusMinutes, breakMinutes };
+  }
   return {
     subjectId,
     taskId,
     blockId,
     referenceId: nullableId(r.referenceId),
     topic: text(r.topic, 'Tópico', 200, true),
+    ...(r.curriculumId !== undefined ? { curriculumId: nullableId(r.curriculumId) } : {}),
+    ...(r.activityIds !== undefined ? { activityIds: ids(r.activityIds) } : {}),
+    ...(r.pomodoro !== undefined ? { pomodoro: pomodoro ?? null } : {}),
   };
 }
 export function parseStudyEvaluationInput(value: unknown): StudyEvaluationInput {
   const r = record(
     value,
     ['subjectId', 'title', 'performedOn', 'result'],
-    ['curriculumId', 'referenceId', 'evidence', 'score', 'maxScore', 'reviewTopics', 'phase', 'kind', 'topicWeights', 'targetScore', 'questions', 'correct', 'difficulties'],
+    ['curriculumId', 'referenceId', 'evidence', 'score', 'maxScore', 'reviewTopics', 'phase', 'kind', 'topicWeights', 'targetScore', 'questions', 'correct', 'difficulties', 'sessionId', 'responses', 'preparation'],
   );
   const phase = r.phase === undefined ? 'done' : String(r.phase);
   if (phase !== 'planned' && phase !== 'done') fail('Fase da avaliação inválida.');
@@ -208,8 +220,15 @@ export function parseStudyEvaluationInput(value: unknown): StudyEvaluationInput 
       return fail(`${label} deve ser um inteiro não negativo.`);
     return value;
   };
-  const questions = count(r.questions, 'Questões'),
+  let questions = count(r.questions, 'Questões'),
     correct = count(r.correct, 'Acertos');
+  const responses=parseQuestionResponses(r.responses),preparation=parseExamPreparation(r.preparation);
+  if(responses?.length){
+    const graded=responses.filter(q=>q.correct!==null),right=graded.filter(q=>q.correct).length;
+    if(questions!==null&&(questions!==graded.length||correct!==right))fail('Os totais devem corresponder às questões corrigidas.');
+    questions=graded.length||null;correct=graded.length?right:null;
+    if(phase==='planned'&&responses.some(q=>q.correct!==null||q.answer.trim()))fail('Uma prova futura ainda não tem respostas nem correções.');
+  }
   if ((questions === null) !== (correct === null)) fail('Informe questões e acertos juntos.');
   if (questions !== null && correct! > questions) fail('Acertos não podem exceder as questões.');
   if (phase === 'planned' && (r.score != null || r.maxScore != null || questions !== null))
@@ -253,6 +272,9 @@ export function parseStudyEvaluationInput(value: unknown): StudyEvaluationInput 
     score: score as number | null,
     maxScore: maxScore as number | null,
     reviewTopics: text(r.reviewTopics ?? '', 'Tópicos de revisão', 2000, false),
+    ...(r.sessionId!==undefined?{sessionId:nullableId(r.sessionId)}:{}),
+    ...(responses!==undefined?{responses}:{}),
+    ...(preparation?{preparation}:{}),
     ...(phase === 'planned' ? { phase: 'planned' as const } : {}),
     ...(r.kind ? { kind: r.kind as 'exam' | 'mock' | 'quiz' } : {}),
     ...(topicWeights ? { topicWeights } : {}),
@@ -265,7 +287,7 @@ export function parseStudyReviewInput(value: unknown): StudyReviewInput {
   const r = record(
     value,
     ['subjectId', 'mode', 'title', 'plannedDate'],
-    ['referenceId', 'sessionId', 'evaluationId', 'prompt', 'answer', 'cardType', 'activityId', 'tags', 'origin'],
+    ['referenceId', 'sessionId', 'evaluationId', 'prompt', 'answer', 'cardType', 'activityId', 'tags', 'origin', 'questionId'],
   );
   if (r.mode !== 'manual' && r.mode !== 'fsrs') fail('Escolha revisão manual ou FSRS.');
   const cardType = r.cardType === undefined ? undefined : String(r.cardType);
@@ -295,6 +317,7 @@ export function parseStudyReviewInput(value: unknown): StudyReviewInput {
     referenceId: nullableId(r.referenceId),
     sessionId: nullableId(r.sessionId),
     evaluationId: nullableId(r.evaluationId),
+    ...(r.questionId!==undefined?{questionId:nullableId(r.questionId)}:{}),
     mode: r.mode as 'manual' | 'fsrs',
     title: text(r.title, 'Revisão', 200, true),
     prompt,
@@ -453,7 +476,7 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
     case 'studyActivity.report': {
       const v = parse(
         ['curriculumId', 'expectedVersion', 'activityIds', 'status', 'performedOn'],
-        ['completedPart', 'pendingPart', 'note', 'correctsReportId', 'pagesStudied', 'rescheduleOn'],
+        ['completedPart', 'pendingPart', 'note', 'correctsReportId', 'pagesStudied', 'rescheduleOn', 'taskUpdates', 'sessionId'],
         false,
       );
       const rescheduleOn = raw.rescheduleOn == null ? null : requiredDueDate(raw.rescheduleOn);
@@ -469,6 +492,24 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
         (raw.status === 'not_done' && completedPart)
       )
         fail('As partes precisam corresponder ao relato.');
+      const taskUpdates = raw.taskUpdates === undefined ? undefined : (() => {
+        if (!Array.isArray(raw.taskUpdates) || raw.taskUpdates.length > 100) return fail('Revise as tarefas do relato.');
+        const updates = raw.taskUpdates.map((item) => {
+          const r = record(item, ['taskId', 'expectedVersion', 'action', 'note'], ['resolveChecklist']);
+          if (!['complete', 'reopen', 'progress'].includes(String(r.action))) fail('Decisão de tarefa inválida.');
+          if ((r.action === 'complete' && raw.status !== 'done') || (r.action === 'reopen' && raw.status !== 'not_done') || (r.action === 'progress' && raw.status !== 'partial'))
+            fail('A decisão da tarefa precisa corresponder ao resultado informado.');
+          if (r.resolveChecklist !== undefined && (typeof r.resolveChecklist !== 'boolean' || r.action !== 'complete'))
+            fail('A confirmação do checklist só vale para conclusão explícita.');
+          return {
+            taskId: parseId(r.taskId), expectedVersion: integer(r.expectedVersion, 'Versão da tarefa', 1),
+            action: r.action as 'complete' | 'reopen' | 'progress', note: text(r.note, 'Observação da tarefa', 2000, false),
+            ...(r.resolveChecklist !== undefined ? { resolveChecklist: r.resolveChecklist as boolean } : {}),
+          };
+        });
+        if (new Set(updates.map((u) => u.taskId)).size !== updates.length) fail('Uma tarefa só pode ter uma decisão no relato.');
+        return updates;
+      })();
       out = {
         ...v,
         curriculumId: parseId(raw.curriculumId),
@@ -481,6 +522,8 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
         correctsReportId: nullableId(raw.correctsReportId),
         ...(raw.pagesStudied !== undefined ? { pagesStudied: pages(raw.pagesStudied) } : {}),
         ...(rescheduleOn ? { rescheduleOn } : {}),
+        ...(taskUpdates !== undefined ? { taskUpdates } : {}),
+        ...(raw.sessionId !== undefined ? { sessionId: nullableId(raw.sessionId) } : {}),
       };
       break;
     }
@@ -520,11 +563,14 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
           'taskId',
           'blockId',
           'referenceId',
+          'curriculumId',
+          'activityIds',
+          'pomodoro',
           ...(type.endsWith('.record') ? ['note'] : []),
         ];
       const v = parse(fields, optional, false),
         session = parseStudySessionInput(
-          pick(raw, ['subjectId', 'topic', 'taskId', 'blockId', 'referenceId']),
+          pick(raw, ['subjectId', 'topic', 'taskId', 'blockId', 'referenceId', 'curriculumId', 'activityIds', 'pomodoro']),
         );
       const seconds = type.endsWith('.record') ? integer(raw.seconds, 'Segundos', 1) : 0;
       if (seconds > 86400) fail('Registre até um dia por sessão.');
@@ -555,9 +601,21 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
       };
       break;
     }
-    case 'studySession.finish':
-      out = { ...parse([], ['note']), note: text(raw.note ?? '', 'Observação', 2000, false) };
+    case 'studySession.finish': {
+      const v = parse([], ['note', 'outcome']);
+      let outcome;
+      if (raw.outcome !== undefined) {
+        if (!raw.outcome || typeof raw.outcome !== 'object' || Array.isArray(raw.outcome)) fail('Informe o resultado de estudo.');
+        const fields = raw.outcome as Record<string, unknown>;
+        if ('type' in fields || 'scope' in fields) fail('O resultado usa o mesmo âmbito da sessão.');
+        const parsed = parseStudiesCommand({ ...fields, type: 'studyActivity.report', scope });
+        if (parsed?.type !== 'studyActivity.report') fail('Resultado de estudo inválido.');
+        const { type: _type, scope: _scope, ...report } = parsed!;
+        outcome = report;
+      }
+      out = { ...v, note: text(raw.note ?? '', 'Observação', 2000, false), ...(outcome ? { outcome } : {}) };
       break;
+    }
     case 'studySession.confirmRecovery':
     case 'studySession.correct': {
       const correction = type.endsWith('.correct'),
@@ -581,14 +639,14 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
       out = input(
         parseStudyEvaluationInput,
         ['subjectId', 'title', 'performedOn', 'result'],
-        ['curriculumId', 'referenceId', 'evidence', 'score', 'maxScore', 'reviewTopics', 'phase', 'kind', 'topicWeights', 'targetScore', 'questions', 'correct', 'difficulties'],
+        ['curriculumId', 'referenceId', 'evidence', 'score', 'maxScore', 'reviewTopics', 'phase', 'kind', 'topicWeights', 'targetScore', 'questions', 'correct', 'difficulties', 'sessionId', 'responses', 'preparation'],
       );
       break;
     case 'studyReview.create':
       out = input(
         parseStudyReviewInput,
         ['subjectId', 'mode', 'title', 'plannedDate'],
-        ['referenceId', 'sessionId', 'evaluationId', 'prompt', 'answer', 'cardType', 'activityId', 'tags', 'origin'],
+        ['referenceId', 'sessionId', 'evaluationId', 'prompt', 'answer', 'cardType', 'activityId', 'tags', 'origin', 'questionId'],
       );
       break;
     case 'studyReview.update':
@@ -692,6 +750,7 @@ export function parseStudiesQuery(value: unknown): StudiesQuery {
       'from',
       'to',
       'due',
+      'outcomeStatus',
       'archived',
       'pageSize',
       'cursor',
@@ -699,6 +758,8 @@ export function parseStudiesQuery(value: unknown): StudiesQuery {
   );
   const collections = [
     'overview',
+    'advanced',
+    'paths',
     'materials',
     'curricula',
     'activities',
@@ -739,6 +800,10 @@ export function parseStudiesQuery(value: unknown): StudiesQuery {
   if (r.due !== undefined) {
     if (r.due !== 'now' && r.due !== 'later') fail('Filtro de vencimento inválido.');
     result.due = r.due as 'now' | 'later';
+  }
+  if (r.outcomeStatus !== undefined) {
+    if (r.collection !== 'sessions' || !['pending', 'recorded'].includes(String(r.outcomeStatus))) fail('O filtro de resultado pertence às sessões.');
+    result.outcomeStatus = r.outcomeStatus as 'pending' | 'recorded';
   }
   if (result.from && result.to && result.from > result.to)
     fail('O fim deve ser posterior ao início.');

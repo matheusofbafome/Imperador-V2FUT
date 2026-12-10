@@ -11,6 +11,8 @@
 // Autenticação: cabeçalhos `Authorization: Bearer <chave>` e `apikey: <chave>`.
 import { assertObjectKey, type ObjectStat, type ObjectStorage, type StoredObject } from './object-storage';
 
+type FetchBody = NonNullable<Parameters<typeof fetch>[1]>['body'];
+
 export interface SupabaseStorageOptions {
   /** Origem https do projeto (ex.: https://<referencia>.supabase.co). */
   url: string;
@@ -58,7 +60,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): ObjectSt
       .split('/')
       .map((segment) => encodeURIComponent(segment))
       .join('/');
-  const call = async (method: string, path: string, init: { body?: BodyInit; headers?: Record<string, string> } = {}) => {
+  const call = async (method: string, path: string, init: { body?: FetchBody; headers?: Record<string, string> } = {}) => {
     try {
       return await doFetch(`${origin}/storage/v1/${path}`, {
         method,
@@ -98,7 +100,7 @@ export function createSupabaseStorage(options: SupabaseStorageOptions): ObjectSt
       if (typeof contentType !== 'string' || !CONTENT_TYPE.test(contentType))
         throw new ObjectStorageError('Tipo de conteúdo inválido.');
       const response = await call('POST', `object/${bucket}/${path}`, {
-        body: bytes as unknown as BodyInit,
+        body: bytes as FetchBody,
         headers: { 'content-type': contentType, 'x-upsert': 'true', 'cache-control': 'no-store' },
       });
       await response.body?.cancel().catch(() => undefined);

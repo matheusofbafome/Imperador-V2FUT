@@ -11,8 +11,8 @@ import type {
   StudySession,
   StudyWeeklySlot,
 } from '@imperador/contracts';
-import { civilWeekday, policyToday } from '@imperador/domain/src/rest-calendar';
-import { studyRestDay, shiftDay } from './study-calendar';
+import { civilWeekday } from '@imperador/domain/src/rest-calendar';
+import { studyRestDay, studyToday, shiftDay } from './study-calendar';
 import { learningScheduleConflicts, type ScheduleConflictKind } from './study-schedule';
 import type { Queryable } from './read-model';
 
@@ -70,7 +70,7 @@ export async function readStudyAgenda(
   activeSession: StudySession | null,
 ): Promise<StudyAgenda> {
   const refs = await subjectRefs(tx, owner);
-  const today = policyToday(policy, new Date(now)),
+  const today = await studyToday(tx, owner, now),
     tomorrow = shiftDay(today, 1),
     // EST-01: a semana (hoje + 6 dias) alimenta a visão Semana; Hoje e Amanhã seguem como antes.
     days = Array.from({ length: 7 }, (_, offset) => shiftDay(today, offset));
@@ -266,14 +266,20 @@ export async function readStudyAgenda(
     }
   }
 
-  if (activeSession)
+  if (activeSession) {
+    const currentDay = byDay.get(today)!;
+    const samePlan = (planned: StudyAgendaItem) =>
+      Boolean((activeSession.blockId && planned.blockId === activeSession.blockId) || (activeSession.taskId && planned.taskId === activeSession.taskId));
+    const planned = currentDay.find(samePlan);
+    byDay.set(today, currentDay.filter((entry) => !samePlan(entry)));
     byDay.get(today)!.unshift(
-      item('session', activeSession.id, activeSession.subjectId, activeSession.topic, null, null, {
+      item('session', activeSession.id, activeSession.subjectId, activeSession.topic, planned?.time ?? null, planned?.minutes ?? null, {
         blockId: activeSession.blockId,
         sessionId: activeSession.id,
         taskId: activeSession.taskId,
       }),
     );
+  }
 
   const order: Record<StudyAgendaItem['kind'], number> = { session: 0, block: 1, plan: 2, review: 3 };
   const dayOf = (date: string): StudyAgendaDay => ({

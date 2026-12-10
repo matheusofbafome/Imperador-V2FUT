@@ -6,7 +6,7 @@ import type {
   KnowledgeListQuery,
   KnowledgeQuery,
   KnowledgeSyncPackage,
-} from '../../contracts/src/knowledge';
+} from '../../imperador-contracts/src/knowledge';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { parseReferenceInput } from './preparation-resources';
 import { parseCivilDate } from './task-planning';

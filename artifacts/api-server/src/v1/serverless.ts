@@ -71,8 +71,11 @@ export function restoreOriginalUrl(rawUrl: string | undefined): string {
   return `${pathname}${query ? `?${query}` : ''}`;
 }
 
-function replyJson(response: ServerResponse, status: number, body: Record<string, string>) {
-  if (response.headersSent) return response.end();
+function replyJson(response: ServerResponse, status: number, body: Record<string, string>): void {
+  if (response.headersSent) {
+    response.end();
+    return;
+  }
   const payload = JSON.stringify(body);
   response.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',

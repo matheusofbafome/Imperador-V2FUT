@@ -1,15 +1,18 @@
+run = "corepack pnpm run start:replit"
 modules = ["nodejs-24", "python-base-3.13"]
 
 [deployment]
 router = "application"
-deploymentTarget = "autoscale"
+build = "corepack pnpm run build:replit"
+run = "corepack pnpm run start:replit"
+deploymentTarget = "vm"
+
+[deployment.database]
+replitManagedMigrations = false
 
 [deployment.postBuild]
 args = ["pnpm", "store", "prune"]
 env = { "CI" = "true" }
-
-[workflows]
-runButton = "Project"
 
 [agent]
 stack = "PNPM_WORKSPACE"

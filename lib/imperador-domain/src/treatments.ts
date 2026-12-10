@@ -1,0 +1,81 @@
+import type {
+  TreatmentCommand,
+  TreatmentNotes,
+  TreatmentStatus,
+} from "@imperador/contracts";
+import {
+  DomainError,
+  integer,
+  parseCivilDate,
+  parseId,
+  parseScope,
+  record,
+  text,
+} from "./index";
+export const isTreatment = (c: { type: string }): c is TreatmentCommand =>
+  c.type === "treatment.save";
+export function parseTreatmentCommand(value: unknown): TreatmentCommand | null {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !isTreatment(value as { type: string })
+  )
+    return null;
+  const r = record(value, [
+    "type",
+    "scope",
+    "taskId",
+    "date",
+    "expectedVersion",
+    "taskVersion",
+    "status",
+    "notes",
+    "confirmed",
+  ]);
+  const n = record(r.notes, [
+    "observation",
+    "blockers",
+    "decision",
+    "evidence",
+    "nextStep",
+    "result",
+  ]);
+  if (
+    !["draft", "skipped", "treated"].includes(String(r.status)) ||
+    typeof r.confirmed !== "boolean"
+  )
+    throw new DomainError(
+      "VALIDATION_ERROR",
+      "Estado ou confirmação inválidos.",
+    );
+  const date = parseCivilDate(r.date, "Data");
+  if (!date)
+    throw new DomainError("VALIDATION_ERROR", "Informe a data de tratamento.");
+  const notes = Object.fromEntries(
+    Object.entries(n).map(([k, v]) => [k, text(v, k, 4000, false)]),
+  ) as unknown as TreatmentNotes;
+  for (const key of [
+    "observation",
+    "blockers",
+    "decision",
+    "evidence",
+    "nextStep",
+    "result",
+  ] as const)
+    if (typeof notes[key] !== "string")
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Informe os campos do prontuário.",
+      );
+  return {
+    type: "treatment.save",
+    scope: parseScope(r.scope),
+    taskId: parseId(r.taskId, "Tarefa"),
+    date,
+    expectedVersion: integer(r.expectedVersion, "Versão do tratamento", 0),
+    taskVersion: integer(r.taskVersion, "Versão da tarefa", 1),
+    status: r.status as TreatmentStatus,
+    notes,
+    confirmed: r.confirmed,
+  };
+}

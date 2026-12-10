@@ -190,6 +190,7 @@ export type ReplanSkipReason =
   | 'NOT_FOUND'
   | 'CLOSED'
   | 'WAITING'
+  | 'FIXED_PLANNING'
   | 'BLOCKED'
   | 'STUDY_LINKED'
   | 'BEYOND_EXTERNAL_DEADLINE'
@@ -215,8 +216,8 @@ export interface ReplanPreview {
 }
 export interface DayPlanBatchItem {
   taskId: string;
-  before: { plannedDate: string | null; plannedTime: string | null; version: number };
-  after: { plannedDate: string | null; plannedTime: string | null; version: number };
+  before: { plannedDate: string | null; plannedTime: string | null; version: number; planningFlexible?: boolean };
+  after: { plannedDate: string | null; plannedTime: string | null; version: number; planningFlexible?: boolean };
 }
 export interface DayPlanBatch {
   id: string;

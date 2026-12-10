@@ -89,6 +89,8 @@ export interface CalendarConflict {
 export type ProposalReason =
   | 'NO_ESTIMATE'
   | 'NO_WINDOW'
+  | 'UNKNOWN_CAPACITY'
+  | 'FIXED_PLANNING'
   | 'BEYOND_DEADLINE'
   | 'REST_DAY'
   | 'BLOCKED'
@@ -112,4 +114,5 @@ export interface PlanProposal {
   items: PlanProposalItem[];
   unplaced: Array<{ taskId: string; title: string; reason: ProposalReason; missingMinutes: number | null }>;
   fingerprint: string;
+  days: Array<{ capacity: import('./day-plan').DayCapacity; proposedMinutes: number }>;
 }

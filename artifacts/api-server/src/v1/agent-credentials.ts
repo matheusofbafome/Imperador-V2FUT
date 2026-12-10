@@ -39,7 +39,6 @@ export interface DotCredentialIssueInput {
 }
 
 function normalizeScopes(scopes: unknown): string[] {
-  if (scopes === undefined) return ['pessoal', 'profissional'];
   if (!Array.isArray(scopes) || scopes.length === 0 || scopes.length > DOT_SCOPES.length)
     throw new DomainError('VALIDATION_ERROR', 'Escopos devem ser uma lista de "pessoal" e/ou "profissional".');
   const unique = [...new Set(scopes.map((s) => String(s)))];
@@ -49,7 +48,6 @@ function normalizeScopes(scopes: unknown): string[] {
 }
 
 function normalizeGrants(grants: unknown): string[] {
-  if (grants === undefined) return [DOT_FULL_GRANT];
   if (!Array.isArray(grants) || grants.length === 0 || grants.length > 40)
     throw new DomainError('VALIDATION_ERROR', 'Permissões devem ser uma lista não vazia de "módulo" ou "módulo:ação".');
   const unique = [...new Set(grants.map((g) => String(g)))];

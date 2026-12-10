@@ -170,7 +170,7 @@ export async function readTasks(tx: Queryable, ownerId: string, scope: Scope): P
     t.created_at AS "createdAt", t.updated_at AS "updatedAt", t.priority, to_char(t.due_date,'YYYY-MM-DD') AS "dueDate",
     t.study_subject_id AS "studySubjectId",t.study_program_id AS "studyProgramId",to_char(t.study_occurrence_date,'YYYY-MM-DD') AS "studyOccurrenceDate",
     t.estimate_minutes AS "estimateMinutes", t.parent_task_id AS "parentTaskId",
-    t.waiting_reason AS "waitingReason", t.due_kind AS "dueKind", t.due_source AS "dueSource", t.due_time AS "dueTime", to_char(t.planned_date,'YYYY-MM-DD') AS "plannedDate", t.planned_time AS "plannedTime", t.planning_flexible AS "planningFlexible", t.rest_day_exception AS "restDayException", t.archived_at AS "archivedAt",
+    t.notes, t.waiting_reason AS "waitingReason", t.due_kind AS "dueKind", t.due_source AS "dueSource", t.due_time AS "dueTime", to_char(t.planned_date,'YYYY-MM-DD') AS "plannedDate", t.planned_time AS "plannedTime", t.planning_flexible AS "planningFlexible", t.rest_day_exception AS "restDayException", t.archived_at AS "archivedAt",
     ARRAY(SELECT d.depends_on_id FROM task_dependencies d WHERE d.owner_id=t.owner_id AND d.scope=t.scope AND d.task_id=t.id ORDER BY d.depends_on_id) AS "dependencyIds"
     FROM tasks t WHERE t.owner_id=$1 AND t.scope=$2 AND t.deleted_at IS NULL ORDER BY t.project_id,t.position,t.id`,
       [ownerId, scope],

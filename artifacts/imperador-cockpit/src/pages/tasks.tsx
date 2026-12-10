@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  Command,
   Followup,
   FollowupCheckAction,
   FollowupCheckRecord,
@@ -40,6 +41,7 @@ import type {
   TaskStatus,
 } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
+import { TaskBatchReview } from '@/components/task-batch-review';
 import { completeCmd, reopenCmd, sortQueue, taskWhen } from '@/lib/tasks';
 import { addDays, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
 import { Checkbox, DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, PageHead, Skeleton, TimePicker, priorityLabel, statusLabel } from '@/components/kit';
@@ -57,7 +59,7 @@ const priorityOptions = priorities.map((p) => ({ value: p, label: priorityLabel[
 const dueKindOptions = (Object.keys(dueKindLabel) as TaskDueKind[]).map((k) => ({ value: k, label: dueKindLabel[k] }));
 
 export default function Tasks() {
-  const { scope, state, stateQuery, run, pending } = useV1();
+  const { scope, state, stateQuery, run, post, pending } = useV1();
   const search = useSearch();
   const [view, setView] = useState<'list' | 'kanban' | 'followups'>('list');
   const [collection, setCollection] = useState<'all' | 'standalone' | 'project'>('all');
@@ -75,6 +77,7 @@ export default function Tasks() {
   const [batchPriority, setBatchPriority] = useState<TaskPriority | ''>('');
   const [batchStatus, setBatchStatus] = useState<'inbox' | 'open' | 'waiting' | 'cancelled' | 'completed' | ''>('');
   const [batchDate, setBatchDate] = useState('');
+  const [batchReview, setBatchReview] = useState<Extract<Command, { type: 'task.batch' }> | null>(null);
 
   // Saved views
   const [savingView, setSavingView] = useState(false);
@@ -82,26 +85,34 @@ export default function Tasks() {
 
   // Create modal
   const [creating, setCreating] = useState(false);
+  const [createMode, setCreateMode] = useState<'quick' | 'full'>('quick');
+  const [createError, setCreateError] = useState('');
+  const createAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [form, setForm] = useState({
     title: '',
     projectId: '',
     stageId: '',
     priority: 'normal' as TaskPriority,
-    inbox: false,
+    inbox: true,
     dueDate: '',
     dueTime: '',
     dueKind: 'unspecified' as TaskDueKind,
     dueSource: '',
     plannedDate: '',
     plannedTime: '',
+    flexible: true,
     estimate: '',
     parentTaskId: '',
+    notes: '',
+    dependencyIds: [] as string[],
+    checklist: [] as { text: string; required: boolean }[],
   });
 
   useEffect(() => {
     const p = new URLSearchParams(search);
     if (p.get('nova') === '1') setCreating(true);
     if (p.get('id')) setSelectedTaskId(p.get('id'));
+    if (p.get('view') === 'followups') setView('followups');
   }, [search]);
 
   const activeProjects = (state?.projects ?? []).filter((p) => !p.archivedAt);
@@ -193,61 +204,17 @@ export default function Tasks() {
     );
 
   const create = async () => {
-    if (!form.title.trim()) return;
-    const r = await run(
-      {
-        type: 'task.create',
-        scope,
-        projectId: form.projectId || null,
-        title: form.title.trim(),
-        priority: form.priority,
-        dueDate: form.dueDate || null,
-        plannedDate: form.plannedDate || null,
-        estimateMinutes: form.estimate ? Number(form.estimate) : null,
-        parentTaskId: form.parentTaskId || null,
-        inbox: form.inbox,
-      },
-      'Tarefa criada.',
-    );
-    if (r) {
-      const entityId = r.receipt.entityId;
-      let ver = 1;
-      if (form.stageId && form.projectId) {
-        const rs = await run({ type: 'task.stage', scope, taskId: entityId, expectedVersion: ver, stageId: form.stageId });
-        if (rs) ver += 1;
-      }
-      if (form.dueKind !== 'unspecified' || form.dueTime || form.plannedTime || form.dueSource.trim()) {
-        await run({
-          type: 'task.details',
-          scope,
-          taskId: entityId,
-          expectedVersion: ver,
-          dueKind: form.dueKind,
-          dueSource: form.dueSource.trim(),
-          dueTime: form.dueTime || null,
-          plannedDate: form.plannedDate || null,
-          plannedTime: form.plannedTime || null,
-          planningFlexible: !form.plannedTime,
-          restDayException: '',
-        });
-      }
-      setCreating(false);
-      setForm({
-        title: '',
-        projectId: '',
-        stageId: '',
-        priority: 'normal',
-        inbox: false,
-        dueDate: '',
-        dueTime: '',
-        dueKind: 'unspecified',
-        dueSource: '',
-        plannedDate: '',
-        plannedTime: '',
-        estimate: '',
-        parentTaskId: '',
-      });
-    }
+    if (!form.title.trim() || pending) return;
+    setCreateError('');
+    const draft = { title: form.title.trim(), projectId: form.projectId || null, stageId: form.projectId ? form.stageId || null : null, priority: form.priority, inbox: form.inbox, dueDate: form.dueDate || null, dueTime: form.dueTime || null, dueKind: form.dueKind, dueSource: form.dueSource, plannedDate: form.plannedDate || null, plannedTime: form.plannedTime || null, planningFlexible: !!form.plannedDate && form.flexible, estimateMinutes: form.estimate ? Number(form.estimate) : null, parentTaskId: form.parentTaskId || null, dependencyIds: form.dependencyIds, checklist: form.checklist, notes: form.notes };
+    const payload = JSON.stringify([scope, draft]);
+    if (createAttempt.current?.payload !== payload) createAttempt.current = { payload, id: crypto.randomUUID() };
+    const result = await post<{ item: Task }>(`/api/v1/tasks/editor/create?scope=${scope}`, { operationId: createAttempt.current!.id, draft }, 'Tarefa criada com todos os campos.', { onError: error => setCreateError(error instanceof Error ? error.message : 'Não foi possível criar a tarefa.') });
+    if (!result) return;
+    createAttempt.current = null;
+    setCreating(false);
+    setSelectedTaskId(result.item.id);
+    setForm({ title: '', projectId: '', stageId: '', priority: 'normal', inbox: true, dueDate: '', dueTime: '', dueKind: 'unspecified', dueSource: '', plannedDate: '', plannedTime: '', flexible: true, estimate: '', parentTaskId: '', notes: '', dependencyIds: [], checklist: [] });
   };
 
   const applyBatch = async () => {
@@ -261,13 +228,7 @@ export default function Tasks() {
     if (batchPriority) patch.priority = batchPriority;
     if (batchDate) patch.plannedDate = batchDate;
     if (!Object.keys(patch).length) return;
-    const r = await run({ type: 'task.batch', scope, items, patch }, `Lote aplicado a ${items.length} tarefas.`);
-    if (r) {
-      setSelectedIds([]);
-      setBatchPriority('');
-      setBatchStatus('');
-      setBatchDate('');
-    }
+    setBatchReview({ type: 'task.batch', scope, items, patch });
   };
 
   const toggleSelect = (id: string) =>
@@ -418,14 +379,14 @@ export default function Tasks() {
                     const recurring = hasRecurrence(t.id);
                     return (
                       <div
-                        className="c-taskrow"
+                        className="c-taskrow c-task-list-row"
                         key={t.id}
                         data-done={done}
-                        style={{ gridTemplateColumns: selecting ? '22px 22px 62px minmax(0,1fr) auto' : '22px 62px minmax(0,1fr) auto' }}
+                        data-selecting={selecting}
                         data-testid={`row-task-${t.id}`}
                       >
                         {selecting && (
-                          <button className="c-iconbtn" style={{ width: 22, height: 22 }} onClick={() => toggleSelect(t.id)} aria-label="Selecionar tarefa">
+                          <button className="c-iconbtn" style={{ width: 22, height: 22 }} onClick={() => toggleSelect(t.id)} aria-label={`Selecionar tarefa ${t.title}`} aria-pressed={isSel}>
                             {isSel ? <CheckSquare size={15} color="var(--mint)" /> : <Square size={15} />}
                           </button>
                         )}
@@ -441,6 +402,7 @@ export default function Tasks() {
                         <span className="c-tasktime">{taskWhen(t)}</span>
                         <button
                           type="button"
+                          className="c-task-open"
                           style={{ minWidth: 0, textAlign: 'left', background: 'transparent', border: 0, padding: 0 }}
                           onClick={() => setSelectedTaskId(t.id)}
                           data-testid={`button-open-task-${t.id}`}
@@ -578,7 +540,7 @@ export default function Tasks() {
                 style={{ width: 145 }}
               />
               <DatePicker compact value={batchDate} onChange={setBatchDate} placeholder="Reagendar data" style={{ width: 156 }} />
-              <button className="c-primary c-sm" disabled={pending || (!batchStatus && !batchPriority && !batchDate)} onClick={() => void applyBatch()}>Aplicar lote</button>
+              <button className="c-primary c-sm" disabled={pending || (!batchStatus && !batchPriority && !batchDate)} onClick={() => void applyBatch()}>Revisar lote</button>
               <button className="c-secondary c-sm" onClick={() => setSelectedIds([])}>Limpar</button>
             </div>
           )}
@@ -586,23 +548,28 @@ export default function Tasks() {
       )}
 
       {selectedTask && <TaskDrawer task={selectedTask} onClose={() => setSelectedTaskId(null)} />}
+      {batchReview && <TaskBatchReview command={batchReview} onClose={() => setBatchReview(null)} onApplied={() => { setBatchReview(null); setSelectedIds([]); setBatchPriority(''); setBatchStatus(''); setBatchDate(''); }} />}
 
       {/* Modal: Nova tarefa — mesma ordem lógica do painel de Detalhes da tarefa */}
       <Modal
         open={creating}
-        onClose={() => setCreating(false)}
-        kicker={`Captura completa · ${scope}`}
+        onClose={() => { if (!pending) setCreating(false); }}
+        kicker={`Captura ${createMode === 'quick' ? 'rápida' : 'completa'} · ${scope}`}
         title="Nova tarefa"
         footer={
           <>
-            <button className="c-secondary" onClick={() => setCreating(false)}>Cancelar</button>
+            <button className="c-secondary" disabled={pending} onClick={() => setCreating(false)}>Cancelar</button>
             <button className="c-primary" disabled={!form.title.trim() || pending} onClick={create} data-testid="button-submit-task">Criar tarefa</button>
           </>
         }
       >
+        <div className="c-tabs" aria-label="Modo de criação"><button disabled={pending} data-active={createMode === 'quick'} aria-pressed={createMode === 'quick'} onClick={() => setCreateMode('quick')}>Captura rápida</button><button disabled={pending} data-active={createMode === 'full'} aria-pressed={createMode === 'full'} onClick={() => setCreateMode('full')}>Editor completo</button></div>
+        <p className="c-panel-sub">Alternar preserva todos os campos. A captura sugere Entrada; a situação escolhida no editor completo será respeitada.</p>
+        {createError && <p role="alert">{createError} Os campos foram preservados.</p>}
         <Field label="Título *">
           <input className="c-input" autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="O que precisa acontecer?" data-testid="input-task-title" />
         </Field>
+        <div hidden={createMode !== 'full'}>
         <div className="c-row">
           <Field label="Projeto">
             <DarkSelect
@@ -642,6 +609,7 @@ export default function Tasks() {
             <TimePicker value={form.plannedTime} onChange={(v) => setForm({ ...form, plannedTime: v })} />
           </Field>
         </div>
+        <Checkbox checked={form.flexible} onChange={flexible=>setForm({...form,flexible})} label="Planejamento flexível (permite mover no calendário com confirmação)" />
         <div className="c-row3">
           <Field label="Prazo">
             <DatePicker value={form.dueDate} onChange={(v) => setForm({ ...form, dueDate: v })} testId="input-task-due" />
@@ -670,6 +638,10 @@ export default function Tasks() {
             options={parentTaskOptions}
           />
         </Field>
+        <Field label="Observações de contexto"><textarea className="c-input" maxLength={10000} value={form.notes} onChange={e => setForm({...form, notes:e.target.value})} /></Field>
+        <fieldset className="c-card c-pad"><legend>Pré-requisitos</legend>{(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).map(t => <Checkbox key={t.id} label={t.title} checked={form.dependencyIds.includes(t.id)} onChange={yes => setForm({...form,dependencyIds:yes ? [...form.dependencyIds,t.id] : form.dependencyIds.filter(id=>id!==t.id)})} />)}</fieldset>
+        <fieldset className="c-card c-pad"><legend>Checklist inicial</legend>{form.checklist.map((item,index) => <div key={index} className="c-card c-pad"><Field label={`Item ${index+1}`}><input className="c-input" value={item.text} onChange={e => setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,text:e.target.value}:it)})} /></Field><Checkbox label="Obrigatório para concluir" checked={item.required} onChange={required=>setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,required}:it)})}/><button className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:form.checklist.filter((_,i)=>i!==index)})}>Remover item do rascunho</button></div>)}<button className="c-secondary" onClick={()=>setForm({...form,checklist:[...form.checklist,{text:'',required:false}]})}>Adicionar item ao rascunho</button></fieldset>
+        </div>
       </Modal>
 
       <Modal
@@ -707,7 +679,11 @@ export default function Tasks() {
 }
 
 function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { scope, state, run, pending } = useV1();
+  const { scope, state, stateQuery, run, post, pending } = useV1();
+  const [baseVersion, setBaseVersion] = useState(task.version);
+  const [draftError, setDraftError] = useState('');
+  const [reloadDraft, setReloadDraft] = useState(0);
+  const editAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [dtab, setDtab] = useState<'details' | 'checklist' | 'progress' | 'recurrence'>('details');
   const returnFocusRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -716,6 +692,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   );
 
   const [title, setTitle] = useState(task.title);
+  const [notes, setNotes] = useState(task.notes ?? '');
   const [status, setStatus] = useState<TaskStatus>(task.status);
   const [waitingReason, setWaitingReason] = useState(task.waitingReason ?? '');
   const [priority, setPriority] = useState<TaskPriority>(task.priority);
@@ -734,6 +711,8 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   const [depQuery, setDepQuery] = useState('');
 
   // Checklist
+  const [deleteCheck, setDeleteCheck] = useState<{ id: string; text: string } | null>(null);
+  const [deleteCheckError, setDeleteCheckError] = useState('');
   const [newCheck, setNewCheck] = useState('');
   const [newCheckReq, setNewCheckReq] = useState(false);
 
@@ -749,6 +728,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
 
   useEffect(() => {
     setTitle(task.title);
+    setNotes(task.notes ?? '');
     setStatus(task.status);
     setWaitingReason(task.waitingReason ?? '');
     setPriority(task.priority);
@@ -764,7 +744,9 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
     setStageId(task.stageId ?? '');
     setParentTaskId(task.parentTaskId ?? '');
     setDepIds(task.dependencyIds ?? []);
-  }, [task]);
+    setBaseVersion(task.version);
+    setDraftError('');
+  }, [task.id, reloadDraft]); // Atualização remota não substitui o rascunho aberto.
 
   const checklist = (state?.checklist ?? []).filter((c) => c.taskId === task.id).sort((a, b) => a.position - b.position);
   const activities = (state?.activities ?? []).filter((a) => a.taskId === task.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -774,59 +756,12 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
 
   const saveAll = async () => {
     if (!title.trim()) return;
-    let ver = task.version;
-    if (title.trim() !== task.title) {
-      const r = await run({ type: 'task.update', scope, taskId: task.id, expectedVersion: ver, title: title.trim() }, 'Título atualizado.');
-      if (!r) return;
-      ver += 1;
-    }
-    if ((projectId || null) !== task.projectId) {
-      const r = await run({ type: 'task.move', scope, taskId: task.id, expectedVersion: ver, projectId: projectId || null, position: 0 }, 'Projeto alterado.');
-      if (!r) return;
-      ver += 1;
-    }
-    if (projectId && (stageId || null) !== task.stageId) {
-      const r = await run({ type: 'task.stage', scope, taskId: task.id, expectedVersion: ver, stageId: stageId || null });
-      if (!r) return;
-      ver += 1;
-    }
-    const rCfg = await run({
-      type: 'task.configure',
-      scope,
-      taskId: task.id,
-      expectedVersion: ver,
-      priority,
-      dueDate: dueDate || null,
-      estimateMinutes: estimate ? Number(estimate) : null,
-      parentTaskId: parentTaskId || null,
-      dependencyIds: depIds,
-    });
-    if (!rCfg) return;
-    ver += 1;
-    const rDet = await run({
-      type: 'task.details',
-      scope,
-      taskId: task.id,
-      expectedVersion: ver,
-      dueKind,
-      dueSource: dueSource.trim(),
-      dueTime: dueTime || null,
-      plannedDate: plannedDate || null,
-      plannedTime: plannedTime || null,
-      planningFlexible: flexible,
-      restDayException: '',
-    }, 'Detalhes da tarefa salvos.');
-    if (!rDet) return;
-    ver += 1;
-    if (status !== task.status) {
-      if (status === 'completed') {
-        await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: ver, kind: 'complete', note: '', resolveChecklist: true }, 'Tarefa concluída.');
-      } else if (task.status === 'completed') {
-        await run({ type: 'task.reopen', scope, taskId: task.id, expectedVersion: ver }, 'Tarefa reaberta.');
-      } else {
-        await run({ type: 'task.state', scope, taskId: task.id, expectedVersion: ver, status, waitingReason: status === 'waiting' ? waitingReason.trim() || 'Aguardando retorno' : '' });
-      }
-    }
+    setDraftError('');
+    const body = { expectedVersion: baseVersion, draft: { title: title.trim(), notes, status, waitingReason: waitingReason.trim(), priority, dueDate: dueDate || null, estimateMinutes: estimate ? Number(estimate) : null, parentTaskId: parentTaskId || null, dependencyIds: depIds, dueKind, dueSource: dueSource.trim(), dueTime: dueTime || null, plannedDate: plannedDate || null, plannedTime: plannedTime || null, planningFlexible: flexible, projectId: projectId || null, stageId: projectId ? stageId || null : null } };
+    const payload = JSON.stringify(body);
+    if (editAttempt.current?.payload !== payload) editAttempt.current = { payload, id: crypto.randomUUID() };
+    const result = await post<{ item: Task }>(`/api/v1/tasks/${task.id}/editor?scope=${task.scope}`, { ...body, operationId: editAttempt.current!.id }, 'Tarefa salva.', { onError: e => { setDraftError(e instanceof Error ? e.message : 'Não foi possível salvar. O rascunho foi preservado.'); void stateQuery.refetch(); } });
+    if (result) setBaseVersion(result.item.version);
   };
 
   return (
@@ -870,6 +805,8 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
         </div>
 
         <div className="c-modal-body">
+          {draftError && <div role="alert" className="c-sync"><p>{draftError}</p><button className="c-secondary c-sm" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>Consultar versão atual sem apagar rascunho</button></div>}
+          {!pending && task.version !== baseVersion && <div role="status" className="c-sync">Este registro mudou após a abertura. Seu rascunho foi preservado. <button className="c-secondary c-sm" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>Descartar rascunho e carregar versão atual</button></div>}
           {dtab === 'details' && (
             <>
               <div className="c-action-bar">
@@ -950,6 +887,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                   />
                 </Field>
 
+                <Field label="Observações de contexto"><textarea className="c-input" maxLength={10000} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
                 {otherTasks.length > 0 && (
                   <Field label="Pré-requisitos (depende de)">
                     {otherTasks.length > 10 && (
@@ -1003,6 +941,8 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                     <button
                       className="c-check"
                       data-done={item.done}
+                      aria-label={`${item.done ? "Desmarcar" : "Marcar"}: ${item.text}`}
+                      aria-pressed={item.done}
                       onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
                     >
                       <Check size={11} />
@@ -1018,14 +958,14 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                     >
                       Virar subtarefa
                     </button>
-                    <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'checklist.delete', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id })} aria-label="Remover"><Trash2 size={11} /></button>
+                    <button className="c-secondary c-sm c-danger" onClick={() => { setDeleteCheck(item); setDeleteCheckError(''); }} aria-label={`Excluir permanentemente: ${item.text}`}><Trash2 size={11} /></button>
                   </div>
                 ))}
                 {checklist.length === 0 && <p style={{ color: 'var(--muted-c)', fontSize: 12.5 }}>Nenhum item no checklist.</p>}
               </div>
               <div style={{ display: 'grid', gap: 10 }}>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <input className="c-input" value={newCheck} onChange={(e) => setNewCheck(e.target.value)} placeholder="Novo passo do checklist..." onKeyDown={(e) => { if (e.key === 'Enter' && newCheck.trim()) void run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.').then((r) => r && setNewCheck('')); }} />
+                  <input className="c-input" aria-label="Novo item do checklist" value={newCheck} onChange={(e) => setNewCheck(e.target.value)} placeholder="Novo passo do checklist..." onKeyDown={(e) => { if (e.key === 'Enter' && newCheck.trim()) void run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.').then((r) => r && setNewCheck('')); }} />
                   <button className="c-primary" disabled={!newCheck.trim() || pending} onClick={async () => { if (await run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.')) setNewCheck(''); }}><Plus size={13} /> Adicionar</button>
                 </div>
                 <Checkbox checked={newCheckReq} onChange={setNewCheckReq} label="Obrigatório (bloqueia conclusão até ser marcado)" />
@@ -1036,7 +976,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           {dtab === 'progress' && (
             <section className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
               <div className="c-panel-heading"><MessageSquarePlus size={14} color="var(--sky)" /><h3>Registrar avanço ou conclusão</h3></div>
-              <textarea className="c-input" value={progNote} onChange={(e) => setProgNote(e.target.value)} placeholder="Descreva o progresso realizado, bloqueios ou evidência de conclusão..." />
+              <textarea className="c-input" aria-label="Progresso, bloqueio ou evidência" value={progNote} onChange={(e) => setProgNote(e.target.value)} placeholder="Descreva o progresso realizado, bloqueios ou evidência de conclusão..." />
               <div className="c-action-bar">
                 <button className="c-secondary" disabled={!progNote.trim() || pending} onClick={async () => {
                   if (await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: task.version, kind: 'progress', note: progNote.trim() }, 'Avanço registrado.')) setProgNote('');
@@ -1131,6 +1071,13 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           </aside>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
+      <Modal open={!!deleteCheck} onClose={() => { if (!pending) setDeleteCheck(null); }} title="Excluir item permanentemente" kicker="Checklist · Sem restauração" footer={<><button className="c-secondary" disabled={pending} onClick={() => setDeleteCheck(null)}>Cancelar</button><button className="c-primary c-danger" disabled={pending} onClick={async () => {
+        if (!deleteCheck) return;
+        setDeleteCheckError('');
+        const result = await run({ type: 'checklist.delete', scope, taskId: task.id, expectedVersion: task.version, itemId: deleteCheck.id }, 'Item excluído permanentemente.', { onError: error => setDeleteCheckError(error instanceof Error ? error.message : 'Não foi possível excluir o item.') });
+        if (result) setDeleteCheck(null);
+      }}>Confirmar exclusão permanente</button></>}><p>O item “{deleteCheck?.text}” será removido permanentemente. Ele não será enviado à lixeira.</p>{deleteCheckError && <p role="alert">{deleteCheckError}</p>}</Modal>
+
     </DialogPrimitive.Root>
   );
 }

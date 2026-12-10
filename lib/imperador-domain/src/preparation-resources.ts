@@ -5,7 +5,7 @@ import type {
   StudyProgramInput,
   StudySubjectInput,
   StudyWeeklySlot,
-} from '../../contracts/src/preparation-resources';
+} from '../../imperador-contracts/src/preparation-resources';
 import { DomainError, integer, parseId, parseScope, record, text } from './index';
 import { requiredDueDate } from './followups';
 import { parseCivilDate } from './task-planning';

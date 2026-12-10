@@ -184,6 +184,9 @@ export function inspectExport(file: unknown): { problems: string[]; canonical: s
     return { problems: [...problems, 'Conteúdo (data) ausente.'], canonical: '', declared: null };
   if (manifest) {
     if (manifest.format !== 'imperador-v1-export') problems.push('Formato desconhecido.');
+    if (manifest.formatVersion !== 1) problems.push('Versão do formato desconhecida.');
+    if (!['scope','modules','health-selective'].includes(manifest.kind)) problems.push('Tipo de exportação desconhecido.');
+    if (manifest.scope !== 'pessoal' && manifest.scope !== 'profissional') problems.push('Âmbito inválido.');
     if (manifest.algorithm !== 'sha256') problems.push('Algoritmo de verificação desconhecido.');
     if (!Number.isInteger(manifest.schemaVersion)) problems.push('schema_version ausente.');
     if (typeof manifest.exportedAt !== 'string' || Number.isNaN(Date.parse(manifest.exportedAt)))

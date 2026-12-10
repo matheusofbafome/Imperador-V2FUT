@@ -4,22 +4,65 @@
 // Segredos nunca entram: tabelas de credenciais/sessões/autenticação são excluídas por nome e colunas com
 // hash/token/segredo são removidas; conteúdo binário (bytea) também fica de fora. O manifesto lista tudo isso.
 import { createHash } from 'node:crypto';
-import type { ExportFile, ExportManifest, ExportVerification, Scope } from '@imperador/contracts';
+import type { ExportFile, ExportManifest, ExportModule, ExportVerification, Scope } from '@imperador/contracts';
 import { canonicalJson, inspectExport, type HealthExportRequest } from '@imperador/domain';
 import type { Queryable } from './read-model';
 
 /** Tabelas que podem conter segredos ou dados de sessão: nunca exportadas. */
-const DENY_TABLE = /(credential|session|secret|token|auth|throttle|password|mfa|totp|api_?key)/i;
+const DENY_TABLE = /(credential|session|secret|token|auth|throttle|password|mfa|totp|api_?key)|^(hosted_|local_)/i;
+const DOMAIN_SESSION_TABLES = new Set(['study_sessions', 'study_session_corrections', 'focus_sessions']);
 /** Colunas sensíveis removidas de qualquer tabela exportada. */
-const DENY_COLUMN = /(hash|token|secret|password|credential|totp|mfa|salt|api_?key|cipher|encrypted|nonce)/i;
-/** No Profissional, Saúde e Financeiro não existem; por garantia, nem as tabelas aparecem. */
-const PERSONAL_ONLY = /^(health_|finance_)/;
-/** Módulos descontinuados (V1.1): fora da exportação; `knowledge_reference*` fica (dependência de Estudos). */
-const DISCONTINUED_EXPORT_TABLES = /^(health_|routine|knowledge_(?!reference))/;
+const DENY_COLUMN = /(token|secret|password|credential|totp|mfa|salt|api_?key|cipher|encrypted|nonce)/i;
+/** Estudos e Saúde pertencem ao Pessoal; Finanças também existe no Profissional. */
+const PERSONAL_ONLY = /^(health_|study_)/;
 /** Preferências do proprietário (sem âmbito) incluídas em toda exportação. */
 const OWNER_TABLES = ['owner_settings', 'scheduling_policies', 'atena_settings', 'study_settings'];
 const CANONICALIZATION = 'JSON de "data" com chaves ordenadas, sem espaços, UTF-8 (canonicalJson do domínio).';
 const identifier = /^[a-z_][a-z0-9_]*$/;
+export const exportTableAllowed = (table: string, scope: Scope) => identifier.test(table) && (!DENY_TABLE.test(table) || DOMAIN_SESSION_TABLES.has(table)) && !(scope === 'profissional' && PERSONAL_ONLY.test(table));
+export const exportColumnAllowed = (name: string, type: string) => !DENY_COLUMN.test(name) && type !== 'bytea';
+export const exportOwnerTable = (table: string) => OWNER_TABLES.includes(table) || table === 'mutation_audit';
+
+export function exportModule(table: string): ExportModule {
+  if (/^(project|followup)/.test(table)) return 'projects';
+  if (/^task/.test(table)) return 'tasks';
+  if (/^study_/.test(table)) return 'studies';
+  if (/^finance_/.test(table)) return 'finance';
+  if (/^(calendar_|day_plan|scheduling_|notice)/.test(table)) return 'calendar';
+  if (/^focus_/.test(table)) return 'focus';
+  if (/^knowledge_/.test(table)) return 'library';
+  if (table === 'goals') return 'goals';
+  if (/^automation/.test(table)) return 'automations';
+  if (/(_settings$|^onboarding_)/.test(table)) return 'settings';
+  return 'history';
+}
+
+/** Conservative connected-record closure: includes parents, children and IDs inside domain JSON.
+ * Owner/scope are boundaries, never graph edges. Selection metadata makes added dependencies visible. */
+function selectModules(file: ExportFile, modules: ExportModule[]): ExportFile {
+  const nodes = Object.entries(file.data).flatMap(([table, rows]) => rows.map((row) => ({table,row:row as Record<string,unknown>})));
+  const identities = new Map<string,number[]>();
+  for (const [i,n] of nodes.entries()) for (const field of ['id','operation_id']) {
+    const id=n.row[field]; if (typeof id==='string') identities.set(id,[...(identities.get(id)??[]),i]);
+  }
+  const edges = nodes.map(()=>new Set<number>());
+  const visit = (value:unknown, ids:Set<string>, key='') => {
+    if (/^(owner_?id|actor_?id|credential_?id)$/i.test(key)) return;
+    if (typeof value==='string' && identities.has(value)) ids.add(value);
+    else if (Array.isArray(value)) value.forEach(v=>visit(v,ids,key));
+    else if (value && typeof value==='object') Object.entries(value).forEach(([k,v])=>visit(v,ids,k));
+  };
+  for (const [i,n] of nodes.entries()) { const refs=new Set<string>(); visit(n.row,refs);
+    for (const id of refs) for (const other of identities.get(id)??[]) { edges[i]!.add(other); edges[other]!.add(i); }
+  }
+  const selected=new Set<number>(); const queue:number[]=[];
+  for (const [i,n] of nodes.entries()) if (modules.includes(exportModule(n.table)) || n.table==='workspace_revisions') { selected.add(i);queue.push(i); }
+  for(let p=0;p<queue.length;p++) for(const other of edges[queue[p]!]!) if(!selected.has(other)){selected.add(other);queue.push(other);}
+  const data:Record<string,unknown[]>={}; const dependencies:Record<string,number>={};
+  for(const [i,n] of nodes.entries()) if(selected.has(i)) { (data[n.table]??=[]).push(n.row); if(!modules.includes(exportModule(n.table)) && n.table!=='workspace_revisions') dependencies[n.table]=(dependencies[n.table]??0)+1; }
+  const counts=Object.fromEntries(Object.entries(data).map(([table,rows])=>[table,rows.length]));
+  return {data,manifest:{...file.manifest,kind:'modules',modules,dependencies,counts,total:Object.values(counts).reduce((a,b)=>a+b,0),sha256:sha256(canonicalJson(data))}};
+}
 
 export const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -75,7 +118,7 @@ function finish(
 }
 
 /** Exporta todas as tabelas com owner_id + scope do âmbito pedido, mais as preferências do proprietário. */
-export async function buildExport(tx: Queryable, owner: string, scope: Scope, now: Date): Promise<ExportFile> {
+export async function buildExport(tx: Queryable, owner: string, scope: Scope, now: Date, modules?: ExportModule[]): Promise<ExportFile> {
   const byTable = await columns(tx);
   const data: Record<string, unknown[]> = {};
   const excludedTables: string[] = [];
@@ -83,30 +126,32 @@ export async function buildExport(tx: Queryable, owner: string, scope: Scope, no
   for (const [table, cols] of byTable) {
     const names = cols.map((col) => col.column_name);
     const scoped = names.includes('owner_id') && names.includes('scope');
-    const ownerLevel = OWNER_TABLES.includes(table) && names.includes('owner_id');
+    const ownerLevel = exportOwnerTable(table) && names.includes('owner_id');
     if (!scoped && !ownerLevel) continue;
-    if (!identifier.test(table) || DENY_TABLE.test(table) || DISCONTINUED_EXPORT_TABLES.test(table) || (scope === 'profissional' && PERSONAL_ONLY.test(table))) {
+    if (!exportTableAllowed(table, scope)) {
       excludedTables.push(table);
       continue;
     }
     const dropped = cols
-      .filter((col) => DENY_COLUMN.test(col.column_name) || col.data_type === 'bytea')
+      .filter((col) => !exportColumnAllowed(col.column_name, col.data_type))
       .map((col) => col.column_name);
     if (dropped.length) excludedColumns[table] = dropped;
     const order = names.includes('id') ? 't.id' : 't::text';
+    const audit = table === 'mutation_audit';
     const rows = (
       await tx.query<{ row: Record<string, unknown> }>(
-        `SELECT to_jsonb(t) - $${scoped ? 3 : 2}::text[] AS row FROM "${table}" t
-         WHERE t.owner_id=$1${scoped ? ' AND t.scope=$2' : ''} ORDER BY ${order}`,
-        scoped ? [owner, scope, dropped] : [owner, dropped],
+        `SELECT to_jsonb(t) - $${scoped || audit ? 3 : 2}::text[] AS row FROM "${table}" t
+         WHERE t.owner_id=$1${scoped ? ' AND t.scope=$2' : audit ? ' AND EXISTS(SELECT 1 FROM command_receipts c WHERE c.owner_id=t.owner_id AND c.operation_id=t.operation_id AND c.scope=$2)' : ''} ORDER BY ${order}`,
+        scoped || audit ? [owner, scope, dropped] : [owner, dropped],
       )
     ).rows.map((item) => item.row);
     data[table] = rows;
   }
-  return finish('scope', scope, owner, await schemaVersion(tx), now, data, {
+  const file = finish('scope', scope, owner, await schemaVersion(tx), now, data, {
     tables: excludedTables.sort(),
     columns: excludedColumns,
   });
+  return modules?.length ? selectModules(file, modules) : file;
 }
 
 /** Exportação seletiva da Saúde: só o período e os campos escolhidos; lacunas continuam ausentes (nunca zero). */

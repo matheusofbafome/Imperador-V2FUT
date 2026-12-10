@@ -65,7 +65,7 @@ function taskRow(
   scope: Scope,
   clientRef: string,
   title: string,
-  dueDate: string,
+  dueDate: string | null,
   now: string,
 ): Task {
   return {
@@ -782,7 +782,7 @@ export async function executeProjectPreparation(
     for (const [position, item] of task.checklist.entries()) {
       const id = (ids.checklist[item.clientRef] = randomUUID());
       await tx.query(
-        'INSERT INTO task_checklist(id,owner_id,scope,task_id,text,subtask_id,position) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        'INSERT INTO task_checklist(id,owner_id,scope,task_id,text,subtask_id,position,required) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
         [
           id,
           owner,
@@ -791,6 +791,7 @@ export async function executeProjectPreparation(
           item.text,
           item.subtaskRef ? ids.tasks[item.subtaskRef] : null,
           position,
+          item.required ?? true,
         ],
       );
     }
