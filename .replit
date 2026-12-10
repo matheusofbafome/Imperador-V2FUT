@@ -5,7 +5,7 @@ modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
 router = "application"
 build = "corepack pnpm run build:replit"
 run = "corepack pnpm run start:replit"
-deploymentTarget = "vm"
+deploymentTarget = "cloudrun"
 
 [deployment.database]
 replitManagedMigrations = false
