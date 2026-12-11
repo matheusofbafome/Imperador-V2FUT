@@ -10,7 +10,8 @@ const blocked = ['/conhecimento', '/biblioteca', '/rotina', '/saude'];
 
 function mapPath(path: string, kind: string, id: string) {
   if (kind === 'project') return `/projetos?id=${id}`;
-  if (kind === 'task' || kind === 'followup') return '/tarefas';
+  if (kind === 'task') return `/tarefas?id=${encodeURIComponent(id)}`;
+  if (kind === 'followup') return '/tarefas?view=followups';
   if (kind === 'financeObligation') return '/financeiro';
   if (kind === 'subject' || kind === 'curriculum' || kind === 'studyProgram') return '/estudos';
   return blocked.some((b) => path.startsWith(b)) ? null : path;

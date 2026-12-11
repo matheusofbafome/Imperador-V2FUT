@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearch } from 'wouter';
+import { useLocation, useSearch } from 'wouter';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Archive,
@@ -62,6 +62,7 @@ const dueKindOptions = (Object.keys(dueKindLabel) as TaskDueKind[]).map((k) => (
 export default function Tasks() {
   const { scope, state, stateQuery, run, post, pending } = useV1();
   const search = useSearch();
+  const [, navigate] = useLocation();
   const [view, setView] = useState<'list' | 'kanban' | 'followups'>('list');
   const [collection, setCollection] = useState<'all' | 'standalone' | 'project'>('all');
   const [status, setStatus] = useState<TaskStatus | 'open_all' | 'archived'>('open_all');
@@ -204,6 +205,11 @@ export default function Tasks() {
       `Prioridade: ${priorityLabel[p]}.`,
     );
 
+  const closeCreate = () => {
+    setCreating(false);
+    if (new URLSearchParams(search).get('nova') === '1') navigate('/tarefas', { replace: true });
+  };
+
   const create = async () => {
     if (!form.title.trim() || pending) return;
     setCreateError('');
@@ -215,6 +221,8 @@ export default function Tasks() {
     createAttempt.current = null;
     setCreating(false);
     setSelectedTaskId(result.item.id);
+    // Consume the creation trigger: a reload must open the created record, not a new modal.
+    navigate(`/tarefas?id=${result.item.id}`, { replace: true });
     setForm({ title: '', projectId: '', stageId: '', priority: 'normal', inbox: true, dueDate: '', dueTime: '', dueKind: 'unspecified', dueSource: '', plannedDate: '', plannedTime: '', flexible: true, estimate: '', parentTaskId: '', notes: '', dependencyIds: [], checklist: [] });
   };
 
@@ -557,12 +565,12 @@ export default function Tasks() {
       {/* Modal: Nova tarefa — mesma ordem lógica do painel de Detalhes da tarefa */}
       <Modal
         open={creating}
-        onClose={() => { if (!pending) setCreating(false); }}
+        onClose={() => { if (!pending) closeCreate(); }}
         kicker={`Captura ${createMode === 'quick' ? 'rápida' : 'completa'} · ${scope}`}
         title="Nova tarefa"
         footer={
           <>
-            <button className="c-secondary" disabled={pending} onClick={() => setCreating(false)}>Cancelar</button>
+            <button className="c-secondary" disabled={pending} onClick={closeCreate}>Cancelar</button>
             <button className="c-primary" disabled={!form.title.trim() || pending} onClick={create} data-testid="button-submit-task">Criar tarefa</button>
           </>
         }
@@ -710,8 +718,30 @@ export default function Tasks() {
 }
 
 function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
-  const { scope, state, stateQuery, run, post, pending } = useV1();
+  const { scope, state, stateQuery, run: runCommand, post, pending } = useV1();
   const [baseVersion, setBaseVersion] = useState(task.version);
+  // A checklist command confirmed from this drawer advances the task version by exactly one.
+  // Only that single own step is adopted as the new baseline; any larger jump is a real
+  // concurrent change and keeps the conflict warning and the server-side version check.
+  const ownStep = useRef<number | null>(null);
+  const [ownTick, setOwnTick] = useState(0);
+  const run: typeof runCommand = async (command, receipt, options) => {
+    const before = task.version;
+    const inSync = before === baseVersion;
+    const result = await runCommand(command, receipt, options);
+    if (result && inSync && command.type.startsWith('checklist.')) {
+      ownStep.current = before;
+      setOwnTick((n) => n + 1);
+    }
+    return result;
+  };
+  useEffect(() => {
+    if (ownStep.current === null) return;
+    if (task.version === ownStep.current + 1) {
+      setBaseVersion(task.version);
+      ownStep.current = null;
+    } else if (task.version > ownStep.current + 1) ownStep.current = null;
+  }, [task.version, ownTick]);
   const [draftError, setDraftError] = useState('');
   const [reloadDraft, setReloadDraft] = useState(0);
   const editAttempt = useRef<{ payload: string; id: string } | null>(null);

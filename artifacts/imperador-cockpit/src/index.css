@@ -797,3 +797,11 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-treatment-layout[data-focus=true]{grid-template-columns:minmax(0,1fr)}
 .c-treatment-layout[data-focus=true] .c-treatment-queue{display:none}
 .c-treatment-focusbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+
+/* Kanban de projeto: contenção de largura e quebra de títulos (desktop e 1024x768) */
+.c-stage-groups{min-width:0;max-width:100%}
+.c-stage-groups[data-view=kanban]{grid-auto-columns:minmax(240px,300px)}
+.c-stage-col,.c-stage-card-main{min-width:0;overflow-wrap:anywhere}
+.c-stage-card .c-tasktitle{overflow-wrap:anywhere;white-space:normal}
+.c-stage-card select,.c-stage-card button{max-width:100%}
+.c-stage-filters>*{min-width:0}

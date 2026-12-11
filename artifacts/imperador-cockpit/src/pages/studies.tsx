@@ -634,7 +634,8 @@ function StudiesInner() {
                     <button
                       className="c-iconbtn"
                       title="Arquivar matéria"
-                      onClick={() => void run({ type: 'subject.archive', scope, id: s.id, expectedVersion: s.version } as never, 'Matéria arquivada.')}
+                      aria-label={`Arquivar matéria ${s.name}`}
+                      onClick={() => void run({ type: 'subject.archive', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria arquivada.')}
                     >
                       <Archive size={13} />
                     </button>

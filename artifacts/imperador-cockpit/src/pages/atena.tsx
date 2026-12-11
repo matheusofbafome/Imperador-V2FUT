@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'wouter';
 import { Check, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { AtenaConversation, AtenaUsage } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
@@ -85,6 +86,12 @@ export default function Atena() {
                 <div className="c-kv"><span>Chamadas</span><b className="c-mono">{u.calls}</b></div>
                 <div className="c-progress-track" style={{ marginTop: 10 }}><div className="c-progress" style={{ width: `${Math.min(100, (u.spentMicroUsd / Math.max(1, u.capMicroUsd)) * 100)}%` }} /></div>
                 <div className="c-sync"><span className="c-presence-dot" data-state={u.generative.available ? 'on' : 'off'} />{u.generative.available ? 'Modo generativo disponível' : u.generative.reason ?? 'Modo local'}</div>
+                {!u.generative.available && (
+                  <div role="status" className="c-sync" data-testid="atena-unavailable">
+                    <p style={{ margin: 0 }}>A IA generativa não está configurada neste ambiente. A Atena responde apenas em modo local, com resumos do que já existe. Nenhuma credencial é pedida aqui.</p>
+                    <Link href="/configuracoes" className="c-secondary c-sm">Ajustar disponibilidade e pausas</Link>
+                  </div>
+                )}
               </>
             ) : null}
           </article>
