@@ -456,13 +456,14 @@ export async function createStore({
       [70, '070_v2_project_development.sql'],
       [71, '071_v2_entity_editor_receipts.sql'],
       [72, '072_v2_intelligent_notices.sql'],
+      [73, '073_oauth_consent_permissions.sql'],
     ] as const) {
       if (version.rows[0]?.version < number) {
         const sql = await readFile(resolveDatabaseFile(file), 'utf8');
         await db.transaction((tx) => tx.exec(sql));
       }
     }
-    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72].includes(version.rows[0]?.version))
+    if (![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73].includes(version.rows[0]?.version))
       throw new Error('A versão deste banco não é compatível com esta aplicação V1.');
     const owner = await db.transaction(async (tx) => {
       const result = await tx.query<{ id: string; name: string }>(

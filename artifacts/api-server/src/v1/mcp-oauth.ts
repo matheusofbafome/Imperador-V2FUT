@@ -17,6 +17,8 @@ const DEFAULT_CHATGPT_REDIRECT_URIS = [
 const OAUTH_GRANTS = [
   ...AGENT_PERMISSION_PROFILES.find((p) => p.id === 'operador_completo')!.grants,
 ];
+const DEFAULT_PERMISSION_PROFILE = 'leitor_operacional';
+const DEFAULT_CONSENT_SCOPES = ['pessoal'];
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const b64urlSha256 = (value: string) => createHash('sha256').update(value).digest('base64url');
 
@@ -250,6 +252,11 @@ function htmlConsent(
 ): string {
   const label = escapeHtml(clientName);
   const scopeLabel = escapeHtml(scope);
+  const profiles = AGENT_PERMISSION_PROFILES.map((profile) =>
+    `<option value="${escapeHtml(profile.id)}"${profile.id === DEFAULT_PERMISSION_PROFILE ? ' selected' : ''}>${escapeHtml(profile.name)} — ${escapeHtml(profile.description)}</option>`,
+  ).join('');
+  const personalChecked = DEFAULT_CONSENT_SCOPES.includes('pessoal') ? ' checked' : '';
+  const professionalChecked = DEFAULT_CONSENT_SCOPES.includes('profissional') ? ' checked' : '';
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizar conector · Imperador</title><style>
   :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#080d12;color:#e5edf4}
   body{min-height:100vh;margin:0;display:grid;place-items:center;padding:24px;box-sizing:border-box}
@@ -261,9 +268,16 @@ function htmlConsent(
   button{cursor:pointer;border:1px solid #354751;border-radius:9px;background:#111c23;color:#e5edf4;padding:12px 16px;font:inherit;flex:1}
   button.allow{background:#62dfa7;border-color:#62dfa7;color:#08120e;font-weight:700}
   .client{color:#eaf3f8;font-weight:650}.foot{font:11px ui-monospace,monospace;color:#7f929e;margin-top:18px}
+  label{display:block;color:#dce7ed;font-weight:600;margin:16px 0 8px}
+  select{box-sizing:border-box;width:100%;border:1px solid #354751;border-radius:9px;background:#111c23;color:#e5edf4;padding:12px;font:inherit}
+  fieldset{border:0;padding:0;margin:16px 0 8px}legend{color:#dce7ed;font-weight:600;padding:0;margin-bottom:8px}
+  .scope-options{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px}.scope-options label{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}
   </style><main><div class="eyebrow">Imperador · autorização OAuth</div><h1>Conectar ${label}?</h1><p>O conector poderá acessar e alterar dados do seu Imperador depois que você autorizar.</p>
-  <div class="permissions"><strong>Acesso solicitado</strong><p>Projetos, tarefas, calendário, estudos, foco, avisos, configurações e dados financeiros nos âmbitos pessoal e profissional.</p><div class="foot">ESCOPO: ${scopeLabel}</div></div>
-  <form method="post" action="${escapeHtml(actionUrl)}"><input type="hidden" name="request_id" value="${escapeHtml(requestId)}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><div class="buttons"><button name="decision" value="deny">Cancelar</button><button class="allow" name="decision" value="allow">Autorizar acesso</button></div></form>
+  <div class="permissions"><strong>Acesso solicitado</strong><p>Escolha o nível de permissão e os âmbitos que este conector poderá acessar. Você pode alterar ou revogar o acesso nas configurações.</p><div class="foot">ESCOPO OAUTH: ${scopeLabel}</div></div>
+  <form method="post" action="${escapeHtml(actionUrl)}"><input type="hidden" name="request_id" value="${escapeHtml(requestId)}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
+  <label for="permission-profile">Perfil de permissão</label><select id="permission-profile" name="permission_profile" required>${profiles}</select>
+  <fieldset><legend>Âmbitos de dados</legend><div class="scope-options"><label><input type="checkbox" name="scope_pessoal" value="on"${personalChecked}> Pessoal</label><label><input type="checkbox" name="scope_profissional" value="on"${professionalChecked}> Profissional</label></div></fieldset>
+  <div class="buttons"><button name="decision" value="deny">Cancelar</button><button class="allow" name="decision" value="allow">Autorizar acesso</button></div></form>
   <div class="foot">${escapeHtml(origin)} · O acesso pode ser revogado nas configurações do conector.</div></main></html>`;
 }
 
@@ -402,6 +416,20 @@ async function authorizePost(
   const csrf = form.csrf ?? '';
   if (!/^[A-Za-z0-9_-]{32}$/.test(requestId) || !/^[A-Za-z0-9_-]{43}$/.test(csrf))
     throw new OAuthError(400, 'invalid_request', 'Pedido de autorização inválido ou expirado.');
+  const profile = AGENT_PERMISSION_PROFILES.find((candidate) => candidate.id === form.permission_profile);
+  const scopeChoices = [
+    ['scope_pessoal', 'pessoal'],
+    ['scope_profissional', 'profissional'],
+  ] as const;
+  const selectedScopes = scopeChoices
+    .filter(([field]) => form[field] === 'on')
+    .map(([, value]) => value);
+  if (form.decision === 'allow') {
+    if (!profile)
+      throw new OAuthError(400, 'invalid_request', 'Selecione um perfil de permissão válido.');
+    if (scopeChoices.some(([field]) => form[field] !== undefined && form[field] !== 'on') || !selectedScopes.length)
+      throw new OAuthError(400, 'invalid_request', 'Selecione ao menos um âmbito válido.');
+  }
   const outcome = await store.runHostedAuth(async (tx) => {
     const result = await tx.query<{
       client_id: string;
@@ -419,8 +447,8 @@ async function authorizePost(
     const code = `mcp_code_${randomBytes(32).toString('base64url')}`;
     const now = new Date();
     await tx.query(
-      'INSERT INTO mcp_oauth_authorization_codes(code_hash, owner_id, client_id, redirect_uri, code_challenge, scope, session_hash, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [sha256(code), store.owner.id, row.client_id, row.redirect_uri, row.code_challenge, row.scope, options.sessionHash, now.toISOString(), new Date(now.getTime() + AUTHORIZATION_TTL_MS).toISOString()],
+      'INSERT INTO mcp_oauth_authorization_codes(code_hash, owner_id, client_id, redirect_uri, code_challenge, scope, permission_profile, scopes, session_hash, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [sha256(code), store.owner.id, row.client_id, row.redirect_uri, row.code_challenge, row.scope, profile!.id, selectedScopes, options.sessionHash, now.toISOString(), new Date(now.getTime() + AUTHORIZATION_TTL_MS).toISOString()],
     );
     return { ...row, code, denied: false as const };
   });
@@ -451,6 +479,7 @@ async function issueOAuthTokens(
   grants: string[] = OAUTH_GRANTS,
   canRefresh = true,
   scopes: string[] = ['pessoal', 'profissional'],
+  permissionProfile = 'operador_completo',
 ) {
   const issued = await issueDotCredentialScoped(store, {
     scopes,
@@ -479,8 +508,8 @@ async function issueOAuthTokens(
       );
       if (refreshToken) {
         await tx.query(
-          'INSERT INTO mcp_oauth_refresh_tokens(token_hash, owner_id, client_id, credential_id, scopes, grants, oauth_scope, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-          [sha256(refreshToken), store.owner.id, clientId, issued.credential.id, scopes, grants, scope, now.toISOString(), new Date(now.getTime() + REFRESH_TOKEN_TTL_MS).toISOString()],
+          'INSERT INTO mcp_oauth_refresh_tokens(token_hash, owner_id, client_id, credential_id, scopes, grants, oauth_scope, permission_profile, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [sha256(refreshToken), store.owner.id, clientId, issued.credential.id, scopes, grants, scope, permissionProfile, now.toISOString(), new Date(now.getTime() + REFRESH_TOKEN_TTL_MS).toISOString()],
         );
       }
     });
@@ -508,14 +537,24 @@ async function exchangeCode(
     throw new OAuthError(400, 'unauthorized_client', 'O cliente não registrou authorization_code.');
   validateResource(form.resource, origin);
   const consumed = await store.runHostedAuth(async (tx) => {
-    const result = await tx.query<{ scope: string }>(
-      'UPDATE mcp_oauth_authorization_codes SET used_at=now() WHERE code_hash=$1 AND owner_id=$2 AND client_id=$3 AND redirect_uri=$4 AND code_challenge=$5 AND used_at IS NULL AND expires_at > now() RETURNING scope',
+    const result = await tx.query<{ scope: string; permission_profile: string; scopes: string[] }>(
+      'UPDATE mcp_oauth_authorization_codes SET used_at=now() WHERE code_hash=$1 AND owner_id=$2 AND client_id=$3 AND redirect_uri=$4 AND code_challenge=$5 AND used_at IS NULL AND expires_at > now() RETURNING scope, permission_profile, scopes',
       [sha256(code), store.owner.id, client.client_id, redirectUri, b64urlSha256(verifier)],
     );
-    return result.rows[0]?.scope ?? null;
+    return result.rows[0] ?? null;
   });
   if (!consumed) throw new OAuthError(400, 'invalid_grant', 'Código OAuth inválido, expirado ou já utilizado.');
-  return issueOAuthTokens(store, client.client_id, consumed, OAUTH_GRANTS, client.grant_types.includes('refresh_token'));
+  const profile = AGENT_PERMISSION_PROFILES.find((candidate) => candidate.id === consumed.permission_profile);
+  if (!profile) throw new OAuthError(500, 'server_error', 'O perfil salvo no código OAuth não é válido.');
+  return issueOAuthTokens(
+    store,
+    client.client_id,
+    consumed.scope,
+    [...profile.grants],
+    client.grant_types.includes('refresh_token'),
+    consumed.scopes,
+    profile.id,
+  );
 }
 
 async function refreshOAuthTokens(
@@ -537,8 +576,9 @@ async function refreshOAuthTokens(
       scopes: string[];
       grants: string[];
       oauth_scope: string;
+      permission_profile: string;
     }>(
-      'UPDATE mcp_oauth_refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND owner_id=$2 AND client_id=$3 AND revoked_at IS NULL AND expires_at > now() RETURNING credential_id, scopes, grants, oauth_scope',
+      'UPDATE mcp_oauth_refresh_tokens SET revoked_at=now() WHERE token_hash=$1 AND owner_id=$2 AND client_id=$3 AND revoked_at IS NULL AND expires_at > now() RETURNING credential_id, scopes, grants, oauth_scope, permission_profile',
       [sha256(token), store.owner.id, client.client_id],
     );
     return result.rows[0] ?? null;
@@ -549,7 +589,15 @@ async function refreshOAuthTokens(
     [consumed.credential_id],
   ));
   await revokeDotCredentialScoped(store, consumed.credential_id, 'OAuth access token rotated');
-  return issueOAuthTokens(store, client.client_id, consumed.oauth_scope, consumed.grants, true, consumed.scopes);
+  return issueOAuthTokens(
+    store,
+    client.client_id,
+    consumed.oauth_scope,
+    consumed.grants,
+    true,
+    consumed.scopes,
+    consumed.permission_profile,
+  );
 }
 
 async function revokeOAuthToken(

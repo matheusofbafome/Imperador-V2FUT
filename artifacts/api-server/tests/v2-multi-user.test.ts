@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
+import { AGENT_PERMISSION_PROFILES } from '../src/v1/agent-credentials';
 import { createApp } from '../src/v1/app';
 import { createMultiUserManager } from '../src/v1/multi-user';
 import { createStore } from '../src/v1/store';
@@ -35,6 +37,134 @@ function extractCookie(res: Response): string {
   const raw = res.headers.get('set-cookie') ?? '';
   return raw.split(';')[0] ?? '';
 }
+
+test('OAuth consent applies the selected profile and scopes through refresh-token rotation', async () => {
+  const fx = await startMultiUserFixture();
+  try {
+    const registration = await fetch(`${fx.origin}/api/accounts/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: fx.origin },
+      body: JSON.stringify({
+        name: 'OAuth Owner',
+        email: 'oauth-owner@imperador.local',
+        password: 'SenhaForte123!',
+      }),
+    });
+    assert.equal(registration.status, 201);
+    const cookie = extractCookie(registration);
+    const { account } = await registration.json();
+    const redirectUri = 'https://chatgpt.com/connector_platform_oauth_redirect';
+    const verifier = 'oauth-consent-test-verifier-012345678901234567890123456789';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const authorizeUrl = new URL(`${fx.origin}/api/oauth/authorize`);
+    authorizeUrl.searchParams.set('response_type', 'code');
+    authorizeUrl.searchParams.set('client_id', 'imperador-chatgpt-mcp');
+    authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('code_challenge', challenge);
+    authorizeUrl.searchParams.set('code_challenge_method', 'S256');
+    authorizeUrl.searchParams.set('scope', 'imperador offline_access');
+
+    const consentResponse = await fetch(authorizeUrl, { headers: { Cookie: cookie } });
+    assert.equal(consentResponse.status, 200);
+    const consentHtml = await consentResponse.text();
+    assert.match(consentHtml, /name="permission_profile"/);
+    assert.match(consentHtml, /value="leitor_operacional" selected/);
+    for (const profile of AGENT_PERMISSION_PROFILES)
+      assert.match(consentHtml, new RegExp(`value="${profile.id}"`));
+    assert.match(consentHtml, /name="scope_pessoal"/);
+    assert.match(consentHtml, /name="scope_profissional"/);
+    const requestId = consentHtml.match(/name="request_id" value="([^"]+)"/)?.[1];
+    const csrf = consentHtml.match(/name="csrf" value="([^"]+)"/)?.[1];
+    assert.ok(requestId);
+    assert.ok(csrf);
+
+    const approval = await fetch(`${fx.origin}/api/oauth/authorize`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        Origin: fx.origin,
+        Cookie: cookie,
+      },
+      body: new URLSearchParams({
+        request_id: requestId,
+        csrf,
+        decision: 'allow',
+        permission_profile: 'leitor_operacional',
+        scope_pessoal: 'on',
+      }),
+    });
+    assert.equal(approval.status, 302);
+    const code = new URL(approval.headers.get('location')!).searchParams.get('code');
+    assert.ok(code);
+
+    const ownerTarget = await fx.multiUser.resolveMcpTarget({ slug: account.slug });
+    assert.ok(ownerTarget);
+    const codeSelection = await ownerTarget.store.runHostedAuth(async (tx) => {
+      const result = await tx.query<{ permission_profile: string; scopes: string[] }>(
+        'SELECT permission_profile, scopes FROM mcp_oauth_authorization_codes WHERE code_hash=$1',
+        [createHash('sha256').update(code).digest('hex')],
+      );
+      return result.rows[0];
+    });
+    assert.deepEqual(codeSelection, { permission_profile: 'leitor_operacional', scopes: ['pessoal'] });
+
+    const tokenUrl = `${fx.origin}/api/oauth/token`;
+    const tokenResponse = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: 'imperador-chatgpt-mcp',
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+      }),
+    });
+    assert.equal(tokenResponse.status, 200);
+    const firstTokens = await tokenResponse.json();
+    assert.equal(typeof firstTokens.refresh_token, 'string');
+    const expectedGrants = [...AGENT_PERMISSION_PROFILES.find((profile) => profile.id === 'leitor_operacional')!.grants];
+    const firstTarget = await fx.multiUser.resolveMcpTarget({ bearerToken: firstTokens.access_token });
+    assert.ok(firstTarget);
+    const firstCredential = await firstTarget.store.runHostedAuth(async (tx) => {
+      const result = await tx.query<{ scopes: string[]; grants: string[] }>(
+        'SELECT credentials.scopes, credentials.grants FROM mcp_oauth_access_tokens AS access JOIN agent_credentials AS credentials ON credentials.id=access.credential_id WHERE access.token_hash=$1',
+        [createHash('sha256').update(firstTokens.access_token).digest('hex')],
+      );
+      return result.rows[0];
+    });
+    assert.deepEqual(firstCredential, { scopes: ['pessoal'], grants: expectedGrants });
+
+    const refreshResponse = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        client_id: 'imperador-chatgpt-mcp',
+        refresh_token: firstTokens.refresh_token,
+      }),
+    });
+    assert.equal(refreshResponse.status, 200);
+    const renewedTokens = await refreshResponse.json();
+    const renewedTarget = await fx.multiUser.resolveMcpTarget({ bearerToken: renewedTokens.access_token });
+    assert.ok(renewedTarget);
+    const renewedCredential = await renewedTarget.store.runHostedAuth(async (tx) => {
+      const result = await tx.query<{ scopes: string[]; grants: string[]; permission_profile: string }>(
+        'SELECT credentials.scopes, credentials.grants, refresh.permission_profile FROM mcp_oauth_access_tokens AS access JOIN agent_credentials AS credentials ON credentials.id=access.credential_id JOIN mcp_oauth_refresh_tokens AS refresh ON refresh.credential_id=credentials.id WHERE access.token_hash=$1',
+        [createHash('sha256').update(renewedTokens.access_token).digest('hex')],
+      );
+      return result.rows[0];
+    });
+    assert.deepEqual(renewedCredential, {
+      scopes: ['pessoal'],
+      grants: expectedGrants,
+      permission_profile: 'leitor_operacional',
+    });
+  } finally {
+    await fx.close();
+  }
+});
 
 test('multi-user: bootstrap admin, invite-only registration, isolated databases, lock screen and per-user MCP routing', async () => {
   const fx = await startMultiUserFixture();

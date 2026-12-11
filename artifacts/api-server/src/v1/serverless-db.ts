@@ -22,7 +22,7 @@ export const TRANSACTION_LOCK_KEY = 1_231_906_866; // "Imp2"
  * Versão de schema que esta aplicação exige. Precisa acompanhar a última migração registrada em
  * store.ts; `tests/g7-serverless-db.test.ts` falha se divergir do diretório `database/`.
  */
-export const EXPECTED_SCHEMA_VERSION = 72;
+export const EXPECTED_SCHEMA_VERSION = 73;
 
 export type SerializationMode = 'process' | 'database';
 export type MigrationMode = 'apply' | 'verify';
