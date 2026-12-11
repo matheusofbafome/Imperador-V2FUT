@@ -137,7 +137,7 @@ export function loadServerConfig(env: Env, defaultDataDir: string): ServerConfig
       database = parsePostgresUrl(env.DATABASE_URL, {
         requireTls: hostedMode,
         caFile: env.DATABASE_SSL_CA_FILE || undefined,
-        poolMax: intInRange(env, 'DATABASE_POOL_MAX', 4, 1, 20, problems),
+        poolMax: intInRange(env, 'DATABASE_POOL_MAX', 10, 1, 20, problems),
       });
     } catch (error) {
       problems.push((error as Error).message);

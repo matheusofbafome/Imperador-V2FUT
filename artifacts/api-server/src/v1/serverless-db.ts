@@ -28,17 +28,32 @@ export type SerializationMode = 'process' | 'database';
 export type MigrationMode = 'apply' | 'verify';
 
 /** Envolve o banco para que toda transação comece pelo advisory lock por transação. */
-export function withDatabaseSerialization(db: SqlDatabase): SqlDatabase {
+export function withDatabaseSerialization(
+  db: SqlDatabase,
+  lockKey: number = TRANSACTION_LOCK_KEY,
+): SqlDatabase {
   return {
     kind: db.kind,
     query: (sql, params) => db.query(sql, params),
     transaction: (fn) =>
       db.transaction(async (tx) => {
-        await tx.query('SELECT pg_advisory_xact_lock($1)', [TRANSACTION_LOCK_KEY]);
+        await tx.query('SELECT pg_advisory_xact_lock($1)', [lockKey]);
         return fn(tx);
       }),
     close: () => db.close(),
   };
+}
+
+/** Deriva uma chave determinística de advisory lock por schema (public preserva TRANSACTION_LOCK_KEY). */
+export function lockKeyForSchema(schema?: string): number {
+  if (!schema || schema === 'public') return TRANSACTION_LOCK_KEY;
+  let hash = 2166136261;
+  for (let i = 0; i < schema.length; i++) {
+    hash ^= schema.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const positive = (hash >>> 1) || 1;
+  return positive === TRANSACTION_LOCK_KEY ? positive + 1 : positive;
 }
 
 export class SchemaNotReadyError extends Error {

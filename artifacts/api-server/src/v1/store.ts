@@ -23,7 +23,7 @@ function resolveDatabaseFile(file: string): string {
 }
 import type { Transaction } from '@electric-sql/pglite';
 import { openDatabase, type DatabaseTarget, type InstanceLockMode, type PgModule, type SqlDatabase } from './db-driver';
-import { verifySchemaCurrent, withDatabaseSerialization, type MigrationMode, type SerializationMode } from './serverless-db';
+import { lockKeyForSchema, verifySchemaCurrent, withDatabaseSerialization, type MigrationMode, type SerializationMode } from './serverless-db';
 import { reconcileFollowups } from './followups';
 import { readProjectReview, previewStructure } from './project-depth';
 import { readProjectTemplates } from './project-templates';
@@ -314,11 +314,17 @@ export async function createStore({
     target?.kind === 'pglite' || !target
       ? join(resolve(target && target.kind === 'pglite' ? target.dataDir : dataDir ?? ''), 'local-sessions.json')
       : null;
+  const rawDatabase = opened.db;
   let db: SqlDatabase | undefined;
   try {
-    db = opened.db;
+    db = rawDatabase;
     // G7: serialização entre instâncias e verificação sem migrar (serverless-db.ts).
-    if (serialization === 'database') db = withDatabaseSerialization(db);
+    if (serialization === 'database') {
+      db = withDatabaseSerialization(
+        db,
+        lockKeyForSchema(target?.kind === 'postgres' ? target.schema : undefined),
+      );
+    }
     if (migrations === 'verify') await verifySchemaCurrent(db);
     const schema = await db.query<{ name: string | null }>(
       "SELECT to_regclass(format('%I.schema_version', current_schema()))::text AS name",
@@ -486,13 +492,24 @@ export async function createStore({
         throw new DomainError('UNAUTHORIZED', 'A sessão local não tem acesso a estes dados.');
     };
     const storageKind: 'pglite' | 'postgres' = target?.kind === 'postgres' ? 'postgres' : 'pglite';
+    // PostgreSQL MVCC allows concurrent read-only snapshots without contending on the write advisory lock or in-process queue.
+    const readTx = <T>(work: (tx: Transaction) => Promise<T>): Promise<T> => {
+      if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
+      if (storageKind === 'postgres') return rawDatabase.transaction(work);
+      return queue(() => database.transaction(work));
+    };
+    const readQuery = <T>(work: () => Promise<T>): Promise<T> => {
+      if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
+      if (storageKind === 'postgres') return work();
+      return queue(work);
+    };
     const api: Store = {
       storageKind,
       owner: Object.freeze({ ...owner }),
       getEffectiveTimeZone(ownerId) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) => readEffectiveTimeZone(tx, ownerId));
+          return readEffectiveTimeZone(tx, ownerId);
         });
       },
       reconcile() {
@@ -508,184 +525,172 @@ export async function createStore({
         return queue(() => database.transaction((tx) => generateNotices(tx, owner.id, now ?? clock())));
       },
       queryNotices(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readNotices(tx, ownerId, checked, input, clock()));
+          return readNotices(tx, ownerId, checked, input, clock());
         });
       },
       getNoticeSettings(ownerId, scope) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readNoticeSettings(tx, ownerId, checked));
+          return readNoticeSettings(tx, ownerId, checked);
         });
       },
       getState(ownerId, scope) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction(async (tx) => {
-            const checked = parseScope(scope);
-            // ARQ-04: leitura pura — reconciliação (followups/programas) fica no job periódico (reconcile()).
-            return readState(tx, ownerId, checked, clock());
-          });
+          const checked = parseScope(scope);
+          // ARQ-04: leitura pura — reconciliação (followups/programas) fica no job periódico (reconcile()).
+          return readState(tx, ownerId, checked, clock());
         });
       },
       queryKnowledge(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope),
             query = parseKnowledgeQuery(input);
-          return database.transaction((tx) => readKnowledge(tx, ownerId, checked, query, clock()));
+          return readKnowledge(tx, ownerId, checked, query, clock());
         });
       },
       queryStudies(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope),
             query = parseStudiesQuery(input);
-          return database.transaction((tx) => readStudies(tx, ownerId, checked, query, clock()));
+          return readStudies(tx, ownerId, checked, query, clock());
         });
       },
       previewStudies(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope),
             query = parseStudyPreviewRequest(input);
-          return database.transaction((tx) => previewStudies(tx, ownerId, checked, query, clock()));
+          return previewStudies(tx, ownerId, checked, query, clock());
         });
       },
       getSchedulingPolicy(ownerId) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) => loadPolicy(tx, ownerId));
+          return loadPolicy(tx, ownerId);
         });
       },
       getDayOverview(ownerId, scope) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
           // ARQ-04: leitura pura — sem reconciliação dentro do GET.
-          return database.transaction(async (tx) => readDayOverview(tx, ownerId, checked, clock()));
+          return readDayOverview(tx, ownerId, checked, clock());
         });
       },
       getCalendar(ownerId, scope, from, to) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readCalendar(tx, ownerId, checked, from, to, clock()));
+          return readCalendar(tx, ownerId, checked, from, to, clock());
         });
       },
       previewReplan(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope),
             request = parseReplanRequest(input);
           // Pure preview: no task, batch, receipt or event is written.
-          return database.transaction((tx) =>
-            readReplanPreview(tx, ownerId, checked, request, clock()),
-          );
+          return readReplanPreview(tx, ownerId, checked, request, clock());
         });
       },
       queryFinance(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readFinance(tx, ownerId, checked, input, clock()));
+          return readFinance(tx, ownerId, checked, input, clock());
         });
       },
       queryHealth(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readHealth(tx, ownerId, checked, input, clock()));
+          return readHealth(tx, ownerId, checked, input, clock());
         });
       },
       queryProjectDevelopment(ownerId,scope,projectId,actor){
-        return queue(async()=>{authorize(ownerId);return database.transaction(tx=>readProjectDevelopment(tx,ownerId,parseScope(scope),parseId(projectId),clock(),actor));});
+        return readTx(async(tx)=>{authorize(ownerId);return readProjectDevelopment(tx,ownerId,parseScope(scope),parseId(projectId),clock(),actor);});
       },
       queryOwnerData(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readOwnerData(tx, ownerId, checked, input, clock()));
+          return readOwnerData(tx, ownerId, checked, input, clock());
         });
       },
       queryFocus(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readFocus(tx, ownerId, checked, input, clock()));
+          return readFocus(tx, ownerId, checked, input, clock());
         });
       },
       queryRoutine(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readRoutine(tx, ownerId, checked, input, clock()));
+          return readRoutine(tx, ownerId, checked, input, clock());
         });
       },
       previewFinanceSeries(ownerId, scope, input) {
-        return queue(async () => {
+        return readQuery(async () => {
           authorize(ownerId);
           parseScope(scope);
           return previewFinanceSeries(input);
         });
       },
       queryPlanning(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => queryPlanning(tx, ownerId, checked, input, clock()));
+          return queryPlanning(tx, ownerId, checked, input, clock());
         });
       },
       getDayPlanBatch(ownerId, scope, id) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) =>
-            readDayPlanBatch(tx, ownerId, parseScope(scope), parseId(id)),
-          );
+          return readDayPlanBatch(tx, ownerId, parseScope(scope), parseId(id));
         });
       },
       getProjectReview(ownerId, scope, id) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) =>
-            readProjectReview(tx, ownerId, parseScope(scope), parseId(id)),
-          );
+          return readProjectReview(tx, ownerId, parseScope(scope), parseId(id));
         });
       },
       getProjectStructure(ownerId, scope, id) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) =>
-            previewStructure(tx, ownerId, parseScope(scope), parseId(id)),
-          );
+          return previewStructure(tx, ownerId, parseScope(scope), parseId(id));
         });
       },
       queryProjectTemplates(ownerId, scope, input) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
           // Pure reads: listing, detail and the preparation draft never write.
-          return database.transaction((tx) => readProjectTemplates(tx, ownerId, checked, input));
+          return readProjectTemplates(tx, ownerId, checked, input);
         });
       },
       previewProjectPreparation(ownerId, scope, value) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope),
             draft = parseProjectPreparationDraft(value, checked);
           // Pure snapshot: no scheduler, receipt, draft persistence, or entity creation.
-          return database.transaction((tx) =>
-            previewProjectPreparation(tx, ownerId, checked, draft, clock()),
-          );
+          return previewProjectPreparation(tx, ownerId, checked, draft, clock());
         });
       },
       getReceipt(ownerId, scope, operationId) {
-        return queue(async () => {
+        return readQuery(async () => {
           authorize(ownerId);
-          const result = await database.query<ReceiptRow>(`${receiptQuery} AND r.scope=$3`, [
+          const result = await rawDatabase.query<ReceiptRow>(`${receiptQuery} AND r.scope=$3`, [
             ownerId,
             parseId(operationId, 'Operação'),
             parseScope(scope),
@@ -724,7 +729,7 @@ export async function createStore({
         });
       },
       getEvents(ownerId, scope, after = 0, limit = 50, source, order = 'asc') {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           parseScope(scope);
           integer(after, 'Cursor');
@@ -735,64 +740,62 @@ export async function createStore({
             (source !== undefined && !['user', 'atena', 'dot'].includes(source))
           )
             throw new DomainError('VALIDATION_ERROR', 'Filtro de atividade inválido.');
-          return database.transaction(async (tx) => {
-            // Only validated fixed SQL fragments vary; cursors and filters remain parameters.
-            const boundary =
-              order === 'desc' ? '($3::bigint = 0 OR e.revision < $3)' : 'e.revision > $3';
-            const rows = await tx.query<ActivityEntry>(
-              `SELECT e.id,e.event_type AS type,e.entity_id AS "entityId",e.project_id AS "projectId",e.operation_id AS "operationId",e.revision,e.occurred_at AS "occurredAt",e.source,e.actor_id AS "actorId",
-                CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('type','project','id',p.id,'label',p.name)
-                  WHEN t.id IS NOT NULL THEN jsonb_build_object('type','task','id',t.id,'label',t.title)
-                  WHEN ta.id IS NOT NULL THEN jsonb_build_object('type','task','id',ta.id,'label',ta.title)
-                  WHEN f.id IS NOT NULL THEN jsonb_build_object('type','followup','id',f.id,'label',f.title)
-                  WHEN sp.id IS NOT NULL THEN jsonb_build_object('type','project','id',sp.id,'label',sp.name)
-                  WHEN kr.id IS NOT NULL THEN jsonb_build_object('type','reference','id',kr.id,'label',kr.title)
-                  WHEN ssb.id IS NOT NULL THEN jsonb_build_object('type','subject','id',ssb.id,'label',ssb.name)
-                  WHEN sc.id IS NOT NULL THEN jsonb_build_object('type','curriculum','id',sc.id,'label',sc.data->>'title')
-                  WHEN ses.id IS NOT NULL THEN jsonb_build_object('type','session','id',ses.id,'label',ses.data->>'topic')
-                  WHEN ev.id IS NOT NULL THEN jsonb_build_object('type','evaluation','id',ev.id,'label',ev.data->>'title')
-                  WHEN rv.id IS NOT NULL THEN jsonb_build_object('type','review','id',rv.id,'label',rv.data->>'title')
-                  ELSE NULL END AS record
-                FROM domain_events e
-                LEFT JOIN followups f ON e.event_type LIKE 'followup.%' AND f.id=e.entity_id AND f.owner_id=e.owner_id AND f.scope=e.scope AND f.deleted_at IS NULL
-                LEFT JOIN projects p ON e.event_type LIKE 'project.%' AND p.id=e.entity_id AND p.owner_id=e.owner_id AND p.scope=e.scope AND p.deleted_at IS NULL
-                LEFT JOIN projects sp ON (e.event_type LIKE 'stage.%' OR e.event_type LIKE 'milestone.%' OR e.event_type IN ('project.relation_created','project.relation_deleted')) AND sp.id=e.project_id AND sp.owner_id=e.owner_id AND sp.scope=e.scope AND sp.deleted_at IS NULL
-                LEFT JOIN tasks t ON (e.event_type LIKE 'task.%' OR e.event_type LIKE 'checklist.%') AND t.id=e.entity_id AND t.owner_id=e.owner_id AND t.scope=e.scope AND t.deleted_at IS NULL
-                LEFT JOIN task_activity a ON e.event_type LIKE 'activity.%' AND a.id=e.entity_id AND a.owner_id=e.owner_id AND a.scope=e.scope AND a.deleted_at IS NULL
-                LEFT JOIN tasks ta ON ta.id=a.task_id AND ta.owner_id=e.owner_id AND ta.scope=e.scope AND ta.deleted_at IS NULL
-                LEFT JOIN study_materials sm ON e.event_type LIKE 'studyMaterial.%' AND sm.id=e.entity_id AND sm.owner_id=e.owner_id AND sm.scope=e.scope AND sm.deleted_at IS NULL
-                LEFT JOIN knowledge_references kr ON kr.id=CASE WHEN e.event_type LIKE 'knowledge.%' OR e.event_type LIKE 'reference.%' THEN e.entity_id ELSE sm.reference_id END AND kr.owner_id=e.owner_id AND kr.scope=e.scope AND kr.deleted_at IS NULL
-                LEFT JOIN study_programs prog ON e.event_type LIKE 'studyProgram.%' AND prog.id=e.entity_id AND prog.owner_id=e.owner_id AND prog.scope=e.scope AND prog.deleted_at IS NULL
-                LEFT JOIN study_subjects ssb ON ssb.id=CASE WHEN e.event_type LIKE 'subject.%' THEN e.entity_id ELSE prog.subject_id END AND ssb.owner_id=e.owner_id AND ssb.scope=e.scope AND ssb.deleted_at IS NULL
-                LEFT JOIN study_reports sr ON e.event_type='studyActivity.reported' AND sr.id=e.entity_id AND sr.owner_id=e.owner_id AND sr.scope=e.scope
-                LEFT JOIN study_replans rp ON e.event_type IN ('studyCurriculum.replanned','studyCurriculum.undone') AND rp.id=e.entity_id AND rp.owner_id=e.owner_id AND rp.scope=e.scope
-                LEFT JOIN study_curricula sc ON sc.id=coalesce(sr.curriculum_id,rp.curriculum_id,CASE WHEN e.event_type LIKE 'studyCurriculum.%' THEN e.entity_id ELSE NULL END) AND sc.owner_id=e.owner_id AND sc.scope=e.scope AND sc.deleted_at IS NULL
-                LEFT JOIN study_sessions ses ON e.event_type LIKE 'studySession.%' AND ses.id=e.entity_id AND ses.owner_id=e.owner_id AND ses.scope=e.scope AND ses.deleted_at IS NULL
-                LEFT JOIN study_evaluations ev ON e.event_type LIKE 'studyEvaluation.%' AND ev.id=e.entity_id AND ev.owner_id=e.owner_id AND ev.scope=e.scope AND ev.deleted_at IS NULL
-                LEFT JOIN study_reviews rv ON e.event_type LIKE 'studyReview.%' AND rv.id=e.entity_id AND rv.owner_id=e.owner_id AND rv.scope=e.scope AND rv.deleted_at IS NULL
-                WHERE e.owner_id=$1 AND e.scope=$2 AND e.event_type<>'studySession.heartbeat' AND ${boundary} AND ($4::text IS NULL OR e.source=$4)
-                ORDER BY e.revision ${order === 'desc' ? 'DESC' : 'ASC'} LIMIT $5`,
-              [ownerId, scope, after, source ?? null, limit + 1],
-            );
-            const version = await tx.query<{ revision: number }>(
-              'SELECT revision FROM workspace_revisions WHERE owner_id=$1 AND scope=$2',
-              [ownerId, scope],
-            );
-            const items = rows.rows
-              .slice(0, limit)
-              .map((row) => ({ ...row, occurredAt: iso(row.occurredAt) }));
-            return {
-              items,
-              nextCursor: rows.rows.length > limit ? items.at(-1)!.revision : null,
-              revision: version.rows[0].revision,
-            };
-          });
+          // Only validated fixed SQL fragments vary; cursors and filters remain parameters.
+          const boundary =
+            order === 'desc' ? '($3::bigint = 0 OR e.revision < $3)' : 'e.revision > $3';
+          const rows = await tx.query<ActivityEntry>(
+            `SELECT e.id,e.event_type AS type,e.entity_id AS "entityId",e.project_id AS "projectId",e.operation_id AS "operationId",e.revision,e.occurred_at AS "occurredAt",e.source,e.actor_id AS "actorId",
+              CASE WHEN p.id IS NOT NULL THEN jsonb_build_object('type','project','id',p.id,'label',p.name)
+                WHEN t.id IS NOT NULL THEN jsonb_build_object('type','task','id',t.id,'label',t.title)
+                WHEN ta.id IS NOT NULL THEN jsonb_build_object('type','task','id',ta.id,'label',ta.title)
+                WHEN f.id IS NOT NULL THEN jsonb_build_object('type','followup','id',f.id,'label',f.title)
+                WHEN sp.id IS NOT NULL THEN jsonb_build_object('type','project','id',sp.id,'label',sp.name)
+                WHEN kr.id IS NOT NULL THEN jsonb_build_object('type','reference','id',kr.id,'label',kr.title)
+                WHEN ssb.id IS NOT NULL THEN jsonb_build_object('type','subject','id',ssb.id,'label',ssb.name)
+                WHEN sc.id IS NOT NULL THEN jsonb_build_object('type','curriculum','id',sc.id,'label',sc.data->>'title')
+                WHEN ses.id IS NOT NULL THEN jsonb_build_object('type','session','id',ses.id,'label',ses.data->>'topic')
+                WHEN ev.id IS NOT NULL THEN jsonb_build_object('type','evaluation','id',ev.id,'label',ev.data->>'title')
+                WHEN rv.id IS NOT NULL THEN jsonb_build_object('type','review','id',rv.id,'label',rv.data->>'title')
+                ELSE NULL END AS record
+              FROM domain_events e
+              LEFT JOIN followups f ON e.event_type LIKE 'followup.%' AND f.id=e.entity_id AND f.owner_id=e.owner_id AND f.scope=e.scope AND f.deleted_at IS NULL
+              LEFT JOIN projects p ON e.event_type LIKE 'project.%' AND p.id=e.entity_id AND p.owner_id=e.owner_id AND p.scope=e.scope AND p.deleted_at IS NULL
+              LEFT JOIN projects sp ON (e.event_type LIKE 'stage.%' OR e.event_type LIKE 'milestone.%' OR e.event_type IN ('project.relation_created','project.relation_deleted')) AND sp.id=e.project_id AND sp.owner_id=e.owner_id AND sp.scope=e.scope AND sp.deleted_at IS NULL
+              LEFT JOIN tasks t ON (e.event_type LIKE 'task.%' OR e.event_type LIKE 'checklist.%') AND t.id=e.entity_id AND t.owner_id=e.owner_id AND t.scope=e.scope AND t.deleted_at IS NULL
+              LEFT JOIN task_activity a ON e.event_type LIKE 'activity.%' AND a.id=e.entity_id AND a.owner_id=e.owner_id AND a.scope=e.scope AND a.deleted_at IS NULL
+              LEFT JOIN tasks ta ON ta.id=a.task_id AND ta.owner_id=e.owner_id AND ta.scope=e.scope AND ta.deleted_at IS NULL
+              LEFT JOIN study_materials sm ON e.event_type LIKE 'studyMaterial.%' AND sm.id=e.entity_id AND sm.owner_id=e.owner_id AND sm.scope=e.scope AND sm.deleted_at IS NULL
+              LEFT JOIN knowledge_references kr ON kr.id=CASE WHEN e.event_type LIKE 'knowledge.%' OR e.event_type LIKE 'reference.%' THEN e.entity_id ELSE sm.reference_id END AND kr.owner_id=e.owner_id AND kr.scope=e.scope AND kr.deleted_at IS NULL
+              LEFT JOIN study_programs prog ON e.event_type LIKE 'studyProgram.%' AND prog.id=e.entity_id AND prog.owner_id=e.owner_id AND prog.scope=e.scope AND prog.deleted_at IS NULL
+              LEFT JOIN study_subjects ssb ON ssb.id=CASE WHEN e.event_type LIKE 'subject.%' THEN e.entity_id ELSE prog.subject_id END AND ssb.owner_id=e.owner_id AND ssb.scope=e.scope AND ssb.deleted_at IS NULL
+              LEFT JOIN study_reports sr ON e.event_type='studyActivity.reported' AND sr.id=e.entity_id AND sr.owner_id=e.owner_id AND sr.scope=e.scope
+              LEFT JOIN study_replans rp ON e.event_type IN ('studyCurriculum.replanned','studyCurriculum.undone') AND rp.id=e.entity_id AND rp.owner_id=e.owner_id AND rp.scope=e.scope
+              LEFT JOIN study_curricula sc ON sc.id=coalesce(sr.curriculum_id,rp.curriculum_id,CASE WHEN e.event_type LIKE 'studyCurriculum.%' THEN e.entity_id ELSE NULL END) AND sc.owner_id=e.owner_id AND sc.scope=e.scope AND sc.deleted_at IS NULL
+              LEFT JOIN study_sessions ses ON e.event_type LIKE 'studySession.%' AND ses.id=e.entity_id AND ses.owner_id=e.owner_id AND ses.scope=e.scope AND ses.deleted_at IS NULL
+              LEFT JOIN study_evaluations ev ON e.event_type LIKE 'studyEvaluation.%' AND ev.id=e.entity_id AND ev.owner_id=e.owner_id AND ev.scope=e.scope AND ev.deleted_at IS NULL
+              LEFT JOIN study_reviews rv ON e.event_type LIKE 'studyReview.%' AND rv.id=e.entity_id AND rv.owner_id=e.owner_id AND rv.scope=e.scope AND rv.deleted_at IS NULL
+              WHERE e.owner_id=$1 AND e.scope=$2 AND e.event_type<>'studySession.heartbeat' AND ${boundary} AND ($4::text IS NULL OR e.source=$4)
+              ORDER BY e.revision ${order === 'desc' ? 'DESC' : 'ASC'} LIMIT $5`,
+            [ownerId, scope, after, source ?? null, limit + 1],
+          );
+          const version = await tx.query<{ revision: number }>(
+            'SELECT revision FROM workspace_revisions WHERE owner_id=$1 AND scope=$2',
+            [ownerId, scope],
+          );
+          const items = rows.rows
+            .slice(0, limit)
+            .map((row) => ({ ...row, occurredAt: iso(row.occurredAt) }));
+          return {
+            items,
+            nextCursor: rows.rows.length > limit ? items.at(-1)!.revision : null,
+            revision: version.rows[0].revision,
+          };
         });
       },
       getOnboarding(ownerId, scope) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) => readOnboarding(tx, ownerId, parseScope(scope)));
+          return readOnboarding(tx, ownerId, parseScope(scope));
         });
       },
       actOnboarding(ownerId, input) {
@@ -802,9 +805,9 @@ export async function createStore({
         });
       },
       authenticateAgent(token) {
-        return queue(async () => {
+        return readQuery(async () => {
           if (typeof token !== 'string' || !tokenPattern.test(token)) return null;
-          const result = await database.query<{ id: string }>(
+          const result = await rawDatabase.query<{ id: string }>(
             'SELECT id FROM agent_credentials WHERE owner_id=$1 AND token_hash=$2 AND revoked_at IS NULL',
             [owner.id, tokenHash(token)],
           );
@@ -854,8 +857,8 @@ export async function createStore({
         });
       },
       listDotCredentials() {
-        return queue(async () => {
-          const rows = await database.query<{ id: string; created_at: string | Date; revoked_at: string | Date | null; replaces_id: string | null }>(
+        return readQuery(async () => {
+          const rows = await rawDatabase.query<{ id: string; created_at: string | Date; revoked_at: string | Date | null; replaces_id: string | null }>(
             'SELECT id, created_at, revoked_at, replaces_id FROM agent_credentials WHERE owner_id=$1 ORDER BY created_at DESC, id LIMIT 50',
             [owner.id],
           );
@@ -874,29 +877,29 @@ export async function createStore({
         return { credential: await api.registerDotCredential(token, replacesId), token };
       },
       getAtenaConversation(ownerId, scope, before) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readAtenaConversation(tx, ownerId, checked, before));
+          return readAtenaConversation(tx, ownerId, checked, before);
         });
       },
       getAtenaContext(ownerId, scope) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
-          return database.transaction((tx) => readAtenaContext(tx, ownerId, checked, clock()));
+          return readAtenaContext(tx, ownerId, checked, clock());
         });
       },
       getAtenaUsage(ownerId) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) => readAtenaUsage(tx, ownerId, clock(), atenaProvider.configured()));
+          return readAtenaUsage(tx, ownerId, clock(), atenaProvider.configured());
         });
       },
       getAtenaSettings(ownerId) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
-          return database.transaction((tx) => readAtenaSettings(tx, ownerId));
+          return readAtenaSettings(tx, ownerId);
         });
       },
       saveAtenaSettings(ownerId, input) {

@@ -108,7 +108,7 @@ export function parsePostgresUrl(
     user: decodeURIComponent(url.username),
     password: decodeURIComponent(url.password),
     tls,
-    poolMax: options.poolMax ?? 4,
+    poolMax: options.poolMax ?? 10,
     applicationName: url.searchParams.get('application_name') ?? 'imperador-v1',
   };
 }
