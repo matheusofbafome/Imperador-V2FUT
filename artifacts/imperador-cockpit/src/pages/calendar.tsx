@@ -582,8 +582,13 @@ export default function Calendar() {
                             `${it.sourceType}:${it.sourceId}:${it.occurrenceKey}`,
                           )
                         }
-                        title={`${it.title ?? "Ocupação"} · abrir detalhes`}
+                        title={`${kindLabels[it.kind]} · ${it.title ?? "Ocupação"} · abrir detalhes`}
                       >
+                        {(it.kind === "deadline" || it.kind === "execution") && (
+                          <span className="c-tag" data-tone={it.kind === "deadline" ? "gold" : "violet"} style={{ marginRight: 4, padding: "1px 4px" }} data-testid="cal-kind-tag">
+                            {it.kind === "deadline" ? "Prazo" : "Planejado"}
+                          </span>
+                        )}
                         {it.time && (
                           <span className="c-mono">
                             {it.time.slice(0, 5)} ·{" "}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardCheck, Plus } from "lucide-react";
 import type {
   StudyCurriculum,
@@ -23,11 +23,15 @@ export function StudyEvaluations({
   curricula,
   today,
   onCreateReview,
+  autoOpen = false,
+  onAutoOpened,
 }: {
   subjects: StudySubject[];
   curricula: StudyCurriculum[];
   today: string;
   onCreateReview: (evaluation: StudyEvaluation) => void;
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
 }) {
   const { run, pending } = useV1();
   const query = useStudyCollection<StudyEvaluation>(
@@ -75,6 +79,13 @@ export function StudyEvaluations({
     );
     setOpen(true);
   };
+  useEffect(() => {
+    if (autoOpen && subjects.length) {
+      start();
+      onAutoOpened?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, subjects.length]);
   const numericValid =
     form.phase === "planned" ||
     (!form.score && !form.maxScore) ||
@@ -85,6 +96,14 @@ export function StudyEvaluations({
       Number(form.score) >= 0 &&
       Number(form.maxScore) > 0 &&
       Number(form.score) <= Number(form.maxScore));
+  const scoreN = Number(form.score);
+  const maxN = Number(form.maxScore);
+  const bothScores = form.score.trim() !== "" && form.maxScore.trim() !== "";
+  const scoreAboveMax =
+    form.phase !== "planned" && bothScores && Number.isFinite(scoreN) && Number.isFinite(maxN) && maxN > 0 && scoreN > maxN;
+  const scoreMessage = scoreAboveMax
+    ? `A nota (${form.score}) é maior que a nota máxima (${form.maxScore}). Corrija a nota ou o máximo.`
+    : "Informe nota e máximo juntos. Zero é uma nota válida; campo vazio é nota não informada.";
   const valid =
     !!form.subjectId &&
     !!form.title.trim() &&
@@ -360,10 +379,7 @@ export function StudyEvaluations({
               </Field>
             </div>
             {!numericValid && (
-              <p role="alert">
-                Informe nota e máximo juntos. Zero é uma nota válida; campo
-                vazio é nota não informada.
-              </p>
+              <p role="alert" data-testid="evaluation-score-error">{scoreMessage}</p>
             )}
           </>
         )}

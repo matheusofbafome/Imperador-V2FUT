@@ -820,3 +820,8 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-more-card>summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;list-style:none;min-height:32px}
 .c-more-card>summary::-webkit-details-marker{display:none}
 .c-more-card>summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px;border-radius:6px}
+.c-row-menu{border-top:0;padding-top:0;gap:0;position:relative}
+.c-row-menu>summary{min-height:27px;padding:0 8px;border:1px solid var(--line-hi);border-radius:6px;background:#111923;color:#c4d2d9;font-size:11px;font-weight:600}
+.c-row-menu>summary::before{content:none}
+.c-row-menu[open]{min-width:150px}
+.cockpit .c-primary:disabled{background:#16221d;border-color:#2a3a33;color:#70867c!important;opacity:1;transform:none;text-decoration:none}

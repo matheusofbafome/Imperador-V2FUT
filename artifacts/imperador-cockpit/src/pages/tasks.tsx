@@ -1117,7 +1117,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                   <Repeat size={14} color="var(--violet)" />
                   <div className="c-item-main">
                     <div className="c-item-title">A cada {existingRec.rule.interval} {existingRec.rule.unit === 'day' ? 'dia(s)' : existingRec.rule.unit === 'week' ? 'semana(s)' : existingRec.rule.unit === 'month' ? 'mês(es)' : 'ano(s)'}</div>
-                    <div className="c-item-sub">Modo: {existingRec.rule.mode === 'calendar' ? 'Por calendário' : 'Após conclusão'} · Estado: {existingRec.status} · {existingRec.generation} geradas</div>
+                    <div className="c-item-sub">Modo: {existingRec.rule.mode === 'calendar' ? 'Por calendário' : 'Após conclusão'} · Estado: {({ active: 'Ativa', paused: 'Pausada', ended: 'Encerrada', completed: 'Concluída', cancelled: 'Cancelada' } as Record<string, string>)[existingRec.status] ?? existingRec.status} · {existingRec.generation} geradas</div>
                   </div>
                   {existingRec.status === 'active' ? (
                     <button className="c-secondary c-sm" onClick={() => void run({ type: 'task.recurrence.pause', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência pausada.')}>Pausar</button>
@@ -1515,7 +1515,7 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
           <aside className="c-drawer" data-testid="drawer-followup">
             <div className="c-modal-head">
               <div style={{ flex: 1, minWidth: 0 }}>
-                <small>ACOMPANHAMENTO · {followup.status.toUpperCase()}</small>
+                <small>ACOMPANHAMENTO · {({ active: 'ATIVO', paused: 'PAUSADO', resolved: 'RESOLVIDO' } as Record<string, string>)[followup.status] ?? followup.status.toUpperCase()}</small>
                 <DialogPrimitive.Title asChild><h2>{followup.title}</h2></DialogPrimitive.Title>
               </div>
               <DialogPrimitive.Close asChild>

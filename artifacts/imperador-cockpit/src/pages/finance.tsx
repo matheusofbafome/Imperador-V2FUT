@@ -49,7 +49,8 @@ import { FinanceSeriesPanel } from "@/components/finance-series";
 import { FinanceBudgets } from "@/components/finance-budgets";
 import { FinanceCashflowPanel } from "@/components/finance-cashflow";
 
-type ModalKind = "account" | "category" | "obligation" | "settle" | null;
+type ModalKind = "account" | "category" | "obligation" | "settle" | "edit" | "cancel" | "archive" | null;
+type ArchiveTarget = { kind: "account" | "category"; id: string; name: string; version: number; restore: boolean };
 const kindLabel: Record<FinanceAccountKind, string> = {
   checking: "Conta corrente",
   savings: "Poupança",
@@ -100,6 +101,9 @@ function FinanceInner() {
   );
   const [modal, setModal] = useState<ModalKind>(null);
   const [target, setTarget] = useState<FinanceObligation | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
+  const [reason, setReason] = useState("");
+  const [quickCategory, setQuickCategory] = useState("");
   const [dirFilter, setDirFilter] = useState<"all" | FinanceDirection>("all");
   const [errorMessage, setErrorMessage] = useState("");
   const [refreshing, setRefreshing] = useState(false);
@@ -135,6 +139,8 @@ function FinanceInner() {
 
   const accounts = (book.data?.accounts ?? []).filter((a) => !a.archivedAt);
   const categories = (book.data?.categories ?? []).filter((c) => !c.archivedAt);
+  const archivedAccounts = (book.data?.accounts ?? []).filter((a) => a.archivedAt);
+  const archivedCategories = (book.data?.categories ?? []).filter((c) => c.archivedAt);
   const obligations = itemsOf<FinanceObligation>(obl.data).filter(
     (o) => dirFilter === "all" || o.direction === dirFilter,
   );
@@ -159,6 +165,23 @@ function FinanceInner() {
     setErrorMessage("");
     setModal(kind);
   };
+  const showEdit = (o: FinanceObligation) => {
+    setTarget(o);
+    setF({ ...blank, currency: o.currency, direction: o.direction, description: o.description, amount: financeMoneyInput(o.amountCents), date: o.dueDate, competence: o.competence ?? "", categoryId: o.categoryId });
+    setErrorMessage("");
+    setModal("edit");
+  };
+  const showCancel = (o: FinanceObligation) => {
+    setTarget(o);
+    setReason("");
+    setErrorMessage("");
+    setModal("cancel");
+  };
+  const showArchive = (a: ArchiveTarget) => {
+    setArchiveTarget(a);
+    setErrorMessage("");
+    setModal("archive");
+  };
   const showSettlement = (obligation: FinanceObligation) => {
     setTarget(obligation);
     setDetailsId(null);
@@ -179,6 +202,26 @@ function FinanceInner() {
       onError: (error: unknown) => setErrorMessage(messageOf(error)),
     };
     let r = null;
+    if (modal === "edit" && target)
+      r = await run(
+        { type: "financeObligation.update", scope, obligationId: target.id, expectedVersion: target.version, description: f.description.trim(), amountCents: amount.cents!, dueDate: f.date, competence: f.competence || null, categoryId: f.categoryId, projectIds: target.projectIds },
+        "Obrigação atualizada.",
+        options,
+      );
+    if (modal === "cancel" && target)
+      r = await run(
+        { type: "financeObligation.cancel", scope, obligationId: target.id, expectedVersion: target.version, reason: reason.trim() },
+        "Obrigação cancelada. O histórico foi preservado.",
+        options,
+      );
+    if (modal === "archive" && archiveTarget)
+      r = await run(
+        archiveTarget.kind === "account"
+          ? { type: archiveTarget.restore ? "financeAccount.restore" : "financeAccount.archive", scope, accountId: archiveTarget.id, expectedVersion: archiveTarget.version }
+          : { type: archiveTarget.restore ? "financeCategory.restore" : "financeCategory.archive", scope, categoryId: archiveTarget.id, expectedVersion: archiveTarget.version },
+        archiveTarget.restore ? "Registro restaurado." : "Registro arquivado. O histórico foi preservado.",
+        options,
+      );
     if (modal === "account")
       r = await run(
         {
@@ -242,15 +285,20 @@ function FinanceInner() {
     if (r) {
       setModal(null);
       setTarget(null);
+      setArchiveTarget(null);
       setF(blank);
     }
   };
   const valid =
-    modal === "account"
+    modal === "cancel"
+      ? !!target && !!reason.trim() && target.settledCents === 0
+      : modal === "archive"
+        ? !!archiveTarget
+        : modal === "account"
       ? !!f.name.trim() && opening.cents !== null && !!f.date
       : modal === "category"
         ? !!f.name.trim()
-        : modal === "obligation"
+        : modal === "obligation" || modal === "edit"
           ? !!f.description.trim() &&
             amount.cents !== null &&
             amount.cents > 0 &&
@@ -260,7 +308,8 @@ function FinanceInner() {
                 category.id === f.categoryId &&
                 category.nature ===
                   (f.direction === "pay" ? "expense" : "income"),
-            )
+            ) &&
+            (modal !== "edit" || !target || amount.cents! >= target.settledCents)
           : modal === "settle"
             ? !!target &&
               compatibleAccounts.some(
@@ -550,6 +599,15 @@ function FinanceInner() {
                     >
                       Histórico
                     </button>
+                    {o.status !== "cancelled" && o.status !== "settled" && (
+                      <details className="c-more c-row-menu" data-testid={`menu-obligation-${o.id}`}>
+                        <summary aria-label={`Ações de ${o.description}`}>Ações</summary>
+                        <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
+                          <button className="c-secondary c-sm" onClick={() => showEdit(o)} data-testid={`button-edit-${o.id}`}>Editar</button>
+                          <button className="c-secondary c-sm c-danger" onClick={() => showCancel(o)} data-testid={`button-cancel-${o.id}`}>Cancelar título</button>
+                        </div>
+                      </details>
+                    )}
                     {(o.status === "open" ||
                       o.status === "partial" ||
                       o.status === "overdue") && (
@@ -610,6 +668,7 @@ function FinanceInner() {
                     <b className="c-mono">
                       {fmtMoney(a.balanceCents, a.currency)}
                     </b>
+                    <button className="c-tertiary" onClick={() => showArchive({ kind: "account", id: a.id, name: a.name, version: a.version, restore: false })} data-testid={`button-archive-account-${a.id}`}>Arquivar</button>
                   </div>
                 ))
               )}
@@ -659,9 +718,21 @@ function FinanceInner() {
                       data-tone={c.nature === "income" ? "sky" : undefined}
                     >
                       {c.name}
+                      <button className="c-tertiary" style={{ padding: 0 }} aria-label={`Arquivar categoria ${c.name}`} onClick={() => showArchive({ kind: "category", id: c.id, name: c.name, version: c.version, restore: false })} data-testid={`button-archive-category-${c.id}`}>×</button>
                     </span>
                   ))}
                 </div>
+              )}
+              {(archivedAccounts.length > 0 || archivedCategories.length > 0) && (
+                <details className="c-more" style={{ marginTop: 10 }} data-testid="finance-archived">
+                  <summary>Arquivadas ({archivedAccounts.length + archivedCategories.length})</summary>
+                  {archivedAccounts.map((a) => (
+                    <div className="c-kv" key={a.id}><span>{a.name} · conta</span><button className="c-secondary c-sm" onClick={() => showArchive({ kind: "account", id: a.id, name: a.name, version: a.version, restore: true })}>Restaurar</button></div>
+                  ))}
+                  {archivedCategories.map((c) => (
+                    <div className="c-kv" key={c.id}><span>{c.name} · categoria</span><button className="c-secondary c-sm" onClick={() => showArchive({ kind: "category", id: c.id, name: c.name, version: c.version, restore: true })}>Restaurar</button></div>
+                  ))}
+                </details>
               )}
             </article>
           </aside>
@@ -689,7 +760,13 @@ function FinanceInner() {
               ? "Nova categoria"
               : modal === "obligation"
                 ? "Nova obrigação"
-                : `Baixa: ${target?.description ?? ""}`
+                : modal === "edit"
+                  ? "Editar obrigação"
+                  : modal === "cancel"
+                    ? "Cancelar obrigação"
+                    : modal === "archive"
+                      ? `${archiveTarget?.restore ? "Restaurar" : "Arquivar"} ${archiveTarget?.kind === "account" ? "conta" : "categoria"}`
+                      : `Baixa: ${target?.description ?? ""}`
         }
         footer={
           <div className="c-finance-actions">
@@ -706,7 +783,7 @@ function FinanceInner() {
               onClick={submit}
               data-testid="button-submit-finance"
             >
-              {modal === "settle" ? "Confirmar baixa ocorrida" : "Salvar"}
+              {modal === "settle" ? "Confirmar baixa ocorrida" : modal === "cancel" ? "Cancelar obrigação" : modal === "archive" ? (archiveTarget?.restore ? "Restaurar" : "Arquivar") : "Salvar"}
             </button>
           </div>
         }
@@ -797,9 +874,9 @@ function FinanceInner() {
             />
           </Field>
         )}
-        {modal === "obligation" && (
+        {(modal === "obligation" || modal === "edit") && (
           <>
-            <div className="c-filter" style={{ width: "fit-content" }}>
+            {modal === "obligation" && <div className="c-filter" style={{ width: "fit-content" }}>
               <button
                 data-active={f.direction === "pay"}
                 onClick={() => setF({ ...f, direction: "pay", categoryId: "" })}
@@ -816,7 +893,14 @@ function FinanceInner() {
               >
                 A receber
               </button>
-            </div>
+            </div>}
+            {modal === "edit" && target && (
+              <p className="c-item-sub">
+                {target.direction === "pay" ? "A pagar" : "A receber"} · {target.currency}
+                {target.settledCents > 0 ? ` · já baixado ${fmtMoney(target.settledCents, target.currency)}: o total não pode ficar abaixo disso.` : ""}
+                {target.seriesId ? " · ocorrência de série: o valor fica preservado." : ""}
+              </p>
+            )}
             <Field label="Descrição">
               <input
                 className="c-input"
@@ -834,6 +918,7 @@ function FinanceInner() {
                   value={f.amount}
                   onChange={(e) => setF({ ...f, amount: e.target.value })}
                   placeholder="187,50"
+                  disabled={modal === "edit" && !!target?.seriesId}
                   data-testid="input-obligation-amount"
                 />
               </Field>
@@ -874,7 +959,59 @@ function FinanceInner() {
                 testId="select-obligation-category"
               />
             </Field>
+            {!categories.some((c) => c.nature === (f.direction === "pay" ? "expense" : "income")) && (
+              <div role="status" className="c-sync" data-testid="finance-missing-category">
+                <p style={{ margin: 0 }}>
+                  Ainda não há categoria de {f.direction === "pay" ? "despesa" : "receita"}. Crie uma aqui; o que você já preencheu fica preservado.
+                </p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                  <input className="c-input" style={{ maxWidth: 220 }} aria-label="Nome da nova categoria" placeholder="Nome da categoria" value={quickCategory} onChange={(e) => setQuickCategory(e.target.value)} data-testid="input-quick-category" />
+                  <button
+                    className="c-secondary c-sm"
+                    disabled={pending || !quickCategory.trim()}
+                    data-testid="button-quick-category"
+                    onClick={async () => {
+                      const nature: FinanceNature = f.direction === "pay" ? "expense" : "income";
+                      const made = await run({ type: "financeCategory.create", scope, name: quickCategory.trim(), nature }, "Categoria criada.", { onError: (error: unknown) => setErrorMessage(messageOf(error)) });
+                      if (made) {
+                        setQuickCategory("");
+                        await book.refetch();
+                      }
+                    }}
+                  >
+                    Criar categoria
+                  </button>
+                  {categories.length === 0 && (
+                    <button className="c-secondary c-sm" disabled={pending} onClick={() => void run({ type: "financeCategory.seed", scope }, "Categorias sugeridas criadas.")}>
+                      Usar categorias sugeridas
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </>
+        )}
+        {modal === "cancel" && target && (
+          <>
+            <p>
+              Cancelar <b>{target.description}</b> ({fmtMoney(target.amountCents, target.currency)}) tira o título das pendências. Não registra pagamento nem apaga o histórico.
+            </p>
+            {target.settledCents > 0 ? (
+              <p role="alert">Há baixas ativas ({fmtMoney(target.settledCents, target.currency)}). Estorne-as no livro antes de cancelar.</p>
+            ) : (
+              <Field label="Motivo do cancelamento">
+                <input className="c-input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} data-testid="input-cancel-reason" />
+              </Field>
+            )}
+          </>
+        )}
+        {modal === "archive" && archiveTarget && (
+          <p>
+            {archiveTarget.restore ? "Restaurar" : "Arquivar"} <b>{archiveTarget.name}</b>?{" "}
+            {archiveTarget.restore
+              ? "Volta a aparecer nas escolhas."
+              : "Some das escolhas novas; movimentos e histórico existentes permanecem. Dá para restaurar depois."}
+          </p>
         )}
         {modal === "settle" && (
           <>
@@ -934,7 +1071,7 @@ function FinanceInner() {
               )}
           </>
         )}
-        {(modal === "settle" || modal === "obligation") &&
+        {(modal === "settle" || modal === "obligation" || modal === "edit") &&
           f.amount &&
           amount.error && <p role="alert">{amount.error}</p>}
         {errorMessage && (

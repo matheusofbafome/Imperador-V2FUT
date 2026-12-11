@@ -149,6 +149,8 @@ function StudiesInner() {
   const [reportTarget, setReportTarget] = useState<StudyResultTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<StudyReview | null>(null);
   const [reviewPlanTarget, setReviewPlanTarget] = useState<StudyReview | null>(null);
+  const [evalAutoOpen, setEvalAutoOpen] = useState(false);
+  const [reviewArchiveId, setReviewArchiveId] = useState<string | null>(null);
   const [blockPlanTarget, setBlockPlanTarget] = useState<{ block: StudyBlock; curriculum: StudyCurriculum } | null>(null);
 
   const [reviewModal, setReviewModal] = useState(false);
@@ -711,8 +713,8 @@ function StudiesInner() {
         </>
       )}
 
-      {tab === 'evaluations' && <StudyEvaluations subjects={subjectList} curricula={curriculaList} today={today} onCreateReview={createEvaluationReview} />}
-      {tab === 'advanced' && <AdvancedStudiesPanel subjects={subjectList} curricula={curriculaList} onOpenEvaluations={()=>setTab('evaluations')} />}
+      {tab === 'evaluations' && <StudyEvaluations autoOpen={evalAutoOpen} onAutoOpened={() => setEvalAutoOpen(false)} subjects={subjectList} curricula={curriculaList} today={today} onCreateReview={createEvaluationReview} />}
+      {tab === 'advanced' && <AdvancedStudiesPanel subjects={subjectList} curricula={curriculaList} onOpenEvaluations={()=>{setEvalAutoOpen(true);setTab('evaluations')}} />}
 
       {tab === 'reviews' && (
         <>
@@ -742,6 +744,27 @@ function StudiesInner() {
                       <span className="c-tag">{r.status === 'active' ? 'Agendada' : r.status === 'suspended' ? 'Suspensa' : 'Encerrada'}</span>
                     )}
                     {r.status === 'active' && <button className="c-secondary c-sm" onClick={() => setReviewPlanTarget(r)}>Replanejar</button>}
+                    <details className="c-more c-row-menu" data-testid={`menu-review-${r.id}`}>
+                      <summary aria-label={`Ações do cartão ${r.title}`}>Ações</summary>
+                      <div style={{ display: 'grid', gap: 4, marginTop: 6 }}>
+                        {r.status !== 'closed' && (
+                          <button className="c-secondary c-sm" disabled={pending} data-testid={`button-review-state-${r.id}`}
+                            onClick={() => void run({ type: 'studyReview.state', scope, id: r.id, expectedVersion: r.version, status: r.status === 'active' ? 'suspended' : 'active' }, r.status === 'active' ? 'Cartão suspenso. O histórico foi preservado.' : 'Cartão reativado.')}>
+                            {r.status === 'active' ? 'Suspender' : 'Reativar'}
+                          </button>
+                        )}
+                        {reviewArchiveId === r.id ? (
+                          <>
+                            <span className="c-item-sub">Arquivar tira o cartão da fila; o histórico de revisões permanece. Dá para restaurar.</span>
+                            <button className="c-secondary c-sm c-danger" disabled={pending} data-testid={`button-review-archive-confirm-${r.id}`}
+                              onClick={async () => { const ok = await run({ type: 'studyReview.archive', scope, id: r.id, expectedVersion: r.version }, 'Cartão arquivado.'); if (ok) setReviewArchiveId(null); }}>Confirmar arquivamento</button>
+                            <button className="c-secondary c-sm" onClick={() => setReviewArchiveId(null)}>Voltar</button>
+                          </>
+                        ) : (
+                          <button className="c-secondary c-sm c-danger" onClick={() => setReviewArchiveId(r.id)} data-testid={`button-review-archive-${r.id}`}>Arquivar</button>
+                        )}
+                      </div>
+                    </details>
                   </div>
                 );
               })}
