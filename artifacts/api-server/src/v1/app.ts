@@ -550,7 +550,13 @@ export function createRequestHandler(
         throw new HttpError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Envie o pedido em JSON.');
     };
 
-    const oauthSessionId = hosted ? hostedCookieId(request) : existingId;
+    const oauthSessionId = hosted
+      ? hostedCookieId(request)
+      : accountSession
+        ? accountSession.locked
+          ? undefined
+          : accountSession.idHash
+        : existingId;
     const oauthHandled = await handleMcpOAuthRequest(request, response, activeStore, {
       publicOrigin: mcpPublicOrigin ?? hosted?.publicOrigin,
       sessionHash: oauthSessionId

@@ -63,6 +63,14 @@ test('multi-user: bootstrap admin, invite-only registration, isolated databases,
     assert.equal(adminData.account.role, 'admin');
     assert.match(adminData.account.mcpPath, /^\/api\/mcp\/u\//);
 
+    // A logged-in account cookie must establish the OAuth consent session.
+    const oauthConsent = await fetch(
+      `${fx.origin}/api/oauth/authorize?response_type=code&client_id=imperador-chatgpt-mcp&redirect_uri=${encodeURIComponent('https://chatgpt.com/connector_platform_oauth_redirect')}&code_challenge=${'A'.repeat(43)}&code_challenge_method=S256&scope=imperador%20offline_access`,
+      { headers: { Cookie: adminCookie } },
+    );
+    assert.equal(oauthConsent.status, 200);
+    assert.match(await oauthConsent.text(), /Autorizar|Permitir|ChatGPT/i);
+
     // 3. Admin creates a task in their own database
     const adminCreateTask = await fetch(`${fx.origin}/api/commands`, {
       method: 'POST',
