@@ -1,142 +1,122 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-@import 'tailwindcss';
-@import 'tw-animate-css';
-@plugin "@tailwindcss/typography";
+@import "@workspace/imperador-design-system/styles.css";
 
-@custom-variant dark (&:is(.dark *));
-
-@theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-card-border: hsl(var(--card-border));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-popover-border: hsl(var(--popover-border));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-primary-border: var(--primary-border);
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-secondary-border: var(--secondary-border);
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-muted-border: var(--muted-border);
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-accent-border: var(--accent-border);
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-destructive-border: var(--destructive-border);
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
-  --color-sidebar: hsl(var(--sidebar));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-primary-border: var(--sidebar-primary-border);
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-accent-border: var(--sidebar-accent-border);
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-  --font-sans: var(--app-font-sans);
-  --font-serif: var(--app-font-serif);
-  --font-mono: var(--app-font-mono);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+/* Legacy CSS variable bridge so unmigrated module pages inherit Imperador Design System tokens */
+:root {
+  --mono: var(--app-font-mono);
+  --bg: hsl(var(--background));
+  --rail: hsl(var(--sidebar));
+  --panel: hsl(var(--card));
+  --panel2: hsl(var(--muted));
+  --line: hsl(var(--border));
+  --line-hi: hsl(var(--input));
+  --ink: hsl(var(--foreground));
+  --muted-c: hsl(var(--muted-foreground));
+  --quiet: hsl(var(--muted-foreground));
+  --mint: hsl(var(--primary));
+  --mint-dim: hsl(var(--accent));
+  --mint-line: hsl(var(--primary) / 0.38);
+  --sky: hsl(var(--chart-4));
+  --sky-dim: hsl(var(--chart-4) / 0.14);
+  --gold: hsl(var(--chart-3));
+  --gold-dim: hsl(var(--chart-3) / 0.14);
+  --violet: hsl(var(--chart-1));
+  --rose: hsl(var(--destructive));
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --radius-control: 6px;
+  --radius-card: 9px;
+  --radius-panel: 12px;
+  color-scheme: light;
 }
 
-:root, .dark {
-  --button-outline: rgba(255, 255, 255, 0.1);
-  --badge-outline: rgba(255, 255, 255, 0.05);
-  --opaque-button-border-intensity: 9;
-  --elevate-1: rgba(255, 255, 255, 0.04);
-  --elevate-2: rgba(255, 255, 255, 0.09);
-
-  --background: 213 36% 5%;
-  --foreground: 205 33% 94%;
-  --border: 209 27% 20%;
-  --card: 211 33% 9%;
-  --card-foreground: 205 33% 94%;
-  --card-border: 209 27% 20%;
-  --sidebar: 211 37% 6%;
-  --sidebar-foreground: 204 13% 63%;
-  --sidebar-border: 209 27% 20%;
-  --sidebar-primary: 151 70% 66%;
-  --sidebar-primary-foreground: 151 56% 8%;
-  --sidebar-accent: 152 44% 14%;
-  --sidebar-accent-foreground: 151 70% 66%;
-  --sidebar-ring: 151 70% 66%;
-  --popover: 210 35% 10%;
-  --popover-foreground: 205 33% 94%;
-  --popover-border: 201 25% 30%;
-  --primary: 151 70% 66%;
-  --primary-foreground: 151 56% 8%;
-  --secondary: 210 33% 11%;
-  --secondary-foreground: 200 20% 81%;
-  --muted: 209 30% 13%;
-  --muted-foreground: 204 13% 63%;
-  --accent: 197 69% 69%;
-  --accent-foreground: 200 50% 10%;
-  --destructive: 4 72% 66%;
-  --destructive-foreground: 4 60% 10%;
-  --input: 201 25% 30%;
-  --ring: 151 70% 66%;
-  --chart-1: 151 70% 66%;
-  --chart-2: 197 69% 69%;
-  --chart-3: 38 74% 68%;
-  --chart-4: 256 82% 78%;
-  --chart-5: 4 72% 66%;
-
-  --app-font-sans: 'IBM Plex Sans', sans-serif;
-  --app-font-serif: 'IBM Plex Sans', sans-serif;
-  --app-font-mono: 'DM Mono', monospace;
+.dark {
   --mono: var(--app-font-mono);
+  --bg: hsl(var(--background));
+  --rail: hsl(var(--sidebar));
+  --panel: hsl(var(--card));
+  --panel2: hsl(var(--muted));
+  --line: hsl(var(--border));
+  --line-hi: hsl(var(--input));
+  --ink: hsl(var(--foreground));
+  --muted-c: hsl(var(--muted-foreground));
+  --quiet: hsl(var(--muted-foreground));
+  --mint: hsl(var(--chart-2));
+  --mint-dim: hsl(var(--chart-2) / 0.15);
+  --mint-line: hsl(var(--chart-2) / 0.38);
+  --sky: hsl(var(--chart-4));
+  --sky-dim: hsl(var(--chart-4) / 0.14);
+  --gold: hsl(var(--chart-3));
+  --gold-dim: hsl(var(--chart-3) / 0.14);
+  --violet: hsl(var(--chart-1));
+  --rose: hsl(var(--chart-5));
   color-scheme: dark;
-  --radius: 0.5rem;
-  --shadow-2xs: none; --shadow-xs: none; --shadow-sm: none; --shadow: none;
-  --shadow-md: 0 12px 24px -20px #000; --shadow-lg: 0 24px 50px -28px #000;
-  --shadow-xl: 0 32px 90px #000a; --shadow-2xl: 0 32px 90px #000a;
-  --tracking-normal: 0em;
-  --spacing: 0.25rem;
-  --sidebar-primary-border: hsl(var(--sidebar-primary));
-  --sidebar-accent-border: hsl(var(--sidebar-accent));
-  --primary-border: hsl(var(--primary));
-  --secondary-border: hsl(var(--secondary));
-  --muted-border: hsl(var(--muted));
-  --accent-border: hsl(var(--accent));
-  --destructive-border: hsl(var(--destructive));
-
-  /* Cockpit Tático */
-  --bg:#080c11;--rail:#0b1118;--panel:#101720;--panel2:#141e29;--line:#263442;--line-hi:#3a5060;--ink:#e9f0f5;--muted-c:#91a2ae;--quiet:#8da0ae;--mint:#6ce5aa;--mint-dim:#143326;--sky:#79c8e8;--sky-dim:#142e3b;--gold:#e9bd71;--gold-dim:#362b1d;--violet:#b39af5;--rose:#ef8a80;
 }
 
 @layer base {
-  * { @apply border-border; }
-  html, body { background: #080c11; }
-  body { @apply font-sans antialiased; color: var(--ink); }
+  html, body {
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+
+  .cockpit {
+    min-height: 100dvh;
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--app-font-sans);
+    font-feature-settings: "ss01" on;
+  }
+
+  .cockpit button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .cockpit button:disabled,
+  .cockpit input:disabled,
+  .cockpit select:disabled,
+  .cockpit textarea:disabled {
+    cursor: not-allowed;
+  }
+
+  .cockpit ::selection {
+    background: hsl(var(--primary) / 0.28);
+    color: hsl(var(--foreground));
+  }
+
+  /* Scrollbars adapt to active theme */
+  html, body, .cockpit, .cockpit * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--border)) transparent;
+  }
+  html::-webkit-scrollbar, body::-webkit-scrollbar, .cockpit ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  html::-webkit-scrollbar-track, body::-webkit-scrollbar-track, .cockpit ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  html::-webkit-scrollbar-thumb, body::-webkit-scrollbar-thumb, .cockpit ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 999px;
+  }
+  html::-webkit-scrollbar-thumb:hover, body::-webkit-scrollbar-thumb:hover, .cockpit ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--ring) / 0.55);
+  }
 }
 
-/* ============ COCKPIT ============ */
-.cockpit{min-height:100dvh;background:radial-gradient(ellipse 950px 500px at 62% -180px,#15372c 0%,#101a1e 42%,var(--bg) 78%);color:var(--ink);font-family:var(--app-font-sans);font-size:14px;line-height:1.5}
-.cockpit button{font:inherit;color:inherit;cursor:pointer}.cockpit button:disabled{cursor:not-allowed;opacity:.5}
-.cockpit button:focus-visible,.cockpit a:focus-visible,.cockpit input:focus-visible,.cockpit select:focus-visible,.cockpit textarea:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+/* ============ LEGACY COCKPIT CLASSES (kept in @layer components for unmigrated module pages) ============ */
+@layer components {
 .c-skip-link{position:fixed;top:8px;left:8px;z-index:100;transform:translateY(-160%);padding:9px 12px;border:1px solid var(--mint);border-radius:6px;background:#101922;color:var(--ink);font-weight:700}
 .c-skip-link:focus{transform:translateY(0)}
 .c-main:focus{outline:none}
 .c-pagehead h1:focus{outline:none}
-.cockpit ::selection{background:#25654d;color:#fff}
-.c-mono{font-family:'DM Mono',monospace;font-variant-numeric:tabular-nums}
+.c-mono{font-family:var(--app-font-mono);font-variant-numeric:tabular-nums}
 .c-shell{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100dvh}
 .c-rail{position:sticky;top:0;height:100dvh;display:flex;flex-direction:column;border-right:1px solid var(--line);background:linear-gradient(180deg,#0b1219 0%,#0a1016 100%);padding:14px 12px 12px;overflow-y:auto}
 .c-brand{display:flex;align-items:center;gap:11px;padding:3px 7px 14px;border-bottom:1px solid var(--line)}
@@ -293,11 +273,7 @@
 .c-pulse-stat-label{display:flex;align-items:center;gap:5px;color:#8a9da7;font:9px 'DM Mono',monospace;letter-spacing:.05em;text-transform:uppercase}
 .c-pulse-value{margin-top:6px;color:#e1eaed;font:17px 'DM Mono',monospace}
 .c-pulse-note{margin-top:3px;color:#82958e;font-size:10px}
-.c-sync{display:flex;align-items:center;gap:6px;margin-top:10px;color:#879a91;font-size:10px}
-#root .toaster{--normal-bg:#14281e;--normal-text:#c7f2d5;--normal-border:#3c7356;--success-bg:#14281e;--success-text:#c7f2d5;--success-border:#3c7356;--error-bg:#2a1716;--error-text:#f6c9c3;--error-border:#6e3a35;--border-radius:7px;--font-family:var(--app-font-sans)}
-.toaster [data-sonner-toast]{box-shadow:0 12px 34px #0008;font-size:12.5px}
-#root .toaster [data-description]{color:#83a893;font:10px var(--app-font-mono)}
-#root .toaster [data-type=error] [data-description]{color:#d99b94}
+.c-sync{display:flex;align-items:center;gap:6px;margin-top:10px;color:hsl(var(--muted-foreground));font-size:10px}
 .c-backdrop{position:fixed;inset:0;z-index:60;display:flex;justify-content:center;align-items:flex-start;padding:11vh 16px 20px;background:#03070bd9;backdrop-filter:blur(8px);overflow-y:auto;animation:c-fade .15s ease both}
 @keyframes c-fade{from{opacity:0}to{opacity:1}}
 .c-command{width:min(540px,100%);overflow:hidden;border:1px solid #3a5360;border-radius:10px;background:#101922;box-shadow:0 32px 90px #000a}
@@ -460,15 +436,6 @@ select.c-input option{background-color:#0f172a;color:#e6eef2}
 .c-switch input[type=checkbox]:hover{border-color:#6ce5aa}
 .c-switch input[type=checkbox]:focus-visible{outline:2px solid rgba(108,229,170,.55);outline-offset:2px}
 .c-switch input[type=checkbox]:checked{background:var(--mint);border-color:var(--mint);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M3.5 8.5L6.5 11.5L12.5 4.5' stroke='%23081a12' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-size:13px 13px;background-repeat:no-repeat;background-position:center}
-.cockpit :focus-visible{outline:2px solid rgba(108,229,170,.55);outline-offset:2px}
-.cockpit button:disabled,.cockpit input:disabled,.cockpit select:disabled,.cockpit textarea:disabled{opacity:.45;cursor:not-allowed}
-.cockpit{color-scheme:dark}
-/* Thin dark scrollbars everywhere (eliminates white/gray native browser scrollbars) */
-html,body,.cockpit,.cockpit *{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.28) transparent}
-html::-webkit-scrollbar,body::-webkit-scrollbar,.cockpit ::-webkit-scrollbar{width:6px;height:6px}
-html::-webkit-scrollbar-track,body::-webkit-scrollbar-track,.cockpit ::-webkit-scrollbar-track{background:transparent}
-html::-webkit-scrollbar-thumb,body::-webkit-scrollbar-thumb,.cockpit ::-webkit-scrollbar-thumb{background:rgba(148,163,184,.25);border-radius:999px}
-html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit ::-webkit-scrollbar-thumb:hover{background:rgba(108,229,170,.45)}
 .c-boot{display:grid;place-items:center;min-height:100dvh;padding:20px;text-align:center}
 .c-drawer{position:fixed;top:0;right:0;bottom:0;z-index:55;width:min(680px,92vw);display:flex;flex-direction:column;overflow-y:auto;border-left:1px solid var(--line-hi);background:#0e151d;box-shadow:-30px 0 80px #000a;animation:c-slide .22s ease both}
 .c-drawer .c-modal-body{max-height:none;flex:1}
@@ -591,27 +558,6 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 @media(max-width:600px){.c-check-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* Imperador V2 · foundation refinements for the day cockpit */
-:root, .dark {
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
-  --radius-control: 6px;
-  --radius-card: 9px;
-  --radius-panel: 12px;
-  --mint-line: #315b47;
-}
-
-.cockpit {
-  font-family: var(--app-font-sans);
-  font-feature-settings: "ss01" on;
-}
-
 .c-home-head {
   margin-bottom: 20px;
 }
@@ -866,3 +812,4 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-treatment-submit .c-primary{order:-1}
 .c-treatment-actions{position:relative;z-index:1;display:flex;justify-content:flex-end;margin-top:12px}
 .c-treatment-actions .c-row-menu[open]{width:220px}
+}

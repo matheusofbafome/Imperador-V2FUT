@@ -6,6 +6,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   FolderKanban,
   Gauge,
@@ -16,12 +17,47 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
-import type { AtenaConversation, AttentionKind, CalendarView, DayOverview, FocusReport, PriorityReason, StoredSchedulingPolicy } from '@imperador/contracts';
+import { Button } from '@workspace/imperador-design-system/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@workspace/imperador-design-system/components/ui/card';
+import { Kbd } from '@workspace/imperador-design-system/components/ui/kbd';
+import { Skeleton as UiSkeleton } from '@workspace/imperador-design-system/components/ui/skeleton';
+import { cn } from '@workspace/imperador-design-system/lib/utils';
+import type {
+  AtenaConversation,
+  AttentionKind,
+  CalendarView,
+  DayOverview,
+  FocusReport,
+  PriorityReason,
+  StoredSchedulingPolicy,
+} from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { useFocus } from '@/lib/use-focus';
-import { completeCmd, isOpen, projectProgress, sortQueue, taskWhen } from '@/lib/tasks';
+import {
+  completeCmd,
+  isOpen,
+  projectProgress,
+  sortQueue,
+  taskWhen,
+} from '@/lib/tasks';
 import { fmtMinutes, fmtSeconds, isoDate, scopeLabel } from '@/lib/v1-api';
-import { Empty, ErrorState, Skeleton, Stat, priorityLabel, tones } from '@/components/kit';
+import {
+  Empty,
+  ErrorState,
+  PageHead,
+  PriorityBadge,
+  Skeleton,
+  Stat,
+  ToneBadge,
+  toneBarClasses,
+  toneDotClasses,
+  tones,
+} from '@/components/kit';
 import { AdaptivePlanning } from '@/components/adaptive-planning';
 
 const capState: Record<string, string> = {
@@ -62,39 +98,78 @@ export default function Home() {
   const [, navigate] = useLocation();
   const day = useV1Query<DayOverview>(`/api/v1/day/overview?scope=${scope}`);
   const today = day.data?.day ?? isoDate();
-  const cal = useV1Query<CalendarView>(day.data ? `/api/v1/calendar?scope=${scope}&from=${today}&to=${today}` : null);
+  const cal = useV1Query<CalendarView>(
+    day.data
+      ? `/api/v1/calendar?scope=${scope}&from=${today}&to=${today}`
+      : null,
+  );
   const report = useV1Query<FocusReport>(`/api/v1/focus/report?scope=${scope}`);
-  const policy = useV1Query<StoredSchedulingPolicy>(`/api/v1/scheduling-policy?scope=pessoal`);
-  const atena = useV1Query<AtenaConversation>(`/api/atena/messages?scope=${scope}`);
+  const policy = useV1Query<StoredSchedulingPolicy>(
+    `/api/v1/scheduling-policy?scope=pessoal`,
+  );
+  const atena = useV1Query<AtenaConversation>(
+    `/api/atena/messages?scope=${scope}`,
+  );
   const focus = useFocus();
   const [filter, setFilter] = useState<'all' | 'high'>('all');
   const [planningOpen, setPlanningOpen] = useState(false);
 
-  const projectName = (id: string | null) => state?.projects.find((p) => p.id === id)?.name ?? 'Avulsa';
-  const openTasks = useMemo(() => sortQueue((state?.tasks ?? []).filter(isOpen)), [state]);
+  const projectName = (id: string | null) =>
+    state?.projects.find((p) => p.id === id)?.name ?? 'Avulsa';
+
+  const openTasks = useMemo(
+    () => sortQueue((state?.tasks ?? []).filter(isOpen)),
+    [state],
+  );
+
   const nextTask =
-    (day.data?.nextAction && state?.tasks.find((t) => t.id === day.data!.nextAction!.taskId)) || openTasks[0] || null;
-  // A próxima ação já está em destaque; a fila lista apenas as demais (os dados continuam em Tarefas).
-  const queue = openTasks.filter((t) => t.id !== nextTask?.id && (filter === 'all' || t.priority === 'high' || t.priority === 'urgent'));
+    (day.data?.nextAction &&
+      state?.tasks.find((t) => t.id === day.data!.nextAction!.taskId)) ||
+    openTasks[0] ||
+    null;
+
+  const queue = openTasks.filter(
+    (t) =>
+      t.id !== nextTask?.id &&
+      (filter === 'all' || t.priority === 'high' || t.priority === 'urgent'),
+  );
+
   const projects = (state?.projects ?? []).filter((p) => !p.archivedAt);
-  const completedToday = (state?.tasks ?? []).filter((t) => t.status === 'completed' && t.updatedAt.slice(0, 10) === today).length;
+  const completedToday = (state?.tasks ?? []).filter(
+    (t) => t.status === 'completed' && t.updatedAt.slice(0, 10) === today,
+  ).length;
   const todayReport = report.data?.days.find((d) => d.date === today);
-  const proposals = (atena.data?.messages ?? []).flatMap((m) => m.proposals).filter((p) => p.status === 'pending').slice(0, 2);
+  const proposals = (atena.data?.messages ?? [])
+    .flatMap((m) => m.proposals)
+    .filter((p) => p.status === 'pending')
+    .slice(0, 2);
 
   const startFocus = () => {
     if (!nextTask || focus.execution || focus.active?.otherScope) return;
     void run(
-      { type: 'focus.start', scope, activity: 'task', taskId: nextTask.id, label: nextTask.title, focusMinutes: 25, breakMinutes: 5 },
+      {
+        type: 'focus.start',
+        scope,
+        activity: 'task',
+        taskId: nextTask.id,
+        label: nextTask.title,
+        focusMinutes: 25,
+        breakMinutes: 5,
+      },
       `Foco iniciado: ${nextTask.title}`,
     );
   };
+
   const startRef = useRef(startFocus);
   startRef.current = startFocus;
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
-      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) startRef.current();
+      if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey) {
+        startRef.current();
+      }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -104,217 +179,619 @@ export default function Home() {
   const greet = hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
   const name = session.owner.name.split(' ')[0];
   const cap = day.data?.capacity;
-  const capPct = cap && cap.windowMinutes ? Math.min(100, Math.round((cap.reservedMinutes / Math.max(1, cap.windowMinutes)) * 100)) : null;
-  const items = [...(cal.data?.items ?? [])].sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+  const capPct =
+    cap && cap.windowMinutes
+      ? Math.min(
+          100,
+          Math.round(
+            (cap.reservedMinutes / Math.max(1, cap.windowMinutes)) * 100,
+          ),
+        )
+      : null;
+  const items = [...(cal.data?.items ?? [])].sort((a, b) =>
+    (a.time ?? '99').localeCompare(b.time ?? '99'),
+  );
   const dayPriorities = day.data?.priorities ?? [];
   const dayAttention = day.data?.attention ?? [];
   const dayBlocked = day.data?.blocked ?? [];
   const dayConflicts = day.data?.conflicts ?? cal.data?.conflicts ?? [];
+
   const capDetail = cap
     ? cap.state === 'unconfigured'
       ? 'Política não confirmada'
       : cap.state === 'overloaded'
         ? `${fmtMinutes(cap.overloadMinutes)} de sobrecarga`
         : cap.remainingMinutes != null
-          ? `${fmtMinutes(cap.remainingMinutes)} livres${!cap.estimateCertain ? ' · há itens sem estimativa' : ''}`
+          ? `${fmtMinutes(cap.remainingMinutes)} livres${!cap.estimateCertain ? ' · itens sem estimativa' : ''}`
           : capState[cap.state]
-    : '...';
+    : 'Calculando...';
 
-  if (stateQuery.isError) return <ErrorState error={stateQuery.error} onRetry={() => stateQuery.refetch()} />;
+  if (stateQuery.isError) {
+    return (
+      <ErrorState
+        error={stateQuery.error}
+        onRetry={() => void stateQuery.refetch()}
+      />
+    );
+  }
+
+  const todayLabel = new Date().toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+
+  const signalsSummary = [
+    dayConflicts.length ? `${dayConflicts.length} conflito(s)` : '',
+    dayAttention.length ? `${dayAttention.length} atraso(s)` : '',
+    dayBlocked.length ? `${dayBlocked.length} bloqueada(s)` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <>
-      <div className="c-pagehead c-home-head">
-        <div>
-          <div className="c-date"><span className="c-live-dot" />{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · {scopeLabel(scope)}</div>
-          <h1 tabIndex={-1} data-testid="text-greeting">{greet}, {name}.</h1>
-          <p>{day.data ? `${day.data.pendingTotal} pendências relevantes · ${capState[day.data.capacity.state]}` : 'Lendo o seu dia...'}</p>
-        </div>
-        <div className="c-pagehead-actions">
-          <Link className="c-secondary" href="/atividade?tab=review"><Sparkles size={14} /> Revisão e metas</Link>
-          <button className="c-secondary" disabled={!day.data} onClick={() => setPlanningOpen(true)} data-testid="button-open-planning"><CalendarDays size={14} /> Planejar dia e semana</button>
-          <button className="c-primary" onClick={() => navigate('/tarefas?nova=1')} data-testid="button-new-task-home"><Plus size={14} /> Nova tarefa</button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHead
+        kicker={`${todayLabel} · ${scopeLabel(scope)}`}
+        title={`${greet}, ${name}.`}
+        titleTestId="text-greeting"
+        sub={
+          day.data
+            ? `${day.data.pendingTotal} pendências relevantes · ${capState[day.data.capacity.state]}`
+            : 'Lendo o seu dia...'
+        }
+      >
+        <Button variant="outline" size="sm" className="h-9" asChild>
+          <Link href="/atividade?tab=review">
+            <Sparkles className="h-3.5 w-3.5" />
+            Revisão e metas
+          </Link>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9"
+          disabled={!day.data}
+          onClick={() => setPlanningOpen(true)}
+          data-testid="button-open-planning"
+        >
+          <CalendarDays className="h-3.5 w-3.5" />
+          Planejar dia e semana
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          className="h-9"
+          onClick={() => navigate('/tarefas?nova=1')}
+          data-testid="button-new-task-home"
+        >
+          <Plus className="h-4 w-4" />
+          Nova tarefa
+        </Button>
+      </PageHead>
 
-      <section className="c-overview c-home-overview">
-        <Stat tone="mint" icon={<FolderKanban size={13} />} label="Projetos em curso" value={stateQuery.isLoading ? '··' : projects.length} detail={`${(state?.milestones ?? []).filter((m) => m.status === 'pending').length} marcos pendentes`} testid="stat-projects" />
-        <Stat tone="sky" icon={<ListTodo size={13} />} label="Fila de tarefas" value={stateQuery.isLoading ? '··' : openTasks.length} detail={`${dayBlocked.length} bloqueadas · ${openTasks.filter((t) => t.priority === 'high' || t.priority === 'urgent').length} alta prioridade`} testid="stat-queue" />
-        <Stat tone="gold" icon={<Gauge size={13} />} label="Capacidade" value={capPct == null ? '—' : `${capPct}%`} detail={capDetail} testid="stat-capacity" />
-        <Stat tone="violet" icon={<Timer size={13} />} label="Foco registrado" value={report.data ? fmtSeconds(report.data.totals.focusSeconds) : '··'} detail="Últimos 7 dias" testid="stat-focus" />
+      {/* Symmetrical KPI Overview */}
+      <section
+        aria-label="Indicadores do dia"
+        className="grid grid-cols-2 gap-4 xl:grid-cols-4"
+      >
+        <Stat
+          tone="mint"
+          icon={<FolderKanban className="h-4 w-4" />}
+          label="Projetos em curso"
+          value={stateQuery.isLoading ? '··' : projects.length}
+          detail={`${(state?.milestones ?? []).filter((m) => m.status === 'pending').length} marcos pendentes`}
+          testid="stat-projects"
+        />
+        <Stat
+          tone="sky"
+          icon={<ListTodo className="h-4 w-4" />}
+          label="Fila de tarefas"
+          value={stateQuery.isLoading ? '··' : openTasks.length}
+          detail={`${dayBlocked.length} bloqueadas · ${openTasks.filter((t) => t.priority === 'high' || t.priority === 'urgent').length} alta prioridade`}
+          testid="stat-queue"
+        />
+        <Stat
+          tone="gold"
+          icon={<Gauge className="h-4 w-4" />}
+          label="Capacidade"
+          value={capPct == null ? '—' : `${capPct}%`}
+          detail={capDetail}
+          testid="stat-capacity"
+        />
+        <Stat
+          tone="violet"
+          icon={<Timer className="h-4 w-4" />}
+          label="Foco registrado"
+          value={
+            report.data ? fmtSeconds(report.data.totals.focusSeconds) : '··'
+          }
+          detail="Últimos 7 dias"
+          testid="stat-focus"
+        />
       </section>
 
-      <section className="c-board c-home-board">
-        <div className="c-center c-home-center">
+      {/* Main Tactical Board + Contextual Inspector */}
+      <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Center Column */}
+        <div className="min-w-0 space-y-6">
+          {/* Next Action Spotlight */}
           {stateQuery.isLoading ? (
-            <div className="c-skel" style={{ height: 150, marginBottom: 18 }} />
+            <UiSkeleton className="h-44 w-full rounded-xl" />
           ) : nextTask ? (
-            <article className="c-card c-next c-home-next" data-testid="card-next-action">
-              <div className="c-next-top"><span className="c-live-dot" /><span>PRÓXIMA AÇÃO</span><span className="c-right">{taskWhen(nextTask)} · {fmtMinutes(nextTask.estimateMinutes)}</span></div>
-              <h2 data-testid="text-next-title">{nextTask.title}</h2>
-              <div className="c-next-meta">
-                <span>{projectName(nextTask.projectId)}</span><span className="c-meta-dot">•</span>
-                <span className="c-tag" data-priority={nextTask.priority}>{priorityLabel[nextTask.priority]}</span>
-                {nextTask.dueDate && <><span className="c-meta-dot">•</span><span>Prazo {nextTask.dueDate.split('-').reverse().slice(0, 2).join('/')}</span></>}
-              </div>
-              <div className="c-next-bottom">
-                <button className="c-primary" onClick={startFocus} disabled={!!focus.execution || !!focus.active?.otherScope} data-testid="button-start-focus">
-                  <Timer size={14} /> {focus.execution ? 'Foco em andamento' : 'Iniciar foco'}
-                </button>
-                <button className="c-secondary" onClick={() => void run(completeCmd(scope, nextTask), 'Tarefa concluída.')} data-testid="button-complete-next"><Check size={14} /> Concluir</button>
-                <span className="c-shortcut"><Keyboard size={12} /> Atalho <kbd className="c-kbd">F</kbd></span>
-              </div>
-            </article>
+            <Card
+              className="overflow-hidden border-border border-t-2 border-t-primary bg-card"
+              data-testid="card-next-action"
+            >
+              <CardContent className="p-5 md:p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em]">
+                  <span className="inline-flex items-center gap-2 text-primary">
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+                    Próxima ação
+                  </span>
+                  <span className="text-muted-foreground">
+                    {taskWhen(nextTask)} · {fmtMinutes(nextTask.estimateMinutes)}
+                  </span>
+                </div>
+
+                <h2
+                  className="mt-3 text-xl font-semibold leading-snug tracking-tight text-foreground md:text-2xl"
+                  data-testid="text-next-title"
+                >
+                  {nextTask.title}
+                </h2>
+
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground/85">
+                    {projectName(nextTask.projectId)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <PriorityBadge priority={nextTask.priority} />
+                  {nextTask.dueDate ? (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono text-[11px]">
+                        Prazo{' '}
+                        {nextTask.dueDate
+                          .split('-')
+                          .reverse()
+                          .slice(0, 2)
+                          .join('/')}
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-9"
+                    onClick={startFocus}
+                    disabled={!!focus.execution || !!focus.active?.otherScope}
+                    data-testid="button-start-focus"
+                  >
+                    <Timer className="h-4 w-4" />
+                    {focus.execution ? 'Foco em andamento' : 'Iniciar foco'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9"
+                    onClick={() =>
+                      void run(completeCmd(scope, nextTask), 'Tarefa concluída.')
+                    }
+                    data-testid="button-complete-next"
+                  >
+                    <Check className="h-4 w-4" />
+                    Concluir
+                  </Button>
+                  <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted-foreground sm:inline-flex">
+                    <Keyboard className="h-3.5 w-3.5" />
+                    Atalho <Kbd>F</Kbd>
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
           ) : (
-            <div style={{ marginBottom: 18 }}>
-              <Empty icon={<CheckCircle2 size={18} />} title="Nenhuma ação pendente" action={<Link href="/tarefas?nova=1" className="c-secondary">Capturar tarefa</Link>}>
-                A fila está limpa neste âmbito. Capture o próximo passo quando ele surgir.
-              </Empty>
-            </div>
+            <Empty
+              icon={<CheckCircle2 className="h-4 w-4 text-chart-2" />}
+              title="Nenhuma ação pendente"
+              action={
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/tarefas?nova=1">Capturar tarefa</Link>
+                </Button>
+              }
+            >
+              A fila está limpa neste âmbito. Capture o próximo passo quando ele
+              surgir.
+            </Empty>
           )}
 
-          {dayPriorities.length > 0 && (
-            <section className="c-card c-pad c-home-priorities" style={{ marginBottom: 18 }} data-testid="card-day-priorities">
-              <div className="c-panel-title" style={{ marginBottom: 10 }}>
-                <div className="c-panel-heading"><h3>Prioridades calculadas do dia</h3></div>
-                <span className="c-panel-sub">Top {dayPriorities.length} de {day.data?.pendingTotal ?? dayPriorities.length}</span>
-              </div>
-              <div className="c-list">
-                {dayPriorities.map((p) => (
-                  <Link key={p.taskId} href={`/tarefas?id=${p.taskId}`} className="c-item" data-testid={`row-priority-${p.taskId}`}>
-                    <span className="c-tone-dot" data-tone={p.reason === 'overdue_external' ? 'rose' : p.reason === 'focus' ? 'mint' : 'gold'} />
-                    <div className="c-item-main">
-                      <div className="c-item-title">{p.title}</div>
-                      <div className="c-item-sub">
-                        {priorityReasonLabel[p.reason]}
-                        {p.minutes != null ? ` · ${fmtMinutes(p.minutes)}` : ' · sem estimativa'}
-                        {p.fits === true ? ' · cabe hoje' : p.fits === false ? ' · não cabe hoje' : ''}
+          {/* Computed Daily Priorities */}
+          {dayPriorities.length > 0 ? (
+            <Card className="border-border bg-card" data-testid="card-day-priorities">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+                <CardTitle className="text-sm font-semibold text-foreground">
+                  Prioridades calculadas do dia
+                </CardTitle>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  Top {dayPriorities.length} de{' '}
+                  {day.data?.pendingTotal ?? dayPriorities.length}
+                </span>
+              </CardHeader>
+              <CardContent className="grid gap-2 pt-0">
+                {dayPriorities.map((p) => {
+                  const dotTone =
+                    p.reason === 'overdue_external'
+                      ? 'rose'
+                      : p.reason === 'focus'
+                        ? 'mint'
+                        : 'gold';
+                  return (
+                    <Link
+                      key={p.taskId}
+                      href={`/tarefas?id=${p.taskId}`}
+                      data-testid={`row-priority-${p.taskId}`}
+                      className="group flex items-start gap-3 rounded-lg border border-border/80 bg-background/50 px-3.5 py-2.5 transition-colors hover:border-border hover:bg-accent/50"
+                    >
+                      <span
+                        className={cn(
+                          'mt-1.5 h-2 w-2 shrink-0 rounded-full',
+                          toneDotClasses[dotTone],
+                        )}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="line-clamp-2 text-[13px] font-medium text-foreground group-hover:text-foreground">
+                          {p.title}
+                        </div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">
+                          {priorityReasonLabel[p.reason]}
+                          {p.minutes != null
+                            ? ` · ${fmtMinutes(p.minutes)}`
+                            : ' · sem estimativa'}
+                          {p.fits === true
+                            ? ' · cabe hoje'
+                            : p.fits === false
+                              ? ' · não cabe hoje'
+                              : ''}
+                        </div>
+                      </div>
+                      <ArrowRight className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                    </Link>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {/* Collapsible Operational Signals */}
+          {dayAttention.length > 0 ||
+          dayBlocked.length > 0 ||
+          dayConflicts.length > 0 ? (
+            <Card
+              className="border-border bg-card"
+              data-testid="card-operational-signals"
+            >
+              <details className="group" open={dayConflicts.length > 0}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-sm font-semibold text-foreground select-none [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-chart-3" />
+                    Atenção do dia
+                  </span>
+                  <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                    <span>{signalsSummary}</span>
+                    <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+                  </span>
+                </summary>
+
+                <div className="space-y-4 border-t border-border px-5 py-4">
+                  {dayConflicts.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                          <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+                          Conflitos de horário hoje
+                        </h3>
+                        <ToneBadge tone="rose">{dayConflicts.length}</ToneBadge>
+                      </div>
+                      <div className="grid gap-1.5">
+                        {dayConflicts.slice(0, 5).map((c, idx) => (
+                          <div
+                            key={`${c.a}-${c.b}-${idx}`}
+                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2"
+                          >
+                            <span
+                              className={cn(
+                                'mt-1.5 h-2 w-2 shrink-0 rounded-full',
+                                c.kind === 'fixed_conflict'
+                                  ? 'bg-destructive'
+                                  : 'bg-chart-3',
+                              )}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-semibold text-foreground">
+                                {fmtClock(c.start)}–{fmtClock(c.end)} ·{' '}
+                                {c.kind === 'fixed_conflict'
+                                  ? 'Conflito fixo'
+                                  : 'Sobreposição flexível'}
+                              </div>
+                              <div className="mt-0.5 text-xs text-muted-foreground">
+                                {c.foreign
+                                  ? 'Sobrepõe tempo ocupado do outro âmbito'
+                                  : 'Sobreposição de compromissos neste âmbito'}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
+                  ) : null}
 
-          {(dayAttention.length > 0 || dayBlocked.length > 0 || dayConflicts.length > 0) && (
-            <details className="c-card c-pad c-home-signals c-more-card" style={{ marginBottom: 18, display: 'grid', gap: 14 }} open={dayConflicts.length > 0} data-testid="card-operational-signals">
-              <summary>
-                <AlertTriangle size={13} color="var(--gold)" /> Atenção do dia
-                <span className="c-panel-sub">
-                  {[dayConflicts.length ? `${dayConflicts.length} conflito(s)` : '', dayAttention.length ? `${dayAttention.length} atraso(s)/ponto(s)` : '', dayBlocked.length ? `${dayBlocked.length} bloqueada(s)` : ''].filter(Boolean).join(' · ')}
-                </span>
-              </summary>
-              {dayConflicts.length > 0 && (
-                <div>
-                  <div className="c-panel-title" style={{ marginBottom: 8 }}>
-                    <div className="c-panel-heading"><AlertTriangle size={14} color="var(--rose)" /><h3>Conflitos de horário hoje</h3></div>
-                    <span className="c-tag" data-tone="rose">{dayConflicts.length}</span>
-                  </div>
-                  <div className="c-list">
-                    {dayConflicts.slice(0, 5).map((c, idx) => (
-                      <div className="c-item" key={`${c.a}-${c.b}-${idx}`}>
-                        <span className="c-tone-dot" data-tone={c.kind === 'fixed_conflict' ? 'rose' : 'gold'} />
-                        <div className="c-item-main">
-                          <div className="c-item-title">{fmtClock(c.start)}–{fmtClock(c.end)} · {c.kind === 'fixed_conflict' ? 'Conflito fixo' : 'Sobreposição flexível'}</div>
-                          <div className="c-item-sub">{c.foreign ? 'Sobrepõe tempo ocupado do outro âmbito' : 'Sobreposição de compromissos neste âmbito'}</div>
-                        </div>
+                  {dayAttention.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                          <AlertTriangle className="h-3.5 w-3.5 text-chart-3" />
+                          Atrasos e pontos de atenção
+                        </h3>
+                        <ToneBadge tone="gold">{dayAttention.length}</ToneBadge>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                      <div className="grid gap-1.5">
+                        {dayAttention.slice(0, 6).map((a, idx) => (
+                          <Link
+                            key={`${a.taskId}-${a.kind}-${idx}`}
+                            href={`/tarefas?id=${a.taskId}`}
+                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2 transition-colors hover:border-border hover:bg-accent/50"
+                          >
+                            <span
+                              className={cn(
+                                'mt-1.5 h-2 w-2 shrink-0 rounded-full',
+                                a.kind === 'overdue_external' ||
+                                  a.kind === 'overdue'
+                                  ? 'bg-destructive'
+                                  : 'bg-chart-3',
+                              )}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="line-clamp-2 text-xs font-semibold text-foreground">
+                                {a.title}
+                              </div>
+                              <div className="mt-0.5 text-xs text-muted-foreground">
+                                {attentionKindLabel[a.kind]}
+                              </div>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
-              {dayAttention.length > 0 && (
-                <div>
-                  <div className="c-panel-title" style={{ marginBottom: 8 }}>
-                    <div className="c-panel-heading"><AlertTriangle size={14} color="var(--gold)" /><h3>Atrasos e pontos de atenção</h3></div>
-                    <span className="c-tag" data-tone="gold">{dayAttention.length}</span>
-                  </div>
-                  <div className="c-list">
-                    {dayAttention.slice(0, 6).map((a, idx) => (
-                      <Link key={`${a.taskId}-${a.kind}-${idx}`} href={`/tarefas?id=${a.taskId}`} className="c-item">
-                        <span className="c-tone-dot" data-tone={a.kind === 'overdue_external' || a.kind === 'overdue' ? 'rose' : 'gold'} />
-                        <div className="c-item-main">
-                          <div className="c-item-title">{a.title}</div>
-                          <div className="c-item-sub">{attentionKindLabel[a.kind]}</div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
+                  {dayBlocked.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                          <Link2 className="h-3.5 w-3.5 text-primary" />
+                          Bloqueadas por dependência
+                        </h3>
+                        <ToneBadge tone="violet">{dayBlocked.length}</ToneBadge>
+                      </div>
+                      <div className="grid gap-1.5">
+                        {dayBlocked.slice(0, 5).map((b) => (
+                          <Link
+                            key={b.taskId}
+                            href={`/tarefas?id=${b.taskId}`}
+                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2 transition-colors hover:border-border hover:bg-accent/50"
+                          >
+                            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                            <div className="min-w-0 flex-1">
+                              <div className="line-clamp-2 text-xs font-semibold text-foreground">
+                                {b.title}
+                              </div>
+                              <div className="mt-0.5 text-xs text-muted-foreground">
+                                Aguarda: {b.blockedByTitles.join(', ')}
+                              </div>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
-              )}
+              </details>
+            </Card>
+          ) : null}
 
-              {dayBlocked.length > 0 && (
-                <div>
-                  <div className="c-panel-title" style={{ marginBottom: 8 }}>
-                    <div className="c-panel-heading"><Link2 size={14} color="var(--violet)" /><h3>Bloqueadas por dependência</h3></div>
-                    <span className="c-tag" data-tone="violet">{dayBlocked.length}</span>
-                  </div>
-                  <div className="c-list">
-                    {dayBlocked.slice(0, 5).map((b) => (
-                      <Link key={b.taskId} href={`/tarefas?id=${b.taskId}`} className="c-item">
-                        <span className="c-tone-dot" data-tone="violet" />
-                        <div className="c-item-main">
-                          <div className="c-item-title">{b.title}</div>
-                          <div className="c-item-sub">Aguarda: {b.blockedByTitles.join(', ')}</div>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </details>
-          )}
-
-          <div className="c-panel-title c-home-queue">
-            <div className="c-panel-heading"><h2>Fila de prioridades</h2><span className="c-panel-sub">{queue.length} abertas</span></div>
-            <div className="c-filter">
-              <button data-active={filter === 'all'} onClick={() => setFilter('all')} data-testid="filter-all">Todas</button>
-              <button data-active={filter === 'high'} onClick={() => setFilter('high')} data-testid="filter-high">Alta prioridade</button>
+          {/* Priority Queue */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Fila de prioridades
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  {queue.length} abertas
+                </span>
+              </div>
+              <div
+                className="inline-flex items-center rounded-lg border border-border bg-muted/60 p-0.5"
+                role="group"
+                aria-label="Filtrar fila"
+              >
+                <button
+                  type="button"
+                  data-active={filter === 'all'}
+                  onClick={() => setFilter('all')}
+                  data-testid="filter-all"
+                  className={cn(
+                    'h-7 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    filter === 'all'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Todas
+                </button>
+                <button
+                  type="button"
+                  data-active={filter === 'high'}
+                  onClick={() => setFilter('high')}
+                  data-testid="filter-high"
+                  className={cn(
+                    'h-7 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    filter === 'high'
+                      ? 'bg-card text-foreground shadow-xs'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Alta prioridade
+                </button>
+              </div>
             </div>
-          </div>
-          {stateQuery.isLoading ? (
-            <Skeleton rows={4} />
-          ) : queue.length === 0 ? (
-            <Empty icon={<CheckCircle2 size={17} />} title="Fila limpa">Nada {filter === 'high' ? 'de alta prioridade ' : ''}aguardando.</Empty>
-          ) : (
-            <div className="c-tasklist">
-              {queue.slice(0, 8).map((t) => (
-                <div className="c-taskrow" key={t.id} data-testid={`row-task-${t.id}`}>
-                  <button className="c-check" onClick={() => void run(completeCmd(scope, t), 'Tarefa concluída.')} aria-label={`Concluir ${t.title}`} data-testid={`button-complete-${t.id}`}><Check size={11} /></button>
-                  <span className="c-tasktime">{taskWhen(t)}</span>
-                  <div style={{ minWidth: 0 }}>
-                    <div className="c-tasktitle">{t.title}</div>
-                    <div className="c-taskproject">{projectName(t.projectId)}</div>
-                  </div>
-                  <span className="c-tag" data-priority={t.priority}>{priorityLabel[t.priority]}</span>
-                  <span className="c-rowkind">{fmtMinutes(t.estimateMinutes)}</span>
-                </div>
-              ))}
-              {queue.length > 8 && <Link href="/tarefas" className="c-tertiary">Ver todas as {queue.length} <ArrowRight size={12} /></Link>}
-            </div>
-          )}
 
-          <section className="c-section c-home-projects">
-            <div className="c-panel-title">
-              <div className="c-panel-heading"><h2>Projetos em movimento</h2><span className="c-panel-sub">{projects.length} ativos</span></div>
-              <Link href="/projetos" className="c-tertiary" data-testid="link-all-projects">Ver todos <ArrowRight size={12} /></Link>
-            </div>
             {stateQuery.isLoading ? (
-              <Skeleton rows={1} h={80} />
-            ) : projects.length === 0 ? (
-              <Empty title="Nenhum projeto ativo" action={<Link href="/projetos?novo=1" className="c-secondary">Criar projeto</Link>} />
+              <Skeleton rows={4} />
+            ) : queue.length === 0 ? (
+              <Empty
+                icon={<CheckCircle2 className="h-4 w-4 text-chart-2" />}
+                title="Fila limpa"
+              >
+                Nada {filter === 'high' ? 'de alta prioridade ' : ''}aguardando.
+              </Empty>
             ) : (
-              <div className="c-projectgrid">
+              <div className="grid gap-2">
+                {queue.slice(0, 8).map((t) => (
+                  <div
+                    key={t.id}
+                    data-testid={`row-task-${t.id}`}
+                    className="group flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 transition-colors hover:border-border/80 hover:bg-accent/40 sm:flex-nowrap"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void run(completeCmd(scope, t), 'Tarefa concluída.')
+                      }
+                      aria-label={`Concluir ${t.title}`}
+                      data-testid={`button-complete-${t.id}`}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-input bg-background text-transparent transition-colors hover:border-chart-2 hover:bg-chart-2/15 hover:text-chart-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <Check className="h-3 w-3" />
+                    </button>
+
+                    <span className="w-14 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {taskWhen(t)}
+                    </span>
+
+                    <Link
+                      href={`/tarefas?id=${t.id}`}
+                      className="min-w-0 flex-1"
+                    >
+                      <div className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground">
+                        {t.title}
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {projectName(t.projectId)}
+                      </div>
+                    </Link>
+
+                    <div className="ml-auto flex shrink-0 items-center gap-2.5">
+                      <PriorityBadge priority={t.priority} />
+                      <span className="min-w-[44px] text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                        {fmtMinutes(t.estimateMinutes)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+
+                {queue.length > 8 ? (
+                  <div className="pt-1">
+                    <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground" asChild>
+                      <Link href="/tarefas">
+                        Ver todas as {queue.length}
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </Link>
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            )}
+          </section>
+
+          {/* Active Projects Grid */}
+          <section className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-2.5">
+                <h2 className="text-sm font-semibold text-foreground">
+                  Projetos em movimento
+                </h2>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  {projects.length} ativos
+                </span>
+              </div>
+              <Button variant="ghost" size="sm" className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground" asChild>
+                <Link href="/projetos" data-testid="link-all-projects">
+                  Ver todos
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
+
+            {stateQuery.isLoading ? (
+              <Skeleton rows={1} h={96} />
+            ) : projects.length === 0 ? (
+              <Empty
+                title="Nenhum projeto ativo"
+                action={
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href="/projetos?novo=1">Criar projeto</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {projects.slice(0, 6).map((p, i) => {
                   const pr = projectProgress(state, p);
                   const tone = tones[i % tones.length];
                   return (
-                    <Link key={p.id} href={`/projetos?id=${p.id}`} className="c-project" data-testid={`card-project-${p.id}`}>
-                      <div className="c-project-top"><span className="c-tone-dot" data-tone={tone} /><span className="c-projectname">{p.name}</span></div>
-                      <div className="c-project-bottom"><span className="c-project-percent">{pr.pct}%</span><span className="c-project-note">{pr.done} de {pr.tasks} tarefas</span></div>
-                      <div className="c-progress-track"><div className="c-progress" data-tone={tone} style={{ width: `${pr.pct}%` }} /></div>
+                    <Link
+                      key={p.id}
+                      href={`/projetos?id=${p.id}`}
+                      data-testid={`card-project-${p.id}`}
+                      className="group flex h-full flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80 hover:bg-accent/40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={cn(
+                            'h-2 w-2 shrink-0 rounded-full',
+                            toneDotClasses[tone],
+                          )}
+                        />
+                        <span className="truncate text-[13px] font-semibold text-foreground">
+                          {p.name}
+                        </span>
+                      </div>
+
+                      <div className="mt-4">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                            {pr.pct}%
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {pr.done} de {pr.tasks} tarefas
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all',
+                              toneBarClasses[tone],
+                            )}
+                            style={{ width: `${pr.pct}%` }}
+                          />
+                        </div>
+                      </div>
                     </Link>
                   );
                 })}
@@ -323,83 +800,339 @@ export default function Home() {
           </section>
         </div>
 
-        <aside className="c-inspector c-home-inspector">
-          <article className="c-card c-pad" data-testid="card-atena">
-            <div className="c-inspector-head">
-              <span className="c-atena-icon"><Sparkles size={15} /></span>
-              <div><strong>Atena</strong><small>CONFIRMAÇÃO HUMANA</small></div>
-              <span className="c-state"><span className="c-live-dot" />ATIVA</span>
-            </div>
-            {policy.data && !policy.data.policy ? (
-              <div className="c-proposal">
-                <div className="c-proposal-label"><Gauge size={13} /> Confirmar janela de capacidade</div>
-                <p>Sem política confirmada, a capacidade não é calculada. Referência: {policy.data.reference.planningStart}–{policy.data.reference.planningEnd}, reserva de trabalho de {fmtMinutes(policy.data.reference.workMinutes)}.</p>
-                <div className="c-proposal-actions">
-                  <button className="c-primary c-sm" onClick={() => void run({ type: 'schedulingPolicy.save', scope: 'pessoal', expectedVersion: policy.data!.version, policy: policy.data!.reference }, 'Política de programação confirmada.')} data-testid="button-confirm-policy">Confirmar</button>
-                  <Link href="/configuracoes" className="c-secondary c-sm">Ajustar</Link>
+        {/* Contextual Tactical Inspector */}
+        <aside
+          aria-label="Inspetor tático do dia"
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:sticky lg:top-[76px] lg:grid-cols-1"
+        >
+          {/* Atena Card */}
+          <Card
+            className="border-border bg-card md:col-span-2 lg:col-span-1"
+            data-testid="card-atena"
+          >
+            <CardContent className="p-4 md:p-5">
+              <div className="mb-3.5 flex items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary">
+                  <Sparkles className="h-4 w-4" />
                 </div>
-              </div>
-            ) : proposals.length > 0 ? (
-              proposals.map((p) => (
-                <div className="c-proposal" key={p.id}>
-                  <div className="c-proposal-label"><Sparkles size={13} /> {p.summary}</div>
-                  {p.details.slice(0, 3).map((d) => <div className="c-proposal-detail" key={d.label}><span>{d.label}</span><b>{d.value}</b></div>)}
-                  <div className="c-proposal-actions">
-                    <button className="c-primary c-sm" onClick={() => void post(`/api/atena/proposals/${p.id}/accept?scope=${scope}`, undefined, 'Proposta aceita e registrada.')} data-testid={`button-accept-${p.id}`}>Aceitar</button>
-                    <button className="c-secondary c-sm" onClick={() => void post(`/api/atena/proposals/${p.id}/dismiss?scope=${scope}`, undefined, 'Proposta descartada.')} data-testid={`button-dismiss-${p.id}`}>Descartar</button>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold leading-tight text-foreground">
+                    Atena
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                    Confirmação humana
                   </div>
                 </div>
-              ))
-            ) : (
-              <div className="c-proposal">
-                <div className="c-proposal-label"><CheckCircle2 size={13} /> Nada aguardando confirmação</div>
-                <p>{day.data?.attention.length ? `${day.data.attention.length} pontos de atenção no dia. Peça à Atena um plano.` : 'Pergunte sobre o dia, prazos ou próximos passos.'}</p>
-                <Link href="/atena" className="c-secondary c-sm" data-testid="link-open-atena">Conversar com a Atena</Link>
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-chart-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
+                  Ativa
+                </span>
               </div>
-            )}
-          </article>
 
-          <article className="c-card c-pad">
-            <div className="c-panel-title" style={{ marginBottom: 0 }}>
-              <div className="c-panel-heading"><CalendarDays size={14} color="var(--sky)" /><h3>Hoje no radar</h3></div>
-              <span className="c-panel-sub">{items.length} itens</span>
-            </div>
-            {cal.isLoading ? (
-              <div style={{ marginTop: 12 }}><Skeleton rows={3} h={30} /></div>
-            ) : cal.isError ? (
-              <div style={{ marginTop: 12 }}><ErrorState error={cal.error} onRetry={() => cal.refetch()} /></div>
-            ) : items.length === 0 ? (
-              <p style={{ margin: '12px 0 0', color: 'var(--muted-c)', fontSize: 12 }}>Nada marcado para hoje.</p>
-            ) : (
-              <div className="c-agenda-list">
-                {items.slice(0, 6).map((it) => (
-                  <div className="c-agenda-item" key={it.occurrenceKey}>
-                    <span className="c-agenda-dot" data-tone={it.kind === 'event' ? 'sky' : it.kind === 'deadline' ? 'gold' : it.kind === 'focus' ? 'mint' : 'violet'} />
-                    <span className="c-agenda-time">{it.time?.slice(0, 5) ?? 'dia'}</span>
-                    <div style={{ minWidth: 0 }}>
-                      <div className="c-agenda-title">{it.title ?? 'Ocupação'}</div>
-                      <div className="c-agenda-detail">{it.minutes ? fmtMinutes(it.minutes) : 'Sem duração'}{it.done ? ' · feito' : ''}</div>
+              {policy.data && !policy.data.policy ? (
+                <div className="space-y-3 rounded-lg border border-primary/25 bg-primary/5 p-3.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <Gauge className="h-3.5 w-3.5 text-primary" />
+                    Confirmar janela de capacidade
+                  </div>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Sem política confirmada, a capacidade não é calculada.
+                    Referência: {policy.data.reference.planningStart}–
+                    {policy.data.reference.planningEnd}, reserva de trabalho de{' '}
+                    {fmtMinutes(policy.data.reference.workMinutes)}.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 flex-1 text-xs"
+                      onClick={() =>
+                        void run(
+                          {
+                            type: 'schedulingPolicy.save',
+                            scope: 'pessoal',
+                            expectedVersion: policy.data!.version,
+                            policy: policy.data!.reference,
+                          },
+                          'Política de programação confirmada.',
+                        )
+                      }
+                      data-testid="button-confirm-policy"
+                    >
+                      Confirmar
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 flex-1 text-xs"
+                      asChild
+                    >
+                      <Link href="/configuracoes">Ajustar</Link>
+                    </Button>
+                  </div>
+                </div>
+              ) : proposals.length > 0 ? (
+                <div className="space-y-2.5">
+                  {proposals.map((p) => (
+                    <div
+                      key={p.id}
+                      className="space-y-2.5 rounded-lg border border-border bg-muted/40 p-3.5"
+                    >
+                      <div className="flex items-start gap-2 text-xs font-semibold text-foreground">
+                        <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span>{p.summary}</span>
+                      </div>
+                      <div className="divide-y divide-border/70">
+                        {p.details.slice(0, 3).map((d) => (
+                          <div
+                            key={d.label}
+                            className="flex justify-between gap-2 py-1.5 text-xs"
+                          >
+                            <span className="text-muted-foreground">
+                              {d.label}
+                            </span>
+                            <strong className="text-right font-medium text-foreground">
+                              {d.value}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 flex-1 text-xs"
+                          onClick={() =>
+                            void post(
+                              `/api/atena/proposals/${p.id}/accept?scope=${scope}`,
+                              undefined,
+                              'Proposta aceita e registrada.',
+                            )
+                          }
+                          data-testid={`button-accept-${p.id}`}
+                        >
+                          Aceitar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 flex-1 text-xs"
+                          onClick={() =>
+                            void post(
+                              `/api/atena/proposals/${p.id}/dismiss?scope=${scope}`,
+                              undefined,
+                              'Proposta descartada.',
+                            )
+                          }
+                          data-testid={`button-dismiss-${p.id}`}
+                        >
+                          Descartar
+                        </Button>
+                      </div>
                     </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-chart-2" />
+                    Nada aguardando confirmação
                   </div>
-                ))}
-              </div>
-            )}
-            <Link href="/calendario" className="c-agenda-link" data-testid="link-calendar">Abrir calendário <ArrowRight size={12} /></Link>
-          </article>
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {day.data?.attention.length
+                      ? `${day.data.attention.length} pontos de atenção no dia. Peça à Atena um plano.`
+                      : 'Pergunte sobre o dia, prazos ou próximos passos.'}
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    asChild
+                  >
+                    <Link href="/atena" data-testid="link-open-atena">
+                      Conversar com a Atena
+                    </Link>
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
-          <article className="c-card c-pad">
-            <div className="c-panel-heading"><Clock3 size={14} color="var(--gold)" /><h3>Pulso do dia</h3></div>
-            <div className="c-pulse-grid">
-              <div className="c-pulse-stat"><div className="c-pulse-stat-label"><Timer size={11} /> Foco hoje</div><div className="c-pulse-value" data-testid="text-pulse-focus">{todayReport ? fmtSeconds(todayReport.focusSeconds) : '0 min'}</div><div className="c-pulse-note">{todayReport?.executions ?? 0} execuções</div></div>
-              <div className="c-pulse-stat"><div className="c-pulse-stat-label"><CheckCircle2 size={11} /> Concluídas</div><div className="c-pulse-value" data-testid="text-pulse-done">{completedToday}</div><div className="c-pulse-note">tarefas hoje</div></div>
-              <div className="c-pulse-stat"><div className="c-pulse-stat-label"><Gauge size={11} /> Reservado</div><div className="c-pulse-value">{cap ? fmtMinutes(cap.reservedMinutes) : '—'}</div><div className="c-pulse-note">{cap?.state === 'unconfigured' ? 'sem política' : cap?.overloadMinutes ? `${fmtMinutes(cap.overloadMinutes)} além` : cap?.foreignBusyMinutes ? `${fmtMinutes(cap.foreignBusyMinutes)} outro âmbito` : 'cabe no dia'}</div></div>
-              <div className="c-pulse-stat"><div className="c-pulse-stat-label"><ListTodo size={11} /> Atenção</div><div className="c-pulse-value">{dayAttention.length + dayConflicts.length}</div><div className="c-pulse-note">{dayBlocked.length} bloqueadas · {dayConflicts.length} conflitos</div></div>
-            </div>
-            <div className="c-sync"><span className="c-live-dot" /> Sincronizado · revisão {state?.revision ?? '—'}</div>
-          </article>
+          {/* Today on Radar */}
+          <Card className="border-border bg-card">
+            <CardContent className="p-4 md:p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <CalendarDays className="h-4 w-4 text-chart-4" />
+                  Hoje no radar
+                </h3>
+                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  {items.length} itens
+                </span>
+              </div>
+
+              {cal.isLoading ? (
+                <div className="mt-3">
+                  <Skeleton rows={3} h={34} />
+                </div>
+              ) : cal.isError ? (
+                <div className="mt-3">
+                  <ErrorState
+                    error={cal.error}
+                    onRetry={() => void cal.refetch()}
+                  />
+                </div>
+              ) : items.length === 0 ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Nada marcado para hoje.
+                </p>
+              ) : (
+                <div className="relative mt-4 space-y-3 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-border">
+                  {items.slice(0, 6).map((it) => {
+                    const tone =
+                      it.kind === 'event'
+                        ? 'sky'
+                        : it.kind === 'deadline'
+                          ? 'gold'
+                          : it.kind === 'focus'
+                            ? 'mint'
+                            : 'violet';
+                    return (
+                      <div
+                        key={it.occurrenceKey}
+                        className="relative grid grid-cols-[54px_minmax(0,1fr)] items-start gap-2 pl-4"
+                      >
+                        <span
+                          className={cn(
+                            'absolute left-0.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-card',
+                            toneDotClasses[tone],
+                          )}
+                        />
+                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                          {it.time?.slice(0, 5) ?? 'dia'}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-foreground">
+                            {it.title ?? 'Ocupação'}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                            {it.minutes ? fmtMinutes(it.minutes) : 'Sem duração'}
+                            {it.done ? ' · feito' : ''}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4 h-8 w-full text-xs"
+                asChild
+              >
+                <Link href="/calendario" data-testid="link-calendar">
+                  Abrir calendário
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Daily Pulse */}
+          <Card className="border-border bg-card">
+            <CardContent className="p-4 md:p-5">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <Clock3 className="h-4 w-4 text-chart-3" />
+                Pulso do dia
+              </h3>
+
+              <div className="mt-3 grid grid-cols-2 gap-2.5">
+                <div className="rounded-lg border border-border bg-background/50 p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                    <Timer className="h-3 w-3" />
+                    Foco hoje
+                  </div>
+                  <div
+                    className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground"
+                    data-testid="text-pulse-focus"
+                  >
+                    {todayReport ? fmtSeconds(todayReport.focusSeconds) : '0 min'}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {todayReport?.executions ?? 0} execuções
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-background/50 p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Concluídas
+                  </div>
+                  <div
+                    className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground"
+                    data-testid="text-pulse-done"
+                  >
+                    {completedToday}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    tarefas hoje
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-background/50 p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                    <Gauge className="h-3 w-3" />
+                    Reservado
+                  </div>
+                  <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {cap ? fmtMinutes(cap.reservedMinutes) : '—'}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {cap?.state === 'unconfigured'
+                      ? 'sem política'
+                      : cap?.overloadMinutes
+                        ? `${fmtMinutes(cap.overloadMinutes)} além`
+                        : cap?.foreignBusyMinutes
+                          ? `${fmtMinutes(cap.foreignBusyMinutes)} outro âmbito`
+                          : 'cabe no dia'}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-border bg-background/50 p-3">
+                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                    <ListTodo className="h-3 w-3" />
+                    Atenção
+                  </div>
+                  <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground">
+                    {dayAttention.length + dayConflicts.length}
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                    {dayBlocked.length} bloqueadas · {dayConflicts.length}{' '}
+                    conflitos
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
+                <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
+                Sincronizado · revisão {state?.revision ?? '—'}
+              </div>
+            </CardContent>
+          </Card>
         </aside>
       </section>
-      {planningOpen && day.data && <AdaptivePlanning key={scope} today={day.data.day} configured={day.data.policyConfigured} onClose={() => setPlanningOpen(false)} />}
-    </>
+
+      {planningOpen && day.data ? (
+        <AdaptivePlanning
+          key={scope}
+          today={day.data.day}
+          configured={day.data.policyConfigured}
+          onClose={() => setPlanningOpen(false)}
+        />
+      ) : null}
+    </div>
   );
 }
