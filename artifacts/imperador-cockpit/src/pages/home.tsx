@@ -123,7 +123,7 @@ export default function Home() {
 
   return (
     <>
-      <div className="c-pagehead">
+      <div className="c-pagehead c-home-head">
         <div>
           <div className="c-date"><span className="c-live-dot" />{new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · {scopeLabel(scope)}</div>
           <h1 tabIndex={-1} data-testid="text-greeting">{greet}, {name}.</h1>
@@ -136,19 +136,19 @@ export default function Home() {
         </div>
       </div>
 
-      <section className="c-overview">
+      <section className="c-overview c-home-overview">
         <Stat tone="mint" icon={<FolderKanban size={13} />} label="Projetos em curso" value={stateQuery.isLoading ? '··' : projects.length} detail={`${(state?.milestones ?? []).filter((m) => m.status === 'pending').length} marcos pendentes`} testid="stat-projects" />
         <Stat tone="sky" icon={<ListTodo size={13} />} label="Fila de tarefas" value={stateQuery.isLoading ? '··' : openTasks.length} detail={`${dayBlocked.length} bloqueadas · ${openTasks.filter((t) => t.priority === 'high' || t.priority === 'urgent').length} alta prioridade`} testid="stat-queue" />
         <Stat tone="gold" icon={<Gauge size={13} />} label="Capacidade" value={capPct == null ? '—' : `${capPct}%`} detail={capDetail} testid="stat-capacity" />
         <Stat tone="violet" icon={<Timer size={13} />} label="Foco registrado" value={report.data ? fmtSeconds(report.data.totals.focusSeconds) : '··'} detail="Últimos 7 dias" testid="stat-focus" />
       </section>
 
-      <section className="c-board">
-        <div className="c-center">
+      <section className="c-board c-home-board">
+        <div className="c-center c-home-center">
           {stateQuery.isLoading ? (
             <div className="c-skel" style={{ height: 150, marginBottom: 18 }} />
           ) : nextTask ? (
-            <article className="c-card c-next" data-testid="card-next-action">
+            <article className="c-card c-next c-home-next" data-testid="card-next-action">
               <div className="c-next-top"><span className="c-live-dot" /><span>PRÓXIMA AÇÃO</span><span className="c-right">{taskWhen(nextTask)} · {fmtMinutes(nextTask.estimateMinutes)}</span></div>
               <h2 data-testid="text-next-title">{nextTask.title}</h2>
               <div className="c-next-meta">
@@ -173,7 +173,7 @@ export default function Home() {
           )}
 
           {dayPriorities.length > 0 && (
-            <section className="c-card c-pad" style={{ marginBottom: 18 }} data-testid="card-day-priorities">
+            <section className="c-card c-pad c-home-priorities" style={{ marginBottom: 18 }} data-testid="card-day-priorities">
               <div className="c-panel-title" style={{ marginBottom: 10 }}>
                 <div className="c-panel-heading"><h3>Prioridades calculadas do dia</h3></div>
                 <span className="c-panel-sub">Top {dayPriorities.length} de {day.data?.pendingTotal ?? dayPriorities.length}</span>
@@ -197,7 +197,7 @@ export default function Home() {
           )}
 
           {(dayAttention.length > 0 || dayBlocked.length > 0 || dayConflicts.length > 0) && (
-            <section className="c-card c-pad" style={{ marginBottom: 18, display: 'grid', gap: 14 }} data-testid="card-operational-signals">
+            <section className="c-card c-pad c-home-signals" style={{ marginBottom: 18, display: 'grid', gap: 14 }} data-testid="card-operational-signals">
               {dayConflicts.length > 0 && (
                 <div>
                   <div className="c-panel-title" style={{ marginBottom: 8 }}>
@@ -260,7 +260,7 @@ export default function Home() {
             </section>
           )}
 
-          <div className="c-panel-title">
+          <div className="c-panel-title c-home-queue">
             <div className="c-panel-heading"><h2>Fila de prioridades</h2><span className="c-panel-sub">{queue.length} abertas</span></div>
             <div className="c-filter">
               <button data-active={filter === 'all'} onClick={() => setFilter('all')} data-testid="filter-all">Todas</button>
@@ -289,7 +289,7 @@ export default function Home() {
             </div>
           )}
 
-          <section className="c-section">
+          <section className="c-section c-home-projects">
             <div className="c-panel-title">
               <div className="c-panel-heading"><h2>Projetos em movimento</h2><span className="c-panel-sub">{projects.length} ativos</span></div>
               <Link href="/projetos" className="c-tertiary" data-testid="link-all-projects">Ver todos <ArrowRight size={12} /></Link>
@@ -316,7 +316,7 @@ export default function Home() {
           </section>
         </div>
 
-        <aside className="c-inspector">
+        <aside className="c-inspector c-home-inspector">
           <article className="c-card c-pad" data-testid="card-atena">
             <div className="c-inspector-head">
               <span className="c-atena-icon"><Sparkles size={15} /></span>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -98,8 +98,8 @@
   --chart-4: 256 82% 78%;
   --chart-5: 4 72% 66%;
 
-  --app-font-sans: 'Inter', sans-serif;
-  --app-font-serif: 'Inter', sans-serif;
+  --app-font-sans: 'IBM Plex Sans', sans-serif;
+  --app-font-serif: 'IBM Plex Sans', sans-serif;
   --app-font-mono: 'DM Mono', monospace;
   --mono: var(--app-font-mono);
   color-scheme: dark;
@@ -589,3 +589,150 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-file-input::file-selector-button{height:30px;padding:0 12px;margin-right:10px;border-radius:7px;border:1px solid var(--line-hi);background:var(--panel);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;transition:border-color .15s ease,background .15s ease}
 .c-file-input::file-selector-button:hover{border-color:var(--mint);background:#12251c;color:var(--mint)}
 @media(max-width:600px){.c-check-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Imperador V2 · foundation refinements for the day cockpit */
+:root, .dark {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --radius-control: 6px;
+  --radius-card: 9px;
+  --radius-panel: 12px;
+  --mint-line: #315b47;
+}
+
+.cockpit {
+  font-family: var(--app-font-sans);
+  font-feature-settings: "ss01" on;
+}
+
+.c-home-head {
+  margin-bottom: 20px;
+}
+
+.c-home-head .c-date {
+  color: #a6b7bd;
+  letter-spacing: .12em;
+}
+
+.c-home-head h1 {
+  font-size: clamp(28px, 2.2vw, 34px);
+  letter-spacing: -.04em;
+}
+
+.c-home-overview {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.c-home-overview .c-stat {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  align-content: start;
+  height: 122px;
+  min-height: 122px;
+  padding: 20px;
+  border-color: #293b48;
+  border-radius: var(--radius-card);
+  background: linear-gradient(145deg, #14202a, #101820 76%);
+}
+
+.c-home-overview .c-stat-label {
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: .075em;
+}
+
+.c-home-overview .c-stat-value {
+  align-self: center;
+  margin-top: 5px;
+  font-size: 25px;
+  line-height: 1.15;
+}
+
+.c-home-overview .c-stat-detail {
+  min-height: 16px;
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.c-home-board {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+}
+
+.c-home-center {
+  min-width: 0;
+}
+
+.c-home-inspector {
+  gap: 16px;
+}
+
+.c-home-next {
+  margin-bottom: 24px;
+  padding: 20px 22px 18px;
+  background: linear-gradient(112deg, #14231f 0%, #111a20 56%, #101820 100%);
+}
+
+.c-home-next h2 {
+  max-width: 780px;
+  font-size: clamp(22px, 2vw, 28px);
+  letter-spacing: -.035em;
+}
+
+.c-home-priorities,
+.c-home-signals {
+  margin-bottom: 24px !important;
+}
+
+.c-home-queue {
+  margin-top: 4px;
+}
+
+.c-home-projects {
+  margin-top: 28px;
+}
+
+.c-home-inspector .c-card {
+  background: linear-gradient(150deg, #141f28, #10171e);
+}
+
+.c-home-inspector .c-pulse-value,
+.c-home-overview .c-stat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1180px) {
+  .c-home-board {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+}
+
+@media (max-width: 960px) {
+  .c-home-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-home-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-home-inspector {
+    position: static;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-home-inspector > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
