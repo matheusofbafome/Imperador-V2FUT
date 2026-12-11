@@ -53,6 +53,10 @@ import {
   parseDate,
 } from "@/lib/v1-api";
 
+type QueueFilter = "decide" | "context" | "all" | "decided";
+const inFilter = (i: TreatmentQueueItem, f: QueueFilter) =>
+  f === "all" ? true : f === "decided" ? i.decidedToday : f === "context" ? !i.pending && !i.decidedToday : i.pending;
+
 const priorityTone: Record<TaskPriority, string> = {
   urgent: "rose",
   high: "gold",
@@ -199,17 +203,13 @@ export default function Treatments() {
 
   useEffect(() => {
     if (!q.data || selected) return;
-    const id = new URLSearchParams(search).get("id") ?? q.data.resumeTaskId;
+    const wanted = new URLSearchParams(search).get("id");
+    const id = wanted ?? q.data.resumeTaskId;
     const initial = q.data.items.find((i) => i.task.id === id);
-    if (initial) select(initial);
+    if (initial && (wanted || inFilter(initial, filter))) select(initial);
   }, [q.data, search, selected]);
 
-  const list = (q.data?.items ?? []).filter((i) => {
-    if (filter === "all") return true;
-    if (filter === "decided") return i.decidedToday;
-    if (filter === "context") return !i.pending && !i.decidedToday;
-    return i.pending;
-  });
+  const list = (q.data?.items ?? []).filter((i) => inFilter(i, filter));
 
   const currentIdx = list.findIndex((i) => i.task.id === selected);
   const filterLabel = {
@@ -275,15 +275,7 @@ export default function Treatments() {
   const changeFilter = (value: typeof filter) => {
     setFilter(value);
     setPage(0);
-    const next = (q.data?.items ?? []).filter((i) =>
-      value === "all"
-        ? true
-        : value === "decided"
-          ? i.decidedToday
-          : value === "context"
-            ? !i.pending && !i.decidedToday
-            : i.pending,
-    );
+    const next = (q.data?.items ?? []).filter((i) => inFilter(i, value));
     if (selected && next.some((i) => i.task.id === selected)) return;
     // Local edits stay untouched: the open record is kept and flagged as outside the selection.
     if (draftDirty || !next.length) return;
@@ -315,18 +307,13 @@ export default function Treatments() {
     fresh: TreatmentQueue | undefined,
     currentTaskId: string,
   ) => {
-    const next = fresh?.items.find(
-      (i) =>
-        i.task.id !== currentTaskId &&
-        i.pending,
-    );
-    if (next) {
-      selectByIdFromFresh(fresh, next.task.id);
-    } else if (!fresh?.items.some((i) => i.task.id === currentTaskId)) {
-      const first = fresh?.items[0];
-      if (first) selectByIdFromFresh(fresh, first.task.id);
-      else setSelected(null);
-    }
+    // A navegação respeita o filtro ativo: avança dentro da seleção e, se não houver outra, fica na atual (se ainda pertence) ou limpa a seleção.
+    const fl = (fresh?.items ?? []).filter((i) => inFilter(i, filter));
+    const idx = fl.findIndex((i) => i.task.id === currentTaskId);
+    const next = idx >= 0 ? fl[idx + 1] : fl.find((i) => i.task.id !== currentTaskId);
+    if (next) selectByIdFromFresh(fresh, next.task.id);
+    else if (idx >= 0) selectByIdFromFresh(fresh, currentTaskId);
+    else setSelected(null);
   };
 
   const save = async (status: TreatmentStatus, override: Partial<TreatmentNotes> = {}) => {
