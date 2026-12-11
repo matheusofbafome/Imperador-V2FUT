@@ -194,8 +194,9 @@ function validateResource(value: string | undefined, origin: string): void {
   }
 }
 
-async function ensureDefaultChatGptClient(store: Store): Promise<void> {
-  await store.runHostedAuth((tx) => tx.query(
+async function ensureDefaultChatGptClient(store: Store): Promise<OAuthClient | null> {
+  return store.runHostedAuth(async (tx) => {
+    const result = await tx.query<OAuthClient>(
     `INSERT INTO mcp_oauth_clients(client_id, owner_id, client_name, redirect_uris, grant_types, response_types, client_secret_hash, token_endpoint_auth_method, created_at)
      VALUES($1,$2,$3,$4,$5,$6,NULL,'none',$7)
      ON CONFLICT (client_id) DO UPDATE
@@ -203,23 +204,24 @@ async function ensureDefaultChatGptClient(store: Store): Promise<void> {
            grant_types = EXCLUDED.grant_types,
            response_types = EXCLUDED.response_types,
            token_endpoint_auth_method = 'none'
-       WHERE mcp_oauth_clients.owner_id = EXCLUDED.owner_id`,
-    [
-      DEFAULT_CHATGPT_CLIENT_ID,
-      store.owner.id,
-      DEFAULT_CHATGPT_CLIENT_NAME,
-      DEFAULT_CHATGPT_REDIRECT_URIS,
-      ['authorization_code', 'refresh_token'],
-      ['code'],
-      new Date().toISOString(),
-    ],
-  ));
+       WHERE mcp_oauth_clients.owner_id = EXCLUDED.owner_id
+     RETURNING client_id, client_name, redirect_uris, grant_types, response_types, client_secret_hash, token_endpoint_auth_method`,
+      [
+        DEFAULT_CHATGPT_CLIENT_ID,
+        store.owner.id,
+        DEFAULT_CHATGPT_CLIENT_NAME,
+        DEFAULT_CHATGPT_REDIRECT_URIS,
+        ['authorization_code', 'refresh_token'],
+        ['code'],
+        new Date().toISOString(),
+      ],
+    );
+    return result.rows[0] ?? null;
+  });
 }
 
 async function findClient(store: Store, clientId: string): Promise<OAuthClient | null> {
-  if (clientId === DEFAULT_CHATGPT_CLIENT_ID) {
-    await ensureDefaultChatGptClient(store);
-  }
+  if (clientId === DEFAULT_CHATGPT_CLIENT_ID) return ensureDefaultChatGptClient(store);
   return store.runHostedAuth(async (tx) => {
     const result = await tx.query<OAuthClient>(
       'SELECT client_id, client_name, redirect_uris, grant_types, response_types, client_secret_hash, token_endpoint_auth_method FROM mcp_oauth_clients WHERE owner_id=$1 AND client_id=$2',
