@@ -139,25 +139,33 @@ export function CalendarChangeReview({
           {preview.warnings.map((w, index) => (
             <p key={index}>{w}</p>
           ))}
-          {preview.conflicts.length > 0 && (
-            <div role="status">
-              <strong>Conflitos no período: {preview.conflicts.length}</strong>
-              {preview.conflicts.map((c, index) => (
-                <p key={index}>
-                  {fmtDate(c.date)} ·{" "}
-                  {String(Math.floor(c.start / 60)).padStart(2, "0")}:
-                  {String(c.start % 60).padStart(2, "0")}–
-                  {String(Math.floor(c.end / 60)).padStart(2, "0")}:
-                  {String(c.end % 60).padStart(2, "0")} ·{" "}
-                  {c.foreign
-                    ? "tempo ocupado do outro âmbito"
-                    : c.kind === "fixed_conflict"
-                      ? "horários fixos sobrepostos"
-                      : "sobreposição flexível"}
-                </p>
-              ))}
-            </div>
-          )}
+          {(["new", "existing"] as const).map((group) => {
+            const list = preview.conflicts.filter((c) => (group === "existing") === !!c.preexisting);
+            if (!list.length) return null;
+            return (
+              <div role="status" key={group} data-testid={`conflicts-${group}`}>
+                <strong>
+                  {group === "new"
+                    ? `Conflitos provocados por esta operação: ${list.length}`
+                    : `Conflitos que já existiam antes (não causados por esta operação): ${list.length}`}
+                </strong>
+                {list.map((c, index) => (
+                  <p key={index}>
+                    {fmtDate(c.date)} ·{" "}
+                    {String(Math.floor(c.start / 60)).padStart(2, "0")}:
+                    {String(c.start % 60).padStart(2, "0")}–
+                    {String(Math.floor(c.end / 60)).padStart(2, "0")}:
+                    {String(c.end % 60).padStart(2, "0")} ·{" "}
+                    {c.foreign
+                      ? "tempo ocupado do outro âmbito"
+                      : c.kind === "fixed_conflict"
+                        ? "horários fixos sobrepostos"
+                        : "sobreposição flexível"}
+                  </p>
+                ))}
+              </div>
+            );
+          })}
           {preview.canApply && (
             <>
               <Checkbox

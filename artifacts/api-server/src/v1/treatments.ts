@@ -7,14 +7,27 @@ import type {
   TreatmentEvent,
   TreatmentQueue,
 } from "@imperador/contracts";
-import { civilDay, DomainError, parseId } from "@imperador/domain";
+import {
+  civilDay,
+  DomainError,
+  evaluateTreatmentNeed,
+  parseId,
+  snapshotOf,
+  TREATMENT_NEAR_DUE_DAYS,
+  TREATMENT_PERIODIC_DAYS,
+  type TreatmentLastDecision,
+} from "@imperador/domain";
+import type { Task, TreatmentSnapshot, TreatmentStudyGroup } from "@imperador/contracts";
 import { iso, readTasks, type Queryable } from "./read-model";
 import { effectiveTimeZoneName } from "./timezone";
 
 type Row = Record<string, unknown>;
 function fromRow(r: Row): TaskTreatment {
+  const { snap: _snap, ...notes } = (r.notes ?? {}) as Record<string, unknown>;
+  void _snap;
   return {
-    ...(r.notes as TaskTreatment),
+    ...(notes as unknown as TaskTreatment),
+    reviewOn: typeof notes.reviewOn === "string" ? notes.reviewOn : "",
     id: r.id as string,
     taskId: r.task_id as string,
     scope: r.scope as Scope,
@@ -27,6 +40,61 @@ function fromRow(r: Row): TaskTreatment {
 }
 const select =
   "SELECT *,to_char(treatment_date,'YYYY-MM-DD') AS date FROM task_treatments WHERE owner_id=$1 AND scope=$2";
+interface NeedContext {
+  followupNext: Map<string, string>;
+  studyGroup: Map<string, { kind: "program" | "subject"; id: string }>;
+  issues: Set<string>;
+  groupNames: Map<string, string>;
+}
+/** Reads the real links (study program/subject columns, planned blocks, sessions) and active follow-ups; never title words. */
+async function loadNeedContext(tx: Queryable, owner: string, scope: Scope, tasks: Task[]): Promise<NeedContext> {
+  const followupNext = new Map<string, string>();
+  const ids = tasks.map((t) => t.followupId).filter((x): x is string => !!x);
+  if (ids.length)
+    for (const r of (
+      await tx.query<Row>(
+        "SELECT id,to_char(next_check_date,'YYYY-MM-DD') AS next FROM followups WHERE owner_id=$1 AND scope=$2 AND status='active' AND id = ANY($3::uuid[])",
+        [owner, scope, ids],
+      )
+    ).rows)
+      followupNext.set(String(r.id), String(r.next));
+  const studyGroup = new Map<string, { kind: "program" | "subject"; id: string }>();
+  const issues = new Set<string>();
+  const groupNames = new Map<string, string>();
+  if (scope === "pessoal") {
+    for (const r of (
+      await tx.query<Row>("SELECT task_id,subject_id FROM study_blocks WHERE owner_id=$1 AND scope=$2 AND status='planned' AND task_id IS NOT NULL", [owner, scope])
+    ).rows)
+      studyGroup.set(String(r.task_id), { kind: "subject", id: String(r.subject_id) });
+    for (const t of tasks) {
+      if (t.studyProgramId) studyGroup.set(t.id, { kind: "program", id: t.studyProgramId });
+      else if (t.studySubjectId) studyGroup.set(t.id, { kind: "subject", id: t.studySubjectId });
+    }
+    for (const r of (
+      await tx.query<Row>("SELECT DISTINCT task_id FROM study_sessions WHERE owner_id=$1 AND scope=$2 AND status='recovery_required' AND deleted_at IS NULL AND task_id IS NOT NULL", [owner, scope])
+    ).rows)
+      issues.add(String(r.task_id));
+    for (const r of (await tx.query<Row>("SELECT id,title FROM study_programs WHERE owner_id=$1 AND scope=$2", [owner, scope])).rows)
+      groupNames.set("program:" + r.id, String(r.title));
+    for (const r of (await tx.query<Row>("SELECT id,name FROM study_subjects WHERE owner_id=$1 AND scope=$2", [owner, scope])).rows)
+      groupNames.set("subject:" + r.id, String(r.name));
+  }
+  return { followupNext, studyGroup, issues, groupNames };
+}
+function inputOf(task: Task, byId: Map<string, Task>, ctx: NeedContext, lastDecision: TreatmentLastDecision | null) {
+  return {
+    task,
+    lastDecision,
+    blockedBy: task.dependencyIds.filter((id) => byId.get(id)?.status !== "completed"),
+    // Sem acompanhamento vinculado, o retorno planejado da própria espera (mesma data usada ao registrar a espera) é a próxima checagem.
+    followupNext:
+      (task.followupId && ctx.followupNext.get(task.followupId)) ||
+      (task.status === "waiting" ? task.plannedDate : null) ||
+      null,
+    studyLinked: ctx.studyGroup.has(task.id),
+    executionIssue: ctx.issues.has(task.id),
+  };
+}
 export async function readTreatmentQueue(
   tx: Queryable,
   owner: string,
@@ -36,89 +104,101 @@ export async function readTreatmentQueue(
   const date = civilDay(now, await effectiveTimeZoneName(tx, owner));
   const all = await readTasks(tx, owner, scope);
   const byId = new Map(all.map((t) => [t.id, t]));
+  const open = all.filter((t) => !t.archivedAt && !["completed", "cancelled"].includes(t.status));
+  const ctx = await loadNeedContext(tx, owner, scope, open);
   const records = (
-    await tx.query<Row>(select + " AND treatment_date=$3::date", [
-      owner,
-      scope,
-      date,
-    ])
+    await tx.query<Row>(select + " AND treatment_date=$3::date", [owner, scope, date])
   ).rows.map(fromRow);
-  const items = all
-    .filter(
-      (t) => !t.archivedAt && !["completed", "cancelled"].includes(t.status),
+  const lastRows = (
+    await tx.query<Row>(
+      select.replace("SELECT *,", "SELECT DISTINCT ON (task_id) *,") +
+        " AND status='treated' ORDER BY task_id,treatment_date DESC",
+      [owner, scope],
     )
-    .map((task) => {
-      const treatment = records.find((r) => r.taskId === task.id) ?? null;
-      const blockedBy = task.dependencyIds.filter(
-        (id) => byId.get(id)?.status !== "completed",
-      );
-      const reasons = [
-        ...(task.dueDate && task.dueDate < date
-          ? ["Prazo vencido"]
-          : task.dueDate === date
-            ? ["Prazo hoje"]
-            : []),
-        ...(["high", "urgent"].includes(task.priority)
-          ? ["Prioridade " + (task.priority === "urgent" ? "urgente" : "alta")]
-          : []),
-        ...(blockedBy.length ? ["Dependências pendentes"] : []),
-        ...(task.status === "waiting"
-          ? ["Aguardando retorno"]
-          : task.status === "inbox"
-            ? ["Precisa organizar"]
-            : []),
-        ...(!task.dueDate ? ["Sem prazo"] : []),
-      ];
-      return {
-        task,
-        treatment,
-        blockedBy,
-        reasons,
-        changedSinceReview:
-          treatment?.status === "treated" &&
-          treatment.reviewedVersion !== task.version,
-      };
-    });
+  ).rows;
+  const last = new Map<string, TreatmentLastDecision>(
+    lastRows.map((r) => [
+      String(r.task_id),
+      {
+        date: String(r.date),
+        reviewedVersion: Number(r.reviewed_version),
+        reviewOn: ((r.notes as Row)?.reviewOn as string) || null,
+        snapshot: ((r.notes as Row)?.snap as TreatmentSnapshot) ?? null,
+      },
+    ]),
+  );
+  const items = open.map((task) => {
+    const treatment = records.find((r) => r.taskId === task.id) ?? null;
+    const input = inputOf(task, byId, ctx, last.get(task.id) ?? null);
+    const ev = evaluateTreatmentNeed(input, date);
+    const decidedToday = treatment?.status === "treated" && !ev.changedSinceReview;
+    return {
+      task,
+      treatment,
+      blockedBy: input.blockedBy,
+      reasons: ev.reasons,
+      changedSinceReview: ev.changedSinceReview,
+      need: ev.need,
+      decidedToday,
+      pending: ev.need.decide && !decidedToday,
+      lastDecisionDate: last.get(task.id)?.date ?? null,
+      study: ctx.studyGroup.get(task.id) ?? null,
+    };
+  });
   const priority = { urgent: 4, high: 3, normal: 2, low: 1, none: 0 };
-  items.sort((a, b) => {
-    const score = (x: typeof a) =>
-      (x.task.dueDate && x.task.dueDate < date
-        ? 1000
-        : x.task.dueDate === date
-          ? 500
-          : 0) +
-      priority[x.task.priority] * 50 +
-      (x.blockedBy.length ? 20 : 0) +
-      (x.task.status === "in_progress" ? 10 : 0);
-    return (
+  const score = (x: (typeof items)[number]) =>
+    (x.pending ? 5000 : 0) +
+    (x.task.dueDate && x.task.dueDate < date ? 1000 : x.task.dueDate === date ? 500 : 0) +
+    priority[x.task.priority] * 50 +
+    (x.blockedBy.length ? 20 : 0) +
+    (x.task.status === "in_progress" ? 10 : 0);
+  items.sort(
+    (a, b) =>
       score(b) - score(a) ||
       (a.task.dueDate ?? "9999").localeCompare(b.task.dueDate ?? "9999") ||
-      a.task.id.localeCompare(b.task.id)
-    );
-  });
-  const treated = items.filter(
-    (i) => i.treatment?.status === "treated" && !i.changedSinceReview,
-  ).length;
+      a.task.id.localeCompare(b.task.id),
+  );
+  const treated = items.filter((i) => i.decidedToday).length;
+  const pending = items.filter((i) => i.pending).length;
+  const groups = new Map<string, TreatmentStudyGroup>();
+  for (const i of items) {
+    if (!i.study) continue;
+    const key = `${i.study.kind}:${i.study.id}`;
+    const g =
+      groups.get(key) ??
+      { key, kind: i.study.kind, id: i.study.id, name: ctx.groupNames.get(key) ?? "Estudos", total: 0, pending: 0, overdue: 0, oldestDueDate: null, taskIds: [] };
+    g.total++;
+    g.taskIds.push(i.task.id);
+    if (i.pending) g.pending++;
+    // Aula atrasada: prazo ou dia planejado já passou (ocorrências de estudo costumam ter só o dia planejado).
+    const late = [i.task.dueDate, i.task.plannedDate]
+      .filter((d): d is string => !!d && d < date)
+      .sort()[0];
+    if (late && i.task.status !== "in_progress") {
+      g.overdue++;
+      if (!g.oldestDueDate || late < g.oldestDueDate) g.oldestDueDate = late;
+    }
+    groups.set(key, g);
+  }
   const drafts = items
     .filter((i) => i.treatment?.status === "draft")
-    .sort((a, b) =>
-      b.treatment!.updatedAt.localeCompare(a.treatment!.updatedAt),
-    );
+    .sort((a, b) => b.treatment!.updatedAt.localeCompare(a.treatment!.updatedAt));
   return {
     scope,
     date,
     items,
     total: items.length,
+    totalOpen: items.length,
     treated,
-    remaining: items.length - treated,
-    skipped: items.filter((i) => i.treatment?.status === "skipped").length,
-    coverage: items.length ? Math.round((treated * 100) / items.length) : 0,
-    resumeTaskId:
-      drafts[0]?.task.id ??
-      items.find(
-        (i) => i.treatment?.status !== "treated" || i.changedSinceReview,
-      )?.task.id ??
-      null,
+    pending,
+    remaining: pending,
+    context: items.length - pending - treated,
+    skipped: items.filter((i) => i.pending && i.treatment?.status === "skipped").length,
+    coverage: treated + pending ? Math.round((treated * 100) / (treated + pending)) : 100,
+    resumeTaskId: drafts[0]?.task.id ?? items.find((i) => i.pending)?.task.id ?? null,
+    groups: [...groups.values()].sort((a, b) => b.pending - a.pending || a.name.localeCompare(b.name)),
+    nearDueDays: TREATMENT_NEAR_DUE_DAYS,
+    periodicDays: TREATMENT_PERIODIC_DAYS,
   };
 }
 export async function readTreatmentHistory(
@@ -189,6 +269,12 @@ export async function executeTreatment(
       "VALIDATION_ERROR",
       "Confirme que revisou esta tarefa.",
     );
+  if (c.notes.reviewOn && c.notes.reviewOn < date)
+    throw new DomainError("VALIDATION_ERROR", "A data para rever não pode ser anterior ao dia do tratamento.");
+  const all = await readTasks(tx, owner, c.scope);
+  const ctx = await loadNeedContext(tx, owner, c.scope, [task]);
+  const snap = snapshotOf(inputOf(task, new Map(all.map((t) => [t.id, t])), ctx, null));
+  const stored = JSON.stringify({ ...c.notes, snap });
   const id = before?.id ?? randomUUID();
   if (before)
     await tx.query(
@@ -197,7 +283,7 @@ export async function executeTreatment(
         owner,
         c.scope,
         id,
-        JSON.stringify(c.notes),
+        stored,
         c.status,
         c.taskVersion,
         now,
@@ -213,7 +299,7 @@ export async function executeTreatment(
         c.taskId,
         date,
         c.status,
-        JSON.stringify(c.notes),
+        stored,
         c.taskVersion,
         now,
       ],

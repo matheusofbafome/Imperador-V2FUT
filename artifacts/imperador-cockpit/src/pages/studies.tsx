@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Timer,
+  Pencil,
 } from 'lucide-react';
 import type {
   CurriculumActivity,
@@ -120,6 +121,7 @@ function StudiesInner() {
 
   // Modals
   const [subjectModal, setSubjectModal] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<StudySubject | null>(null);
   const [subForm, setSubForm] = useState({ name: '', objective: '', tags: '' });
 
   const [scheduleLessonModal, setScheduleLessonModal] = useState(false);
@@ -149,6 +151,8 @@ function StudiesInner() {
   const [reportTarget, setReportTarget] = useState<StudyResultTarget | null>(null);
   const [reviewTarget, setReviewTarget] = useState<StudyReview | null>(null);
   const [reviewPlanTarget, setReviewPlanTarget] = useState<StudyReview | null>(null);
+  const [evalAutoOpen, setEvalAutoOpen] = useState(false);
+  const [reviewArchiveId, setReviewArchiveId] = useState<string | null>(null);
   const [blockPlanTarget, setBlockPlanTarget] = useState<{ block: StudyBlock; curriculum: StudyCurriculum } | null>(null);
 
   const [reviewModal, setReviewModal] = useState(false);
@@ -213,12 +217,15 @@ function StudiesInner() {
     clearFormError('subject');
     const tags = subForm.tags.split(',').map((t) => t.trim()).filter(Boolean);
     const r = await run(
-      { type: 'subject.create', scope, name: subForm.name.trim(), objective: subForm.objective.trim(), ...(tags.length ? { tags } : {}) } as never,
-      'Matéria cadastrada.',
+      (editingSubject
+        ? { type: 'subject.update', scope, subjectId: editingSubject.id, expectedVersion: editingSubject.version, name: subForm.name.trim(), objective: subForm.objective.trim(), tags }
+        : { type: 'subject.create', scope, name: subForm.name.trim(), objective: subForm.objective.trim(), ...(tags.length ? { tags } : {}) }) as never,
+      editingSubject ? 'Matéria atualizada.' : 'Matéria cadastrada.',
       { onError: formErrorHandler('subject') },
     );
     if (r) {
       setSubjectModal(false);
+      setEditingSubject(null);
       setSubForm({ name: '', objective: '', tags: '' });
     }
   };
@@ -633,8 +640,18 @@ function StudiesInner() {
                     <strong style={{ flex: 1, fontSize: 14 }}>{s.name}</strong>
                     <button
                       className="c-iconbtn"
+                      title="Editar nome e objetivo"
+                      aria-label={`Editar matéria ${s.name}`}
+                      onClick={() => { setEditingSubject(s); setSubForm({ name: s.name, objective: s.objective, tags: s.tags.join(', ') }); setSubjectModal(true); }}
+                      data-testid={`button-edit-subject-${s.id}`}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      className="c-iconbtn"
                       title="Arquivar matéria"
-                      onClick={() => void run({ type: 'subject.archive', scope, id: s.id, expectedVersion: s.version } as never, 'Matéria arquivada.')}
+                      aria-label={`Arquivar matéria ${s.name}`}
+                      onClick={() => void run({ type: 'subject.archive', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria arquivada.')}
                     >
                       <Archive size={13} />
                     </button>
@@ -710,14 +727,14 @@ function StudiesInner() {
         </>
       )}
 
-      {tab === 'evaluations' && <StudyEvaluations subjects={subjectList} curricula={curriculaList} today={today} onCreateReview={createEvaluationReview} />}
-      {tab === 'advanced' && <AdvancedStudiesPanel subjects={subjectList} curricula={curriculaList} onOpenEvaluations={()=>setTab('evaluations')} />}
+      {tab === 'evaluations' && <StudyEvaluations autoOpen={evalAutoOpen} onAutoOpened={() => setEvalAutoOpen(false)} subjects={subjectList} curricula={curriculaList} today={today} onCreateReview={createEvaluationReview} />}
+      {tab === 'advanced' && <AdvancedStudiesPanel subjects={subjectList} curricula={curriculaList} onOpenEvaluations={()=>{setEvalAutoOpen(true);setTab('evaluations')}} />}
 
       {tab === 'reviews' && (
         <>
           <div className="c-toolbar">
             <span className="c-panel-sub c-grow">{reviews.isSuccess ? `${reviews.data.length} cartões de revisão` : 'Carregando cartões'} · limites aplicados por matéria e configuração</span>
-            <button className="c-primary c-sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}><Plus size={13} /> Novo cartão FSRS</button>
+            <button className="c-primary c-sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}><Plus size={13} /> Novo cartão de revisão</button>
           </div>
           {reviews.isLoading ? <Skeleton rows={4} /> : reviews.isError ? <ErrorState error={reviews.error} onRetry={() => reviews.refetch()} /> : itemsOf<StudyReview>(reviews.data).length === 0 ? (
             <Empty icon={<Brain size={18} />} title="Nenhum cartão de revisão">Crie cartões para revisar assuntos com algoritmo de repetição espaçada FSRS.</Empty>
@@ -741,6 +758,27 @@ function StudiesInner() {
                       <span className="c-tag">{r.status === 'active' ? 'Agendada' : r.status === 'suspended' ? 'Suspensa' : 'Encerrada'}</span>
                     )}
                     {r.status === 'active' && <button className="c-secondary c-sm" onClick={() => setReviewPlanTarget(r)}>Replanejar</button>}
+                    <details className="c-more c-row-menu" data-testid={`menu-review-${r.id}`}>
+                      <summary aria-label={`Ações do cartão ${r.title}`}>Ações</summary>
+                      <div style={{ display: 'grid', gap: 4, marginTop: 6 }}>
+                        {r.status !== 'closed' && (
+                          <button className="c-secondary c-sm" disabled={pending} data-testid={`button-review-state-${r.id}`}
+                            onClick={() => void run({ type: 'studyReview.state', scope, id: r.id, expectedVersion: r.version, status: r.status === 'active' ? 'suspended' : 'active' }, r.status === 'active' ? 'Cartão suspenso. O histórico foi preservado.' : 'Cartão reativado.')}>
+                            {r.status === 'active' ? 'Suspender' : 'Reativar'}
+                          </button>
+                        )}
+                        {reviewArchiveId === r.id ? (
+                          <>
+                            <span className="c-item-sub">Arquivar tira o cartão da fila; o histórico de revisões permanece. Dá para restaurar.</span>
+                            <button className="c-secondary c-sm c-danger" disabled={pending} data-testid={`button-review-archive-confirm-${r.id}`}
+                              onClick={async () => { const ok = await run({ type: 'studyReview.archive', scope, id: r.id, expectedVersion: r.version }, 'Cartão arquivado.'); if (ok) setReviewArchiveId(null); }}>Confirmar arquivamento</button>
+                            <button className="c-secondary c-sm" onClick={() => setReviewArchiveId(null)}>Voltar</button>
+                          </>
+                        ) : (
+                          <button className="c-secondary c-sm c-danger" onClick={() => setReviewArchiveId(r.id)} data-testid={`button-review-archive-${r.id}`}>Arquivar</button>
+                        )}
+                      </div>
+                    </details>
                   </div>
                 );
               })}
@@ -757,10 +795,10 @@ function StudiesInner() {
       {/* Modal: Nova Matéria */}
       <Modal
         open={subjectModal}
-        onClose={() => setSubjectModal(false)}
+        onClose={() => { setSubjectModal(false); setEditingSubject(null); setSubForm({ name: '', objective: '', tags: '' }); }}
         kicker="Estudos · Matéria"
-        title="Cadastrar nova matéria"
-        footer={<><button className="c-secondary" onClick={() => setSubjectModal(false)}>Cancelar</button><button className="c-primary" disabled={!subForm.name.trim() || pending} onClick={createSubject} data-testid="button-submit-subject">Salvar matéria</button></>}
+        title={editingSubject ? 'Editar matéria' : 'Cadastrar nova matéria'}
+        footer={<><button className="c-secondary" onClick={() => { setSubjectModal(false); setEditingSubject(null); setSubForm({ name: '', objective: '', tags: '' }); }}>Cancelar</button><button className="c-primary" disabled={!subForm.name.trim() || pending} onClick={createSubject} data-testid="button-submit-subject">Salvar matéria</button></>}
       >
         <Field label="Nome da matéria *"><input className="c-input" autoFocus value={subForm.name} onChange={(e) => setSubForm({ ...subForm, name: e.target.value })} placeholder="Ex.: Direito Constitucional, Cálculo II, Inglês B2" data-testid="input-subject-name" /></Field>
         <Field label="Objetivo de estudo"><textarea className="c-input" value={subForm.objective} onChange={(e) => setSubForm({ ...subForm, objective: e.target.value })} placeholder="O que você quer dominar ou qual prova está preparando?" data-testid="input-subject-objective" /></Field>

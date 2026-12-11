@@ -36,7 +36,8 @@ export interface CalendarInteractionPreview {
     before: Task | CalendarEvent | null;
     after: Task | CalendarEvent | null;
   }[];
-  conflicts: CalendarConflict[];
+  /** `preexisting`: a sobreposição já existia antes desta operação; as demais são provocadas por ela. */
+  conflicts: (CalendarConflict & { preexisting?: boolean })[];
   capacity: DayCapacity[];
   warnings: string[];
   blockers: { code: string; message: string }[];

@@ -446,7 +446,7 @@ export default function Focus() {
                   />
 
                   <div className="c-row">
-                    <Field label="Foco (min)">
+                    <Field label={mode === "leisure" ? "Lazer (min)" : "Foco (min)"}>
                       <input
                         className="c-input"
                         type="number"

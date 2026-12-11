@@ -492,3 +492,4 @@ export * from './study-planner';
 
 import { parseTreatmentCommand } from './treatments';
 export * from './treatments';
+export * from './treatment-need';

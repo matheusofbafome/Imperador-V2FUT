@@ -378,14 +378,14 @@ describe('V2 Write Integrity — Uniform Authorization Across Specialized, Gener
       ['task.create', 'tasks', 'create'],
       ['task.update', 'tasks', 'update'],
       ['task.delete', 'tasks', 'delete'],
-      ['task.archive', 'tasks', 'delete'],
-      ['task.restore', 'tasks', 'update'],
+      ['task.archive', 'tasks', 'archive'],
+      ['task.restore', 'tasks', 'restore'],
       ['task.batch', 'tasks', 'update'],
       ['checklist.create', 'tasks', 'create'],
       ['project.create', 'projects', 'create'],
       ['project.prepare', 'projects', 'create'],
       ['project.discard', 'projects', 'delete'],
-      ['project.archive', 'projects', 'delete'],
+      ['project.archive', 'projects', 'archive'],
       ['projectTemplate.save', 'projects', 'create'],
       ['projectTemplate.delete', 'projects', 'delete'],
       ['stage.create', 'projects', 'create'],
@@ -410,7 +410,11 @@ describe('V2 Write Integrity — Uniform Authorization Across Specialized, Gener
       ['settings.update', 'settings', 'sensitive'],
     ];
     for (const [cmd, mod, act] of expectedMapped) {
-      assert.deepEqual(commandRequirement(cmd), { module: mod, action: act }, `Failed for ${cmd}`);
+      // O requisito pode incluir operationId canônico (agent-authz) e archive/restore têm ação própria (delete implica archive; update implica restore). Módulo e ação continuam exigidos.
+      const req = commandRequirement(cmd);
+      assert.ok(req, `Missing requirement for ${cmd}`);
+      assert.deepEqual({ module: req.module, action: req.action }, { module: mod, action: act }, `Failed for ${cmd}`);
+      assert.ok(req.operationId === undefined || typeof req.operationId === 'string', `Invalid operationId for ${cmd}`);
     }
     assert.equal(commandRequirement('unknown.operation'), null);
   });

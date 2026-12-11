@@ -4,6 +4,8 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
   BookmarkPlus,
   CalendarDays,
   Check,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import type {
   Project,
+  Task,
   ProjectLifecycle,
   ProjectRelationStrength,
   ProjectRelationType,
@@ -32,7 +35,7 @@ import type {
 } from '@imperador/contracts';
 import { useV1 } from '@/lib/v1-context';
 import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
-import { completeCmd, projectProgress, reopenCmd } from '@/lib/tasks';
+import { completeCmd, projectProgress, reopenCmd, stageExecutionStats } from '@/lib/tasks';
 import { fmtDate, fmtDateTime } from '@/lib/v1-api';
 import { DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, MonthPicker, PageHead, Skeleton, Stat, priorityLabel, statusLabel, tones } from '@/components/kit';
 
@@ -404,6 +407,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const [draftError, setDraftError] = useState('');
   const [reloadDraft, setReloadDraft] = useState(0);
   const editAttempt = useRef<{ payload: string; id: string } | null>(null);
+  const taskCreateAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [dtab, setDtab] = useState<'overview' | 'structure' | 'tasks' | 'relations'>('overview');
   const returnFocusRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -540,9 +544,12 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 </div>
                 <div className="c-progress-lg"><div className="c-progress" style={{ width: `${pr.pct}%` }} /></div>
                 <div className="c-action-bar" style={{ marginTop: 12 }}>
-                  <Link className="c-secondary" href={`/projetos/${project.id}/desenvolvimento`}>Desenvolvimento do projeto</Link>
+                  <Link className="c-primary" href={`/projetos/${project.id}/desenvolvimento`}>Abrir execução do projeto</Link>
+                  <details className="c-more c-row-menu" data-testid="menu-project-actions">
+                    <summary aria-label="Mais ações do projeto">Mais ações</summary>
+                    <div className="c-row-menu-list">
                   {!project.archivedAt && project.lifecycle !== 'completed' && (
-                    <button className="c-primary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
+                    <button className="c-secondary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
                       <CheckCircle2 size={13} /> Concluir projeto
                     </button>
                   )}
@@ -566,12 +573,14 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   <button className="c-secondary c-danger" onClick={() => { setDiscardConfirm(''); setDiscardOpen(true); }} data-testid="button-discard-project">
                     <Trash2 size={13} /> Descartar
                   </button>
+                    </div>
+                  </details>
                 </div>
               </div>
 
               {completions.length > 0 && (
-                <div className="c-card c-pad" style={{ display: 'grid', gap: 6 }} data-testid="card-project-completions">
-                  <div className="c-panel-heading"><CheckCircle2 size={13} color="var(--mint)" /><h3>Registro de conclusão e evidência</h3></div>
+                <details className="c-card c-pad c-more-card" style={{ display: 'grid', gap: 6 }} data-testid="card-project-completions">
+                  <summary><CheckCircle2 size={13} color="var(--mint)" /> Registro de conclusão e evidência <span className="c-panel-sub">{completions.length}</span></summary>
                   {completions.slice(0, 3).map((c) => (
                     <div key={c.id} className="c-item" style={{ padding: '8px 10px' }}>
                       <div className="c-item-main">
@@ -583,11 +592,11 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       </div>
                     </div>
                   ))}
-                </div>
+                </details>
               )}
 
-              <div className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-                <div className="c-panel-heading"><Pencil size={13} color="var(--mint)" /><h3>Definição e planejamento</h3></div>
+              <details className="c-card c-pad c-more-card" data-testid="project-registry">
+                <summary><Pencil size={13} color="var(--mint)" /> Cadastro do projeto <span className="c-panel-sub">nome, resultado, prazo e critérios</span></summary>
                 <Field label="Nome">
                   <input className="c-input" value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
@@ -644,7 +653,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     <Save size={13} /> Salvar alterações
                   </button>
                 </div>
-              </div>
+              </details>
             </>
           )}
 
@@ -656,7 +665,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   <span className="c-panel-sub">{stages.length} etapas</span>
                 </div>
                 <div className="c-list">
-                  {stages.map((s) => (
+                  {stages.map((s, stageIndex) => (
                     <div className="c-item" key={s.id}>
                       <span className="c-tone-dot" data-tone="sky" />
                       {editingStageId === s.id ? (
@@ -671,9 +680,25 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                         <>
                           <div className="c-item-main">
                             <div className="c-item-title">{s.name}</div>
-                            <div className="c-item-sub">{tasks.filter((t) => t.stageId === s.id).length} tarefas vinculadas</div>
+                            {(() => {
+                              const st = stageExecutionStats(tasks, s.id, stages);
+                              const stageTasks = tasks.filter((t) => t.stageId === s.id && t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt);
+                              const blocked = stageTasks.filter((t) => isBlocked(t)).length;
+                              return (
+                                <>
+                                  <div className="c-item-sub" data-testid={`stage-progress-${s.id}`}>
+                                    {st.total === 0 ? 'Etapa sem tarefas · não é concluída automaticamente' : `${st.done}/${st.total} concluídas · ${st.open} pendentes${blocked ? ` · ${blocked} bloqueada(s)` : ''}`}
+                                  </div>
+                                  <div className="c-progress-lg" role="progressbar" aria-label={`Progresso da etapa ${s.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct}>
+                                    <div className="c-progress" data-tone="sky" style={{ width: `${st.pct}%` }} />
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                           <div className="c-item-actions">
+                            <button className="c-secondary c-sm" disabled={pending || stageIndex === 0} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex - 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para cima`}><ArrowUp size={11} /></button>
+                            <button className="c-secondary c-sm" disabled={pending || stageIndex === stages.length - 1} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex + 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para baixo`}><ArrowDown size={11} /></button>
                             <button className="c-secondary c-sm" onClick={() => { setEditingStageId(s.id); setEditingStageName(s.name); }} aria-label="Renomear etapa"><Pencil size={11} /></button>
                             <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'stage.delete', scope, stageId: s.id, expectedVersion: s.version, destinationStageId: null }, 'Etapa removida.')} aria-label="Remover etapa"><Trash2 size={11} /></button>
                           </div>
@@ -719,15 +744,19 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                             status: m.status === 'achieved' ? 'pending' : 'achieved',
                           }, m.status === 'achieved' ? 'Marco reaberto.' : 'Marco atingido.')}
                           data-testid={`button-toggle-milestone-${m.id}`}
+                          aria-label={m.status === 'achieved' ? `Reabrir marco ${m.title}` : `Marcar marco ${m.title} como atingido`}
                         >
                           {m.status === 'achieved' ? <><RotateCcw size={11} /> Reabrir</> : <><Check size={11} /> Atingido</>}
                         </button>
-                        <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'milestone.delete', scope, milestoneId: m.id, expectedVersion: m.version }, 'Marco removido.')} aria-label="Remover marco"><Trash2 size={11} /></button>
+                        <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'milestone.delete', scope, milestoneId: m.id, expectedVersion: m.version }, 'Marco removido.')} aria-label={`Remover marco ${m.title}`}><Trash2 size={11} /></button>
                       </div>
-                      <div className="c-row" style={{ marginTop: 8 }}>
+                      <details className="c-more" style={{ marginTop: 8 }} open={m.status !== 'achieved' && !(m.criteria && m.evidence)} data-testid={`details-milestone-${m.id}`}>
+                      <summary>Critério e evidência{m.status === 'achieved' ? ' (registrados)' : m.criteria && m.evidence ? ' (preenchidos)' : ' (obrigatórios para atingir)'}</summary>
+                      <div className="c-row">
                         <input
                           className="c-input"
                           style={{ minHeight: 30, fontSize: 12 }}
+                          aria-label={`Critério do marco ${m.title}`}
                           value={msCriteria[m.id] ?? m.criteria}
                           onChange={(e) => setMsCriteria({ ...msCriteria, [m.id]: e.target.value })}
                           placeholder="Critério verificável do marco (obrigatório para atingir)"
@@ -738,8 +767,10 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                           value={msEvidence[m.id] ?? m.evidence}
                           onChange={(e) => setMsEvidence({ ...msEvidence, [m.id]: e.target.value })}
                           placeholder="Evidência de conclusão do marco (obrigatória para atingir)"
+                          aria-label={`Evidência do marco ${m.title}`}
                         />
                       </div>
+                      </details>
                     </div>
                   ))}
                   <div className="c-card c-pad" style={{ background: '#0c131a', display: 'grid', gap: 8, marginTop: 4 }}>
@@ -789,19 +820,15 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     className="c-primary"
                     disabled={!taskForm.title.trim() || pending}
                     onClick={async () => {
-                      const r = await run({
-                        type: 'task.create',
-                        scope,
-                        projectId: project.id,
-                        title: taskForm.title.trim(),
-                        priority: taskForm.priority,
-                        dueDate: taskForm.dueDate || null,
-                        estimateMinutes: taskForm.estimate ? Number(taskForm.estimate) : null,
-                      }, 'Tarefa criada no projeto.');
-                      if (r && taskForm.stageId) {
-                        await run({ type: 'task.stage', scope, taskId: r.receipt.entityId, expectedVersion: 1, stageId: taskForm.stageId }, 'Etapa atribuída.');
+                      // Uma única operação atômica: tarefa, projeto e etapa são gravados juntos ou não são gravados.
+                      const draft = { title: taskForm.title.trim(), projectId: project.id, stageId: taskForm.stageId || null, priority: taskForm.priority, inbox: false, dueDate: taskForm.dueDate || null, dueTime: null, dueKind: 'unspecified', dueSource: '', plannedDate: null, plannedTime: null, planningFlexible: false, estimateMinutes: taskForm.estimate ? Number(taskForm.estimate) : null, parentTaskId: null, dependencyIds: [] as string[], checklist: [] as { text: string; required: boolean }[], notes: '' };
+                      const payload = JSON.stringify([project.scope, draft]);
+                      if (taskCreateAttempt.current?.payload !== payload) taskCreateAttempt.current = { payload, id: crypto.randomUUID() };
+                      const r = await post<{ item: Task }>(`/api/v1/tasks/editor/create?scope=${project.scope}`, { operationId: taskCreateAttempt.current!.id, draft }, 'Tarefa criada no projeto.');
+                      if (r) {
+                        taskCreateAttempt.current = null;
+                        setTaskForm({ title: '', stageId: '', priority: 'normal', dueDate: '', estimate: '' });
                       }
-                      if (r) setTaskForm({ title: '', stageId: '', priority: 'normal', dueDate: '', estimate: '' });
                     }}
                     data-testid="button-add-project-task"
                   >
@@ -892,6 +919,9 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       ]}
                     />
                   </div>
+                  <p className="c-panel-sub" style={{ margin: 0 }}>
+                    Força vale só para "Depende de": Obrigatória impede concluir tarefas deste projeto enquanto o projeto escolhido não for resolvido; Recomendada apenas avisa. Os outros tipos são sempre recomendados.
+                  </p>
                   <button className="c-primary" disabled={!relTarget || pending} onClick={async () => {
                     if (await run({ type: 'project.relation.create', scope, projectId: project.id, expectedVersion: project.version, toProjectId: relTarget, relationType: relType, strength: relStrength }, 'Relação criada.')) {
                       setRelTarget('');

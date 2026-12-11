@@ -85,7 +85,7 @@ export function parseCsv(text: string, delimiter: FinanceCsvDelimiter): string[]
 
 const daysIn = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 /** DD/MM/AAAA (também com - ou .) ou AAAA-MM-DD. Returns AAAA-MM-DD or null. */
-export function parseStatementDate(raw: string, order: FinanceDateOrder = 'dmy'): string | null {
+function splitStatementDate(raw: string, order: FinanceDateOrder): [number, number, number] | null {
   const value = raw.trim();
   let y: number, m: number, d: number;
   const slashed = /^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$/.exec(value);
@@ -98,8 +98,21 @@ export function parseStatementDate(raw: string, order: FinanceDateOrder = 'dmy')
     if (order === 'mdy') [m, d, y] = [Number(slashed[1]), Number(slashed[2]), Number(slashed[3])];
     else [d, m, y] = [Number(slashed[1]), Number(slashed[2]), Number(slashed[3])];
   } else return null;
+  return [y, m, d];
+}
+export function parseStatementDate(raw: string, order: FinanceDateOrder = 'dmy'): string | null {
+  const parts = splitStatementDate(raw, order);
+  if (!parts) return null;
+  const [y, m, d] = parts;
   if (y < 1900 || y > 9999 || m < 1 || m > 12 || d < 1 || d > daysIn(y, m)) return null;
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+/** Distinguishes a well-formed date that does not exist on the calendar (31/02) from an unreadable format. */
+export function statementDateProblem(raw: string, order: FinanceDateOrder = 'dmy'): 'calendar' | 'format' {
+  const parts = splitStatementDate(raw, order);
+  if (!parts) return 'format';
+  const [y, m, d] = parts;
+  return y >= 1900 && y <= 9999 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? 'calendar' : 'format';
 }
 /** "1.234,56", "-1.234,56", "R$ 1.234,56", "(10,00)", "10,00-", "1,234.56" → signed cents (string parsing only). */
 export function parseStatementAmount(raw: string): Cents {
@@ -339,6 +352,7 @@ export function statementLines(csv: string, mapping: FinanceImportMapping): { co
     const currency: FinanceCurrency | null = /R\$|\bBRL\b/i.test(amountText) ? 'BRL' : /€|\bEUR\b/i.test(amountText) ? 'EUR' : /US\$|\bUSD\b/i.test(amountText) ? 'USD' : null;
     const base = { line, description, descriptionKey: statementKey(description), externalId, identity: null, raw, currency };
     const date = parseStatementDate(cell(map.dateColumn), order);
+    if (!date && statementDateProblem(cell(map.dateColumn), order) === 'calendar') return { ...base, date: null, amountCents: null, error: `Data inexistente no calendário: ${cell(map.dateColumn)}. Corrija o dia ou o mês no arquivo.` };
     if (!date) return { ...base, date: null, amountCents: null, error: order === 'mdy' ? 'Data inválida: use MM/DD/AAAA.' : order === 'ymd' ? 'Data inválida: use AAAA/MM/DD.' : 'Data inválida: use DD/MM/AAAA.' };
     let amountCents: Cents;
     try {

@@ -56,6 +56,19 @@ const sections = {
 };
 type Section = keyof typeof sections;
 const scopes: Scope[] = ["pessoal", "profissional"];
+// Mesmos rótulos do calendário: o tipo da origem (Prazo, Compromisso, Marco...) não vira "planejado".
+const itemKindLabel: Record<string, string> = {
+  event: "Compromisso",
+  execution: "Planejado",
+  deadline: "Prazo",
+  study_block: "Bloco de estudo",
+  study_reservation: "Reserva de estudo",
+  finance_due: "Vencimento",
+  routine: "Rotina",
+  milestone: "Marco",
+  focus: "Foco realizado",
+};
+const withoutDuration = new Set(["deadline", "finance_due", "milestone"]);
 const stateLabels: Record<string, string> = {
   planned: "Planejado",
   active: "Ativo",
@@ -310,6 +323,7 @@ export default function General() {
                   <button
                     className="c-secondary c-sm"
                     onClick={() => open(it.scope, it.path)}
+                    aria-label={`Abrir ${it.title} (${scopeLabel(it.scope).toLowerCase()})`}
                   >
                     Abrir
                   </button>
@@ -479,16 +493,20 @@ function GeneralCalendar({ open }: { open: OpenRecord }) {
                 <strong>{item.title ?? "Ocupação"}</strong>
                 <div className="c-item-sub">
                   {fmtDate(item.date)} {item.time ?? "sem horário"} ·{" "}
-                  {item.minutes === null
-                    ? "duração não informada"
-                    : fmtMinutes(item.minutes)}{" "}
-                  · {item.done ? "realizado" : "planejado"}
+                  {item.minutes !== null
+                    ? `${item.minutes === 0 && item.kind === "focus" ? "menos de 1 min" : fmtMinutes(item.minutes)} · `
+                    : withoutDuration.has(item.kind)
+                      ? ""
+                      : "duração não informada · "}
+                  {itemKindLabel[item.kind] ?? "Item"}
+                  {item.done ? " · realizado" : ""}
                 </div>
               </div>
               {badge(scope)}
               <button
                 className="c-secondary c-sm"
                 onClick={() => open(scope, `/calendario?date=${item.date}`)}
+                aria-label={`Abrir dia ${fmtDate(item.date)}: ${item.title ?? "Ocupação"}`}
               >
                 Abrir dia
               </button>
@@ -512,23 +530,27 @@ function GeneralTreatments({
   return (
     <section className="c-card c-pad">
       <h2>{scopeLabel(scope)}</h2>
-      {q.data ? (
+      {q.data && !Array.isArray(q.data.groups) ? (
+        <p role="alert" className="c-error">
+          Resposta do servidor em versão anterior. Recarregue a página.
+        </p>
+      ) : q.data ? (
         <>
           <p>
-            {q.data.treated}/{q.data.total} tratadas · {q.data.remaining}{" "}
-            pendentes
+            {q.data.pending} precisam de decisão · {q.data.treated} decididas hoje ·{" "}
+            {q.data.totalOpen} abertas
           </p>
           <div className="c-list">
-            {q.data.items.map(({ task, treatment }) => (
+            {q.data.items.filter((i) => i.pending).map(({ task, need }) => (
               <div className="c-item" key={task.id}>
                 <span className="c-item-main">
-                  {task.title} ·{" "}
-                  {treatment ? stateLabels[treatment.status] : "sem tratamento"}
+                  {task.title} · {need.reason}
                 </span>
                 {badge(scope)}
                 <button
                   className="c-secondary c-sm"
                   onClick={() => open(scope, `/tratamento?id=${task.id}`)}
+                  aria-label={`Abrir prontuário de ${task.title}`}
                 >
                   Abrir prontuário
                 </button>

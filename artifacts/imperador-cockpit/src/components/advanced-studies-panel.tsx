@@ -528,7 +528,7 @@ export function AdvancedStudiesPanel({
                               });
                             }}
                           >
-                            Preparar revisão FSRS
+                            Preparar revisão espaçada
                           </button>
                         </div>
                       ))}

@@ -11,8 +11,12 @@ const sourceIcon = { user: User, atena: Sparkles, dot: Bot };
 
 function describe(type: string) {
   const [entity, verb] = type.split('.');
-  const verbs: Record<string, string> = { created: 'criado', updated: 'atualizado', deleted: 'removido', completed: 'concluída', reopened: 'reaberta', progress_recorded: 'avanço registrado', started: 'iniciado', finished: 'encerrado', discarded: 'descartado', saved: 'salvo', dismissed: 'dispensado', snoozed: 'adiado', archived: 'arquivado', restored: 'restaurado', checked: 'checado', transitioned: 'transição', recorded: 'registrado' };
-  return `${entity} · ${verbs[verb ?? ''] ?? verb ?? ''}`;
+  const verbs: Record<string, string> = { created: 'criado', updated: 'atualizado', deleted: 'removido', completed: 'concluída', reopened: 'reaberta', progress_recorded: 'avanço registrado', started: 'iniciado', finished: 'encerrado', discarded: 'descartado', saved: 'salvo', dismissed: 'dispensado', snoozed: 'adiado', archived: 'arquivado', restored: 'restaurado', checked: 'checado', transitioned: 'transição', recorded: 'registrado', details_changed: 'detalhes alterados', converted: 'convertido', moved: 'movido', rescheduled: 'reagendado', cancelled: 'cancelado', settled: 'baixa registrada', scheduled: 'agendado', linked: 'vinculado', unlinked: 'desvinculado' };
+  const entities: Record<string, string> = { task: 'Tarefa', project: 'Projeto', stage: 'Etapa', milestone: 'Marco', checklist: 'Checklist', followup: 'Acompanhamento', subject: 'Matéria', curriculum: 'Cronograma', studyProgram: 'Programa', treatment: 'Tratamento', calendar: 'Calendário', finance: 'Financeiro', notice: 'Aviso', focus: 'Foco', settings: 'Configurações', obligation: 'Obrigação', Obligation: 'Obrigação', projectNote: 'Nota de projeto', account: 'Conta', category: 'Categoria', budget: 'Orçamento', studySession: 'Sessão de estudo', studyReview: 'Revisão de estudo', studyActivity: 'Aula', automation: 'Automação', atena: 'Atena' };
+  // Nomes técnicos sem tradução viram texto legível (sem camelCase nem sublinhados).
+  const plain = (t: string) => t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
+  const name = entities[entity ?? ''] ?? plain(entity ?? '');
+  return `${name} · ${verbs[verb ?? ''] ?? plain(verb ?? '')}`;
 }
 
 export default function ActivityPageView() {

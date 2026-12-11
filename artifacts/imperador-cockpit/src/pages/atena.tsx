@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'wouter';
 import { Check, Send, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { AtenaConversation, AtenaUsage } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
@@ -20,10 +21,22 @@ export default function Atena() {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [messages.length]);
 
+  const [sendError, setSendError] = useState<string | null>(null);
+  // Mesmo texto reenviado após falha reutiliza a operação (idempotência); texto novo ou envio concluído gera outra.
+  const attempt = useRef<{ text: string; id: string } | null>(null);
+  // O texto só é limpo depois do envio confirmado; em falha ele volta ao campo com a mensagem do erro.
   const send = async (t = text) => {
     if (!t.trim()) return;
-    setText('');
-    await post(`/api/atena/messages?scope=${scope}`, { text: t.trim() });
+    setSendError(null);
+    const clean = t.trim();
+    if (!attempt.current || attempt.current.text !== clean) attempt.current = { text: clean, id: crypto.randomUUID() };
+    const result = await post(`/api/atena/messages?scope=${scope}`, { operationId: attempt.current.id, text: clean }, undefined, {
+      onError: (e) => { if (t !== text) setText(t); setSendError(e instanceof Error && e.message ? e.message : 'Não foi possível enviar a mensagem.'); },
+    });
+    if (result !== null) {
+      attempt.current = null;
+      if (t === text) setText('');
+    }
   };
 
   const u = usage.data;
@@ -70,9 +83,10 @@ export default function Atena() {
             {suggestions.map((s) => <button key={s} className="c-secondary c-sm" onClick={() => void send(s)} disabled={pending}>{s}</button>)}
           </div>
           <form className="c-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-            <input className="c-input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Pergunte ou peça uma proposta..." data-testid="input-atena-message" />
-            <button className="c-primary" type="submit" disabled={!text.trim() || pending} data-testid="button-send-message"><Send size={14} /> Enviar</button>
+            <input className="c-input" value={text} onChange={(e) => { setText(e.target.value); if (sendError) setSendError(null); }} aria-label="Mensagem para a Atena" placeholder="Pergunte ou peça uma proposta..." data-testid="input-atena-message" />
+            <button className="c-primary" type="submit" disabled={!text.trim() || pending} data-testid="button-send-message"><Send size={14} /> {pending ? 'Enviando…' : 'Enviar'}</button>
           </form>
+          {sendError && <div role="alert" className="c-error" data-testid="atena-send-error">{sendError} Seu texto foi mantido; tente enviar de novo.</div>}
         </section>
 
         <aside style={{ display: 'grid', gap: 12 }}>
@@ -85,6 +99,13 @@ export default function Atena() {
                 <div className="c-kv"><span>Chamadas</span><b className="c-mono">{u.calls}</b></div>
                 <div className="c-progress-track" style={{ marginTop: 10 }}><div className="c-progress" style={{ width: `${Math.min(100, (u.spentMicroUsd / Math.max(1, u.capMicroUsd)) * 100)}%` }} /></div>
                 <div className="c-sync"><span className="c-presence-dot" data-state={u.generative.available ? 'on' : 'off'} />{u.generative.available ? 'Modo generativo disponível' : u.generative.reason ?? 'Modo local'}</div>
+                {!u.generative.available && (
+                  <div role="status" className="c-sync c-sync-stack" data-testid="atena-unavailable">
+                    <p style={{ margin: 0 }}>A IA generativa não está configurada neste ambiente. A Atena responde apenas em modo local, com resumos do que já existe. Nenhuma credencial é pedida aqui.</p>
+                    <p style={{ margin: 0 }}>Isso é independente da agenda: o planejamento do dia usa a política de programação (janelas e pausas), que você ajusta separadamente.</p>
+                    <Link href="/configuracoes" className="c-secondary c-sm">Abrir política de programação</Link>
+                  </div>
+                )}
               </>
             ) : null}
           </article>

@@ -128,8 +128,8 @@ export async function readAtenaContext(tx: Queryable, owner: string, scope: Scop
   const overview = await readDayOverview(tx, owner, scope, now);
   const today = overview.day;
   const names = new Map(state.projects.map((p) => [p.id, p.name]));
-  const tasks = state.tasks
-    .filter((t) => OPEN.has(t.status))
+  const openTasks = state.tasks.filter((t) => OPEN.has(t.status) && !t.archivedAt);
+  const tasks = openTasks
     .sort((a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.title.localeCompare(b.title))
     .slice(0, 25)
     .map((t) => ({
@@ -150,6 +150,7 @@ export async function readAtenaContext(tx: Queryable, owner: string, scope: Scop
   return {
     scope,
     today,
+    openTotal: openTasks.length,
     projects: state.projects.slice(0, 15).map((p) => ({ id: p.id, name: cut(p.name, 80) })),
     tasks,
     followups: { active: active.length, dueToday: active.filter((f) => f.nextCheckDate <= today).length },
@@ -280,9 +281,10 @@ function localAnswer(text: string, context: AtenaContext): { reply: string; prop
       ? { reply: 'Modo local: proponho trazer para hoje as tarefas com prazo vencido. A prévia foi calculada pelo planejamento.', proposals: [{ kind: 'dayPlan.replan', day: context.today, taskIds: overdue }] }
       : { reply: 'Modo local: não há tarefas com prazo vencido para replanejar hoje.', proposals: [] };
   }
+  const openTotal = context.openTotal ?? context.tasks.length;
   const due = context.tasks.filter((t) => t.dueDate !== null && t.dueDate <= context.today).length;
   const lines = [
-    `Modo local (sem IA generativa). Hoje, ${context.today}: ${context.tasks.length} ${context.tasks.length === 1 ? 'tarefa aberta' : 'tarefas abertas'} neste âmbito, ${due} com prazo até hoje.`,
+    `Modo local (sem IA generativa). Hoje, ${context.today}: ${openTotal} ${openTotal === 1 ? 'tarefa aberta' : 'tarefas abertas'} neste âmbito${openTotal > context.tasks.length ? ` (considerei as ${context.tasks.length} de prazo mais próximo; ${due} com prazo até hoje)` : `, ${due} com prazo até hoje`}.`,
     context.day.priorities.length ? `Prioridades do dia: ${context.day.priorities.slice(0, 3).join('; ')}.` : 'Nenhuma prioridade calculada para hoje.',
     context.followups.dueToday ? `${context.followups.dueToday} acompanhamento(s) para verificar.` : '',
     'Pedidos que entendo neste modo: “Criar tarefa: título”, “Acompanhar: assunto” e “Replanejar o dia”.',
