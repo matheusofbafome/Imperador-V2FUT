@@ -73,7 +73,7 @@ export default function Settings() {
                 <div className="c-panel-sub" style={{ marginBottom: 6 }}>Dias de descanso</div>
                 <div className="c-filter" style={{ width: 'fit-content' }}>
                   {weekdays.map((w, i) => (
-                    <button key={w} data-active={p.restDays.includes(i)} onClick={() => setP({ ...p, restDays: p.restDays.includes(i) ? p.restDays.filter((d) => d !== i) : [...p.restDays, i].sort() })} data-testid={`button-restday-${i}`}>{w}</button>
+                    <button key={w} data-active={p.restDays.includes(i)} aria-pressed={p.restDays.includes(i)} onClick={() => setP({ ...p, restDays: p.restDays.includes(i) ? p.restDays.filter((d) => d !== i) : [...p.restDays, i].sort() })} data-testid={`button-restday-${i}`}>{w}</button>
                   ))}
                 </div>
               </div>

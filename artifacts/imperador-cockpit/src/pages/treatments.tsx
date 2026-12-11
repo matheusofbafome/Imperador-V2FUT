@@ -8,9 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  Clock3,
   FolderKanban,
-  Gauge,
   GitBranch,
   Hourglass,
   ListChecks,
@@ -43,7 +41,6 @@ import {
   Modal,
   PageHead,
   Skeleton,
-  Stat,
   priorityLabel,
   statusLabel,
 } from "@/components/kit";
@@ -815,7 +812,7 @@ export default function Treatments() {
       <PageHead
         kicker="Ambiente · Tarefas"
         title="Tratamento diário"
-        sub="Central de tratamento das tarefas ativas: desdobre pré-requisitos e subtarefas, registre esperas, resolva pendências ou conclua direto aqui."
+        sub="Decida o que fazer com cada tarefa que precisa de revisão hoje."
       >
         <Link className="c-secondary" href="/tarefas">
           <ListTodo size={14} /> Todas as tarefas
@@ -835,43 +832,25 @@ export default function Treatments() {
         </div>
       ) : (
         <>
-          <p className="c-panel-sub" style={{ margin: "0 0 6px" }} data-testid="treatment-global-caption">
-            Totais de {scope === "pessoal" ? "Pessoal" : "Profissional"} hoje, independentes do filtro da fila.
-          </p>
-          <section className="c-overview" aria-label="Totais do tratamento (todo o âmbito)">
-            <Stat
-              tone="gold"
-              icon={<Clock3 size={13} />}
-              label="Precisam de decisão"
-              value={q.data!.pending}
-              detail={`${q.data!.skipped} puladas · não é a lista de atrasos`}
-              testid="stat-treatment-remaining"
-            />
-            <Stat
-              tone="mint"
-              icon={<CheckCircle2 size={13} />}
-              label="Decididas hoje"
-              value={q.data!.treated}
-              detail={fmtDate(q.data!.date)}
-              testid="stat-treatment-done"
-            />
-            <Stat
-              tone="violet"
-              icon={<Gauge size={13} />}
-              label="Em contexto"
-              value={q.data!.context}
-              detail="Sem sinal de revisão agora; continuam acessíveis"
-              testid="stat-treatment-coverage"
-            />
-            <Stat
-              tone="sky"
-              icon={<ListTodo size={13} />}
-              label="Abertas no total"
-              value={q.data!.totalOpen}
-              detail="Estar aberta não significa atrasada"
-              testid="stat-treatment-total"
-            />
-          </section>
+          <dl className="c-treatment-summary" aria-label={`Resumo de ${scope === "pessoal" ? "Pessoal" : "Profissional"} hoje`} data-testid="treatment-summary">
+            <div data-tone="gold">
+              <dt>Precisam de decisão</dt>
+              <dd data-testid="stat-treatment-remaining">{q.data!.pending}</dd>
+              {q.data!.skipped > 0 && <small>{q.data!.skipped} puladas</small>}
+            </div>
+            <div data-tone="mint">
+              <dt>Decididas hoje</dt>
+              <dd data-testid="stat-treatment-done">{q.data!.treated}</dd>
+            </div>
+            <div data-tone="violet">
+              <dt>Em contexto</dt>
+              <dd data-testid="stat-treatment-coverage">{q.data!.context}</dd>
+            </div>
+            <div data-tone="sky">
+              <dt>Abertas</dt>
+              <dd data-testid="stat-treatment-total">{q.data!.totalOpen}</dd>
+            </div>
+          </dl>
 
           <div className="c-treatment-layout" data-focus={focusMode}>
             <section
@@ -881,11 +860,9 @@ export default function Treatments() {
               <div className="c-panel-title">
                 <div className="c-panel-heading">
                   <ClipboardList size={14} color="var(--mint)" />
-                  <h2>Decisões</h2>
+                  <h2>{filter === "decide" ? "Decisões" : filterLabel}</h2>
                 </div>
-                <span className="c-panel-sub">
-                  {filterLabel}: {list.length}
-                </span>
+                <span className="c-panel-sub">{list.length} na fila</span>
               </div>
               <div
                 className="c-triage-progress"
@@ -993,14 +970,16 @@ export default function Treatments() {
                         <span className="c-item-sub">
                           {i.need.reason}
                         </span>
-                        <span
-                          className="c-tag"
-                          data-tone={
-                            i.decidedToday ? "mint" : i.pending ? "gold" : "sky"
-                          }
-                        >
-                          {reviewLabel(i)}
-                        </span>
+                        {!(filter === "decide" && i.pending && !i.decidedToday && i.treatment?.status !== "skipped" && i.treatment?.status !== "draft") && (
+                          <span
+                            className="c-tag"
+                            data-tone={
+                              i.decidedToday ? "mint" : i.pending ? "gold" : "sky"
+                            }
+                          >
+                            {reviewLabel(i)}
+                          </span>
+                        )}
                       </span>
                       <ArrowRight size={13} aria-hidden="true" />
                     </button>
@@ -1130,48 +1109,6 @@ export default function Treatments() {
                       {draftDirty ? " Seu rascunho foi preservado; salve ou conclua antes de trocar de tarefa." : " Escolha outra na fila ou mude o filtro."}
                     </p>
                   )}
-                  <div className="c-treatment-decision" data-testid="treatment-decision-bar" style={{ marginTop: 10, position: "relative", zIndex: 1 }}>
-                    <p className="c-note" style={{ margin: "0 0 8px" }}>
-                      <strong>{item.pending || item.decidedToday ? "Por que está aqui:" : "Contexto:"}</strong>{" "}
-                      {item.need.reason}
-                      {item.lastDecisionDate ? ` · última decisão em ${fmtDate(item.lastDecisionDate)}` : ""}
-                      {item.need.nextReviewDate && !item.pending ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}` : ""}
-                    </p>
-                    <div className="c-action-bar">
-                      <Checkbox
-                        checked={confirmed}
-                        onChange={setConfirmed}
-                        label="Revisei a situação atual desta tarefa."
-                      />
-                      <button
-                        className="c-primary"
-                        disabled={pending || stale || !confirmed}
-                        onClick={() =>
-                          void save("treated", notes.decision.trim() ? {} : { decision: "Manter plano atual" })
-                        }
-                        data-testid="button-treatment-decide-top"
-                      >
-                        <Check size={14} />{" "}
-                        {notes.decision.trim() && notes.decision !== "Manter plano atual"
-                          ? "Registrar decisão"
-                          : "Manter plano e avançar"}
-                      </button>
-                      <label className="c-panel-sub">
-                        Rever em{" "}
-                        <input
-                          type="date"
-                          className="c-input"
-                          min={q.data!.date}
-                          value={notes.reviewOn ?? ""}
-                          onChange={(e) => setNotes({ ...notes, reviewOn: e.target.value })}
-                          aria-label="Rever em"
-                        />
-                      </label>
-                    </div>
-                    <p className="c-panel-sub" style={{ margin: "6px 0 0" }}>
-                      Tratar não conclui a tarefa. Sem data, a revisão volta por mudança material, pela próxima checagem ou em {q.data!.periodicDays} dias; prazos em até {q.data!.nearDueDays} dias antecipam a revisão.
-                    </p>
-                  </div>
                   {task.waitingReason && (
                     <p
                       className="c-note"
@@ -1203,84 +1140,288 @@ export default function Treatments() {
                       </span>
                     )}
                   </div>
-                  <div className="c-next-bottom">
-                    <button
-                      type="button"
-                      className="c-secondary"
-                      disabled={pending || item.blockedBy.length > 0}
-                      onClick={() => {
-                        setActionError("");
-                        setCompleteNote("");
-                        setResolveChecklist(false);
-                        setCompleting(true);
-                      }}
-                      title={
-                        item.blockedBy.length > 0
-                          ? "Resolva os pré-requisitos antes de concluir esta tarefa"
-                          : "Concluir esta tarefa diretamente"
-                      }
-                      data-testid="button-treatment-complete-task"
-                    >
-                      <CheckCircle2 size={14} /> Concluir tarefa
-                    </button>
-                    <button
-                      type="button"
-                      className="c-secondary"
-                      disabled={pending}
-                      onClick={() => {
-                        setActionError("");
-                        setProgressNote("");
-                        setProgressing(true);
-                      }}
-                      data-testid="button-treatment-progress-task"
-                    >
-                      <MessageSquarePlus size={13} /> Registrar avanço
-                    </button>
-                    <button
-                      type="button"
-                      className="c-secondary"
-                      disabled={pending}
-                      onClick={() => {
-                        setActionError("");
-                        setWaitReason(task.waitingReason ?? "");
-                        setWaitResponsible("");
-                        setWaitDate(in3DaysIso);
-                        setWaitCreateFollowup(true);
-                        setWaitingModal(true);
-                      }}
-                      data-testid="button-treatment-wait-task"
-                    >
-                      <Hourglass size={13} /> Aguardar retorno
-                    </button>
-                    <Link
-                      className="c-secondary"
-                      href={`/foco?${task.studySubjectId ? "modo=estudo&" : ""}tarefa=${task.id}`}
-                    >
-                      <Timer size={13} /> Foco
-                    </Link>
-                    <Link className="c-secondary" href={`/tarefas?id=${task.id}`}>
-                      <ListTodo size={13} /> Abrir tarefa
-                    </Link>
-                    {task.projectId && (
-                      <Link
-                        className="c-secondary"
-                        href={`/projetos?id=${task.projectId}`}
+                  <div className="c-treatment-decide" data-testid="treatment-decision-bar">
+                    <p className="c-note c-treatment-reason">
+                      <strong>{item.pending || item.decidedToday ? "Por que está aqui:" : "Contexto:"}</strong>{" "}
+                      {item.need.reason}
+                      {item.lastDecisionDate ? ` · última decisão em ${fmtDate(item.lastDecisionDate)}` : ""}
+                      {item.need.nextReviewDate && !item.pending && !item.need.reason.includes(fmtDate(item.need.nextReviewDate)) ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}` : ""}
+                    </p>
+                  {stale && (
+                    <div role="alert" className="c-error">
+                      <span>A origem mudou; seu rascunho está preservado.</span>
+                      <div className="c-action-bar">
+                        <button
+                          className="c-secondary c-sm"
+                          onClick={() => {
+                            setBase({
+                              version: item.treatment?.version ?? 0,
+                              taskVersion: task.version,
+                              date: q.data!.date,
+                            });
+                            setConfirmed(false);
+                            setError("");
+                          }}
+                        >
+                          Conferi a versão atual; manter anotações
+                        </button>
+                        <button
+                          className="c-secondary c-sm"
+                          onClick={() => select(item)}
+                        >
+                          Recarregar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {error && (
+                    <div role="alert" className="c-error">
+                      {error}
+                    </div>
+                  )}
+                  <div
+                    className="c-quick-chips"
+                    style={{ marginBottom: 12 }}
+                    aria-label="Decisões rápidas"
+                  >
+                    {decisionPresets.map((preset) => (
+                      <button
+                        type="button"
+                        key={preset}
+                        className="c-chip"
+                        data-active={notes.decision === preset}
+                        onClick={() => setNotes({ ...notes, decision: preset })}
                       >
-                        <FolderKanban size={13} /> Projeto
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      className="c-secondary"
-                      disabled={pending}
-                      onClick={() => {
-                        setActionError("");
-                        setArchiving(true);
-                      }}
-                      title="Arquivar esta tarefa"
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="c-treatment-fields">
+                    <Field label="Decisão de acompanhamento">
+                      <textarea
+                        className="c-input"
+                        rows={2}
+                        value={notes.decision}
+                        maxLength={4000}
+                        placeholder="Manter prazo, reagendar, priorizar, delegar..."
+                        onChange={(e) =>
+                          setNotes({ ...notes, decision: e.target.value })
+                        }
+                      />
+                    </Field>
+                    <Field label="Próximo passo">
+                      <textarea
+                        className="c-input"
+                        rows={2}
+                        value={notes.nextStep}
+                        maxLength={4000}
+                        placeholder="Qual a próxima ação concreta?"
+                        onChange={(e) =>
+                          setNotes({ ...notes, nextStep: e.target.value })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <details
+                    className="c-disclosure"
+                    key={`${task.id}-${hasDetailedNotes ? "open" : "closed"}`}
+                    open={hasDetailedNotes}
+                  >
+                    <summary>
+                      <span>Campos detalhados da revisão</span>
+                      <span className="c-panel-sub">
+                        Observações, bloqueios, evidências e resultado
+                      </span>
+                    </summary>
+                    <div
+                      className="c-treatment-fields"
+                      style={{ marginTop: 10 }}
                     >
-                      <Archive size={13} /> Arquivar
-                    </button>
+                      <Field label="Observações">
+                        <textarea
+                          className="c-input"
+                          rows={2}
+                          value={notes.observation}
+                          maxLength={4000}
+                          onChange={(e) =>
+                            setNotes({ ...notes, observation: e.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Bloqueios observados">
+                        <textarea
+                          className="c-input"
+                          rows={2}
+                          value={notes.blockers}
+                          maxLength={4000}
+                          onChange={(e) =>
+                            setNotes({ ...notes, blockers: e.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Evidências">
+                        <textarea
+                          className="c-input"
+                          rows={2}
+                          value={notes.evidence}
+                          maxLength={4000}
+                          onChange={(e) =>
+                            setNotes({ ...notes, evidence: e.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field label="Resultado da revisão">
+                        <textarea
+                          className="c-input"
+                          rows={2}
+                          value={notes.result}
+                          maxLength={4000}
+                          onChange={(e) =>
+                            setNotes({ ...notes, result: e.target.value })
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </details>
+                    <div className="c-treatment-save">
+                      <div className="c-treatment-confirm">
+                        <Checkbox
+                          checked={confirmed}
+                          onChange={setConfirmed}
+                          label="Revisei a situação atual desta tarefa."
+                        />
+                        <label className="c-panel-sub">
+                          Rever em{" "}
+                          <input
+                            type="date"
+                            className="c-input"
+                            min={q.data!.date}
+                            value={notes.reviewOn ?? ""}
+                            onChange={(e) => setNotes({ ...notes, reviewOn: e.target.value })}
+                            aria-label="Rever em"
+                          />
+                        </label>
+                      </div>
+                      <div className="c-action-bar c-treatment-submit">
+                        <button
+                          className="c-primary"
+                          disabled={pending || stale || !confirmed}
+                          onClick={() =>
+                            void save(
+                              "treated",
+                              notes.decision.trim() ? {} : { decision: "Manter plano atual" },
+                            )
+                          }
+                          aria-describedby={!confirmed ? "treatment-confirm-hint" : undefined}
+                          data-testid="button-treatment-keep-and-advance"
+                        >
+                          <Check size={14} />{" "}
+                          {notes.decision.trim() && notes.decision !== "Manter plano atual"
+                            ? "Registrar decisão e avançar"
+                            : "Manter plano e avançar"}
+                        </button>
+                        <button
+                          className="c-secondary"
+                          disabled={pending || stale}
+                          onClick={() => void save("draft")}
+                        >
+                          <Save size={13} /> Salvar rascunho
+                        </button>
+                        <button
+                          className="c-secondary"
+                          disabled={pending || stale}
+                          onClick={() => void save("skipped")}
+                        >
+                          <SkipForward size={13} /> Pular
+                        </button>
+                      </div>
+                      {!confirmed && (
+                        <span className="c-panel-sub" id="treatment-confirm-hint">
+                          Marque a confirmação acima para registrar a decisão.
+                        </span>
+                      )}
+                      <p className="c-panel-sub" style={{ margin: 0 }}>
+                        Registrar não conclui a tarefa. Sem data, a revisão volta por mudança material ou em {q.data!.periodicDays} dias; prazos em até {q.data!.nearDueDays} dias antecipam.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="c-treatment-actions">
+                    <details className="c-more c-row-menu" data-testid="menu-treatment-task-actions">
+                      <summary aria-label="Ações que alteram a tarefa e atalhos">Ações na tarefa</summary>
+                      <div className="c-row-menu-list">
+                        <button
+                          type="button"
+                          className="c-secondary c-sm"
+                          disabled={pending || item.blockedBy.length > 0}
+                          onClick={() => {
+                            setActionError("");
+                            setCompleteNote("");
+                            setResolveChecklist(false);
+                            setCompleting(true);
+                          }}
+                          title={
+                            item.blockedBy.length > 0
+                              ? "Resolva os pré-requisitos antes de concluir esta tarefa"
+                              : "Concluir esta tarefa diretamente"
+                          }
+                          data-testid="button-treatment-complete-task"
+                        >
+                          <CheckCircle2 size={13} /> Concluir tarefa
+                        </button>
+                        <button
+                          type="button"
+                          className="c-secondary c-sm"
+                          disabled={pending}
+                          onClick={() => {
+                            setActionError("");
+                            setProgressNote("");
+                            setProgressing(true);
+                          }}
+                          data-testid="button-treatment-progress-task"
+                        >
+                          <MessageSquarePlus size={13} /> Registrar avanço
+                        </button>
+                        <button
+                          type="button"
+                          className="c-secondary c-sm"
+                          disabled={pending}
+                          onClick={() => {
+                            setActionError("");
+                            setWaitReason(task.waitingReason ?? "");
+                            setWaitResponsible("");
+                            setWaitDate(in3DaysIso);
+                            setWaitCreateFollowup(true);
+                            setWaitingModal(true);
+                          }}
+                          data-testid="button-treatment-wait-task"
+                        >
+                          <Hourglass size={13} /> Aguardar retorno
+                        </button>
+                        <Link className="c-secondary c-sm" href={`/foco?${task.studySubjectId ? "modo=estudo&" : ""}tarefa=${task.id}`}>
+                          <Timer size={13} /> Foco
+                        </Link>
+                        <Link className="c-secondary c-sm" href={`/tarefas?id=${task.id}`}>
+                          <ListTodo size={13} /> Abrir tarefa
+                        </Link>
+                        {task.projectId && (
+                          <Link className="c-secondary c-sm" href={`/projetos?id=${task.projectId}`}>
+                            <FolderKanban size={13} /> Projeto
+                          </Link>
+                        )}
+                        <button
+                          type="button"
+                          className="c-secondary c-sm c-danger"
+                          disabled={pending}
+                          onClick={() => {
+                            setActionError("");
+                            setArchiving(true);
+                          }}
+                          title="Arquivar esta tarefa"
+                        >
+                          <Archive size={13} /> Arquivar
+                        </button>
+                      </div>
+                    </details>
                   </div>
                 </article>
 
@@ -1676,197 +1817,6 @@ export default function Treatments() {
                   )}
                 </details>
 
-                {/* Registro de acompanhamento */}
-                <div className="c-card c-pad c-treatment-form">
-                  <div className="c-panel-title">
-                    <div className="c-panel-heading">
-                      <ClipboardList size={14} color="var(--mint)" />
-                      <h3>Registro de acompanhamento</h3>
-                    </div>
-                    <span className="c-panel-sub">{fmtDate(q.data!.date)}</span>
-                  </div>
-                  <p className="c-note">
-                    Finalizar o tratamento registra sua revisão do dia sem
-                    concluir a tarefa automaticamente.
-                  </p>
-                  {stale && (
-                    <div role="alert" className="c-error">
-                      <span>A origem mudou; seu rascunho está preservado.</span>
-                      <div className="c-action-bar">
-                        <button
-                          className="c-secondary c-sm"
-                          onClick={() => {
-                            setBase({
-                              version: item.treatment?.version ?? 0,
-                              taskVersion: task.version,
-                              date: q.data!.date,
-                            });
-                            setConfirmed(false);
-                            setError("");
-                          }}
-                        >
-                          Conferi a versão atual; manter anotações
-                        </button>
-                        <button
-                          className="c-secondary c-sm"
-                          onClick={() => select(item)}
-                        >
-                          Recarregar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {error && (
-                    <div role="alert" className="c-error">
-                      {error}
-                    </div>
-                  )}
-                  <div
-                    className="c-quick-chips"
-                    style={{ marginBottom: 12 }}
-                    aria-label="Decisões rápidas"
-                  >
-                    {decisionPresets.map((preset) => (
-                      <button
-                        type="button"
-                        key={preset}
-                        className="c-chip"
-                        data-active={notes.decision === preset}
-                        onClick={() => setNotes({ ...notes, decision: preset })}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="c-treatment-fields">
-                    <Field label="Decisão de acompanhamento">
-                      <textarea
-                        className="c-input"
-                        rows={2}
-                        value={notes.decision}
-                        maxLength={4000}
-                        placeholder="Manter prazo, reagendar, priorizar, delegar..."
-                        onChange={(e) =>
-                          setNotes({ ...notes, decision: e.target.value })
-                        }
-                      />
-                    </Field>
-                    <Field label="Próximo passo">
-                      <textarea
-                        className="c-input"
-                        rows={2}
-                        value={notes.nextStep}
-                        maxLength={4000}
-                        placeholder="Qual a próxima ação concreta?"
-                        onChange={(e) =>
-                          setNotes({ ...notes, nextStep: e.target.value })
-                        }
-                      />
-                    </Field>
-                  </div>
-
-                  <details
-                    className="c-disclosure"
-                    key={`${task.id}-${hasDetailedNotes ? "open" : "closed"}`}
-                    open={hasDetailedNotes}
-                  >
-                    <summary>
-                      <span>Campos detalhados da revisão</span>
-                      <span className="c-panel-sub">
-                        Observações, bloqueios, evidências e resultado
-                      </span>
-                    </summary>
-                    <div
-                      className="c-treatment-fields"
-                      style={{ marginTop: 10 }}
-                    >
-                      <Field label="Observações">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.observation}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, observation: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Bloqueios observados">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.blockers}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, blockers: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Evidências">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.evidence}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, evidence: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Resultado da revisão">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.result}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, result: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </div>
-                  </details>
-
-                  <div className="c-treatment-save">
-                    {!confirmed && (
-                      <span className="c-panel-sub">
-                        Para registrar a decisão, marque "Revisei a situação atual" na barra de decisão, no topo do prontuário.
-                      </span>
-                    )}
-                    <div className="c-action-bar">
-                      <button
-                        className="c-secondary"
-                        disabled={pending || stale}
-                        onClick={() => void save("draft")}
-                      >
-                        <Save size={13} /> Salvar rascunho
-                      </button>
-                      <button
-                        className="c-secondary"
-                        disabled={pending || stale}
-                        onClick={() => void save("skipped")}
-                      >
-                        <SkipForward size={13} /> Pular
-                      </button>
-                      <button
-                        className="c-primary"
-                        disabled={pending || stale || !confirmed}
-                        onClick={() =>
-                          void save(
-                            "treated",
-                            notes.decision.trim() ? {} : { decision: "Manter plano atual" },
-                          )
-                        }
-                        data-testid="button-treatment-keep-and-advance"
-                      >
-                        <Check size={14} />{" "}
-                        {notes.decision.trim() && notes.decision !== "Manter plano atual"
-                          ? "Registrar decisão e avançar"
-                          : "Manter plano e avançar"}
-                      </button>
-                    </div>
-                  </div>
-                </div>
 
                 {/* Histórico */}
                 <div className="c-card c-pad">

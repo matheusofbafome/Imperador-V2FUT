@@ -22,14 +22,21 @@ export default function Atena() {
   }, [messages.length]);
 
   const [sendError, setSendError] = useState<string | null>(null);
+  // Mesmo texto reenviado após falha reutiliza a operação (idempotência); texto novo ou envio concluído gera outra.
+  const attempt = useRef<{ text: string; id: string } | null>(null);
   // O texto só é limpo depois do envio confirmado; em falha ele volta ao campo com a mensagem do erro.
   const send = async (t = text) => {
     if (!t.trim()) return;
     setSendError(null);
-    const result = await post(`/api/atena/messages?scope=${scope}`, { text: t.trim() }, undefined, {
-      onError: (e) => setSendError(e instanceof Error && e.message ? e.message : 'Não foi possível enviar a mensagem.'),
+    const clean = t.trim();
+    if (!attempt.current || attempt.current.text !== clean) attempt.current = { text: clean, id: crypto.randomUUID() };
+    const result = await post(`/api/atena/messages?scope=${scope}`, { operationId: attempt.current.id, text: clean }, undefined, {
+      onError: (e) => { if (t !== text) setText(t); setSendError(e instanceof Error && e.message ? e.message : 'Não foi possível enviar a mensagem.'); },
     });
-    if (result !== null && t === text) setText('');
+    if (result !== null) {
+      attempt.current = null;
+      if (t === text) setText('');
+    }
   };
 
   const u = usage.data;
