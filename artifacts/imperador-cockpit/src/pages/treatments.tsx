@@ -71,6 +71,7 @@ const blank: TreatmentNotes = {
   evidence: "",
   nextStep: "",
   result: "",
+  reviewOn: "",
 };
 
 const notesOf = (t: TaskTreatment | null): TreatmentNotes =>
@@ -123,8 +124,8 @@ export default function Treatments() {
   const [page, setPage] = useState(0);
   const [focusMode, setFocusMode] = useState(false);
   const [filter, setFilter] = useState<
-    "remaining" | "urgent" | "all" | "treated"
-  >("remaining");
+    "decide" | "context" | "all" | "decided"
+  >("decide");
 
   // Quick operational edits on the task itself
   const [editStatus, setEditStatus] =
@@ -208,18 +209,9 @@ export default function Treatments() {
 
   const list = (q.data?.items ?? []).filter((i) => {
     if (filter === "all") return true;
-    if (filter === "treated")
-      return i.treatment?.status === "treated" && !i.changedSinceReview;
-    if (filter === "urgent") {
-      const pendingReview =
-        i.treatment?.status !== "treated" || i.changedSinceReview;
-      const isUrgentOrOverdue =
-        i.task.priority === "urgent" ||
-        i.task.priority === "high" ||
-        Boolean(i.task.dueDate && q.data && i.task.dueDate <= q.data.date);
-      return pendingReview && isUrgentOrOverdue;
-    }
-    return i.treatment?.status !== "treated" || i.changedSinceReview;
+    if (filter === "decided") return i.decidedToday;
+    if (filter === "context") return !i.pending && !i.decidedToday;
+    return i.pending;
   });
 
   const currentIdx = list.findIndex((i) => i.task.id === selected);
@@ -300,7 +292,7 @@ export default function Treatments() {
     const next = fresh?.items.find(
       (i) =>
         i.task.id !== currentTaskId &&
-        (!i.treatment || i.treatment.status === "draft" || i.changedSinceReview),
+        i.pending,
     );
     if (next) {
       selectByIdFromFresh(fresh, next.task.id);
@@ -606,7 +598,7 @@ export default function Treatments() {
     setSpawnTitle("");
     const fresh = (await q.refetch()).data;
     if (spawnOpenAfter) {
-      setFilter("remaining");
+      setFilter("decide");
       selectByIdFromFresh(fresh, newId);
     } else {
       selectByIdFromFresh(fresh, task.id);
@@ -768,15 +760,15 @@ export default function Treatments() {
     (i.task.studySubjectId ? "Estudos" : "Tarefa avulsa");
 
   const reviewLabel = (i: TreatmentQueueItem) =>
-    i.changedSinceReview
-      ? "Mudou após a revisão"
-      : i.treatment?.status === "treated"
-        ? "Tratada"
-        : i.treatment?.status === "skipped"
-          ? "Pulada"
+    i.decidedToday
+      ? "Decidida hoje"
+      : i.pending
+        ? i.treatment?.status === "skipped"
+          ? "Pulada · ainda precisa de decisão"
           : i.treatment?.status === "draft"
-            ? "Rascunho"
-            : "Pendente";
+            ? "Rascunho · precisa de decisão"
+            : "Precisa de decisão"
+        : "Em contexto";
 
   const hasDetailedNotes = Boolean(
     notes.observation.trim() ||
@@ -809,36 +801,36 @@ export default function Treatments() {
         <>
           <section className="c-overview" aria-label="Cobertura do tratamento">
             <Stat
-              tone="sky"
-              icon={<ListTodo size={13} />}
-              label="Tarefas ativas"
-              value={q.data!.total}
-              detail="Inclui futuras e sem prazo"
-              testid="stat-treatment-total"
+              tone="gold"
+              icon={<Clock3 size={13} />}
+              label="Precisam de decisão"
+              value={q.data!.pending}
+              detail={`${q.data!.skipped} puladas · não é a lista de atrasos`}
+              testid="stat-treatment-remaining"
             />
             <Stat
               tone="mint"
               icon={<CheckCircle2 size={13} />}
-              label="Tratadas hoje"
+              label="Decididas hoje"
               value={q.data!.treated}
               detail={fmtDate(q.data!.date)}
               testid="stat-treatment-done"
             />
             <Stat
-              tone="gold"
-              icon={<Clock3 size={13} />}
-              label="Ainda por revisar"
-              value={q.data!.remaining}
-              detail={`${q.data!.skipped} puladas por enquanto`}
-              testid="stat-treatment-remaining"
-            />
-            <Stat
               tone="violet"
               icon={<Gauge size={13} />}
-              label="Cobertura do dia"
-              value={`${q.data!.coverage}%`}
-              detail="Mudanças pedem nova revisão"
+              label="Em contexto"
+              value={q.data!.context}
+              detail="Sem sinal de revisão agora; continuam acessíveis"
               testid="stat-treatment-coverage"
+            />
+            <Stat
+              tone="sky"
+              icon={<ListTodo size={13} />}
+              label="Abertas no total"
+              value={q.data!.totalOpen}
+              detail="Estar aberta não significa atrasada"
+              testid="stat-treatment-total"
             />
           </section>
 
@@ -850,16 +842,17 @@ export default function Treatments() {
               <div className="c-panel-title">
                 <div className="c-panel-heading">
                   <ClipboardList size={14} color="var(--mint)" />
-                  <h2>Fila de revisão</h2>
+                  <h2>Decisões</h2>
                 </div>
                 <span className="c-panel-sub">
-                  {q.data!.treated}/{q.data!.total}
+                  {q.data!.pending} a decidir · {q.data!.treated} decididas
                 </span>
               </div>
               <div
                 className="c-triage-progress"
                 role="progressbar"
                 aria-valuenow={q.data!.coverage}
+                aria-valuetext={`${q.data!.treated} decididas de ${q.data!.treated + q.data!.pending} que precisavam de decisão hoje`}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label="Cobertura diária"
@@ -869,10 +862,10 @@ export default function Treatments() {
               <div className="c-filter" role="group" aria-label="Filtrar fila">
                 {(
                   [
-                    ["remaining", "Pendentes"],
-                    ["urgent", "Foco"],
+                    ["decide", "Decisões"],
+                    ["context", "Contexto"],
                     ["all", "Todas"],
-                    ["treated", "Tratadas"],
+                    ["decided", "Decididas"],
                   ] as const
                 ).map(([value, label]) => (
                   <button
@@ -889,13 +882,55 @@ export default function Treatments() {
                   </button>
                 ))}
               </div>
+              {q.data!.groups.length > 0 && (
+                <div className="c-treatment-groups" data-testid="treatment-study-groups">
+                  {q.data!.groups.map((g) => (
+                    <details className="c-more" key={g.key}>
+                      <summary>
+                        <span>{g.name}</span>
+                        <span className="c-panel-sub">
+                          {g.total} em estudo · {g.pending} a decidir
+                          {g.overdue ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}` : ""}
+                        </span>
+                      </summary>
+                      <div className="c-list">
+                        {g.taskIds
+                          .map((id) => q.data!.items.find((x) => x.task.id === id)!)
+                          .slice(0, 30)
+                          .map((x) => (
+                            <button
+                              type="button"
+                              className="c-item c-treatment-item"
+                              key={x.task.id}
+                              aria-pressed={selected === x.task.id}
+                              onClick={() => select(x)}
+                            >
+                              <span className="c-item-main">
+                                <span className="c-item-title">{x.task.title}</span>
+                                <span className="c-item-sub">{x.need.reason}</span>
+                              </span>
+                              <ArrowRight size={13} aria-hidden="true" />
+                            </button>
+                          ))}
+                        {g.total > 30 && (
+                          <span className="c-panel-sub">
+                            Mostrando 30 de {g.total}; use a visão Todas para o restante. Agrupar não trata nem conclui várias de uma vez.
+                          </span>
+                        )}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              )}
               <div className="c-list c-treatment-queue-items">
                 {!list.length ? (
                   <Empty
                     icon={<CheckCircle2 size={18} />}
                     title="Nenhuma tarefa nesta seleção"
                   >
-                    A cobertura considera as tarefas ativas deste âmbito.
+                    {filter === "decide"
+                      ? "Nada precisa de decisão agora. As demais abertas ficam em Contexto e Todas."
+                      : "Nenhuma tarefa nesta visão."}
                   </Empty>
                 ) : (
                   list.slice(page * 20, page * 20 + 20).map((i) => (
@@ -909,8 +944,7 @@ export default function Treatments() {
                       <span
                         className="c-tone-dot"
                         data-tone={
-                          i.treatment?.status === "treated" &&
-                          !i.changedSinceReview
+                          i.decidedToday
                             ? "mint"
                             : priorityTone[i.task.priority]
                         }
@@ -921,15 +955,12 @@ export default function Treatments() {
                           {projectName(i)} · {statusLabel[i.task.status]}
                         </span>
                         <span className="c-item-sub">
-                          {i.reasons.join(" · ") || "Revisão de rotina"}
+                          {i.need.reason}
                         </span>
                         <span
                           className="c-tag"
                           data-tone={
-                            i.treatment?.status === "treated" &&
-                            !i.changedSinceReview
-                              ? "mint"
-                              : "gold"
+                            i.decidedToday ? "mint" : i.pending ? "gold" : "sky"
                           }
                         >
                           {reviewLabel(i)}
@@ -1041,10 +1072,7 @@ export default function Treatments() {
                     <span
                       className="c-tag"
                       data-tone={
-                        item.treatment?.status === "treated" &&
-                        !item.changedSinceReview
-                          ? "mint"
-                          : "gold"
+                        item.decidedToday ? "mint" : item.pending ? "gold" : "sky"
                       }
                     >
                       {reviewLabel(item)}
@@ -1059,6 +1087,48 @@ export default function Treatments() {
                         {item.blockedBy.length} pré-requisito(s) pendente(s)
                       </span>
                     )}
+                  </div>
+                  <div className="c-treatment-decision" data-testid="treatment-decision-bar" style={{ marginTop: 10, position: "relative", zIndex: 1 }}>
+                    <p className="c-note" style={{ margin: "0 0 8px" }}>
+                      <strong>{item.pending || item.decidedToday ? "Por que está aqui:" : "Contexto:"}</strong>{" "}
+                      {item.need.reason}
+                      {item.lastDecisionDate ? ` · última decisão em ${fmtDate(item.lastDecisionDate)}` : ""}
+                      {item.need.nextReviewDate && !item.pending ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}` : ""}
+                    </p>
+                    <div className="c-action-bar">
+                      <Checkbox
+                        checked={confirmed}
+                        onChange={setConfirmed}
+                        label="Revisei a situação atual desta tarefa."
+                      />
+                      <button
+                        className="c-primary"
+                        disabled={pending || stale || !confirmed}
+                        onClick={() =>
+                          void save("treated", notes.decision.trim() ? {} : { decision: "Manter plano atual" })
+                        }
+                        data-testid="button-treatment-decide-top"
+                      >
+                        <Check size={14} />{" "}
+                        {notes.decision.trim() && notes.decision !== "Manter plano atual"
+                          ? "Registrar decisão"
+                          : "Manter plano e avançar"}
+                      </button>
+                      <label className="c-panel-sub">
+                        Rever em{" "}
+                        <input
+                          type="date"
+                          className="c-input"
+                          min={q.data!.date}
+                          value={notes.reviewOn ?? ""}
+                          onChange={(e) => setNotes({ ...notes, reviewOn: e.target.value })}
+                          aria-label="Rever em"
+                        />
+                      </label>
+                    </div>
+                    <p className="c-panel-sub" style={{ margin: "6px 0 0" }}>
+                      Tratar não conclui a tarefa. Sem data, a revisão volta por mudança material, pela próxima checagem ou em {q.data!.periodicDays} dias; prazos em até {q.data!.nearDueDays} dias antecipam a revisão.
+                    </p>
                   </div>
                   {task.waitingReason && (
                     <p

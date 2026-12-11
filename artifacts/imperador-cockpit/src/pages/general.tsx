@@ -515,15 +515,14 @@ function GeneralTreatments({
       {q.data ? (
         <>
           <p>
-            {q.data.treated}/{q.data.total} tratadas · {q.data.remaining}{" "}
-            pendentes
+            {q.data.pending} precisam de decisão · {q.data.treated} decididas hoje ·{" "}
+            {q.data.totalOpen} abertas
           </p>
           <div className="c-list">
-            {q.data.items.map(({ task, treatment }) => (
+            {q.data.items.filter((i) => i.pending).map(({ task, need }) => (
               <div className="c-item" key={task.id}>
                 <span className="c-item-main">
-                  {task.title} ·{" "}
-                  {treatment ? stateLabels[treatment.status] : "sem tratamento"}
+                  {task.title} · {need.reason}
                 </span>
                 {badge(scope)}
                 <button

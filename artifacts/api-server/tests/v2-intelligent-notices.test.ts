@@ -176,9 +176,9 @@ describe("V2 avisos inteligentes", () => {
         rows.items.find((n) => n.sourceId === due)!.priority,
         "high",
       );
-      assert.equal(
-        rows.items.find((n) => n.sourceId === future)!.priority,
-        "normal",
+      assert.ok(
+        !rows.items.some((n) => n.sourceId === future),
+        "tarefa futura organizada não gera aviso de tratamento",
       );
       const blockedNotice = rows.items.find((n) => n.sourceId === blocked)!;
       assert.equal(blockedNotice.kind, "task_blocked");
@@ -223,16 +223,13 @@ describe("V2 avisos inteligentes", () => {
       });
       assert.ok(!(await h.read()).items.some((n) => n.sourceId === future));
       await h.store.generateNotices(h.now);
-      assert.ok(
-        (await h.read("resolved")).items.some((n) => n.sourceId === future),
-      );
       await h.run({
         type: "task.configure",
         scope: "pessoal",
         taskId: future,
         expectedVersion: 1,
         priority: "high",
-        dueDate: "2027-03-10",
+        dueDate: "2027-03-12",
         estimateMinutes: 30,
         parentTaskId: null,
         dependencyIds: [],
@@ -277,9 +274,9 @@ describe("V2 avisos inteligentes", () => {
         ),
       );
       await h.store.generateNotices(h.now);
-      assert.equal(
-        (await h.read()).items.find((n) => n.sourceId === due)!.priority,
-        "normal",
+      assert.ok(
+        !(await h.read()).items.some((n) => n.sourceId === due),
+        "prazo futuro organizado não mantém aviso",
       );
       const page1 = await h.read("all", "pessoal", { limit: 2 });
       assert.equal(page1.items.length, 2);

@@ -30,10 +30,10 @@ export function noticeContext(
   if (treatment?.blockedBy.length)
     reasons.push(`${treatment.blockedBy.length} dependência(s) pendente(s)`);
   if (treatment?.changedSinceReview)
-    reasons.push("A tarefa mudou depois do último tratamento");
-  else if (treatment?.treatment?.status === "treated")
-    reasons.push("Tratamento de hoje confirmado para a versão atual");
-  else if (treatment) reasons.push("Tratamento de hoje ainda não confirmado");
+    reasons.push("A tarefa mudou depois da última decisão");
+  else if (treatment?.decidedToday)
+    reasons.push("Decisão de hoje confirmada para a versão atual");
+  else if (treatment?.pending) reasons.push(treatment.need.reason);
   if (task?.status === "waiting") reasons.push("Aguardando retorno");
   if (!reasons.length)
     reasons.push(
