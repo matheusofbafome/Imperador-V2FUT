@@ -13,13 +13,31 @@ export function sortQueue(tasks: Task[]) {
   });
 }
 
-export function projectProgress(state: WorkspaceState | undefined, p: Project) {
-  const tasks = (state?.tasks ?? []).filter((t) => t.projectId === p.id && t.status !== 'cancelled' && !t.archivedAt);
+/** Fórmula vigente: tarefas elegíveis excluem canceladas e arquivadas; percentual = concluídas / elegíveis. */
+export const isExecutionEligible = (t: Task) => t.status !== 'cancelled' && !t.archivedAt;
+
+export function projectProgressFromTasks(allTasks: Task[], milestones: { status: string }[]) {
+  const tasks = allTasks.filter(isExecutionEligible);
   const done = tasks.filter((t) => t.status === 'completed').length;
-  const ms = (state?.milestones ?? []).filter((m) => m.projectId === p.id);
-  const msDone = ms.filter((m) => m.status === 'achieved').length;
+  const msDone = milestones.filter((m) => m.status === 'achieved').length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-  return { tasks: tasks.length, done, pct, milestones: ms.length, milestonesDone: msDone };
+  return { tasks: tasks.length, done, pct, milestones: milestones.length, milestonesDone: msDone };
+}
+
+export function projectProgress(state: WorkspaceState | undefined, p: Project) {
+  return projectProgressFromTasks(
+    (state?.tasks ?? []).filter((t) => t.projectId === p.id),
+    (state?.milestones ?? []).filter((m) => m.projectId === p.id),
+  );
+}
+
+/** Indicadores de uma etapa (ou do grupo sem etapa quando stageId é null). Etapa vazia fica em 0%, nunca concluída automaticamente. */
+export function stageExecutionStats(allTasks: Task[], stageId: string | null, stages: { id: string }[]) {
+  const tasks = allTasks.filter(isExecutionEligible).filter((t) =>
+    stageId === null ? !t.stageId || !stages.some((s) => s.id === t.stageId) : t.stageId === stageId,
+  );
+  const done = tasks.filter((t) => t.status === 'completed').length;
+  return { total: tasks.length, done, open: tasks.length - done, pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
 }
 
 export const completeCmd = (scope: Scope, t: Task): Command => ({

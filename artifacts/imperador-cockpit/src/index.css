@@ -758,3 +758,30 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-editor-group>small{color:var(--quiet);font:500 10px var(--mono);letter-spacing:.08em}
 .c-editor-savebar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:linear-gradient(0deg,#0e151d 70%,transparent)}
 @media(max-width:960px){.c-editor-grid{grid-template-columns:minmax(0,1fr)}.c-editor-side{position:static}}
+
+/* Imperador V2 · etapas do projeto: lista agrupada e Kanban */
+.c-stage-filters{display:grid;grid-template-columns:minmax(0,1fr) 180px 200px;gap:8px;margin-bottom:8px}
+.c-stage-groups{display:grid;gap:16px}
+.c-stage-groups[data-view=kanban]{grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);overflow-x:auto;padding-bottom:8px;align-items:start}
+.c-stage-col{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--radius-card);background:#0c131a;min-width:0;transition:border-color .15s ease}
+.c-stage-col[data-over=true]{border-color:var(--mint)}
+.c-stage-col-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.c-stage-col-head h4{margin:0;font-size:13px;font-weight:600}
+.c-stage-cards{display:grid;gap:8px;min-height:40px}
+.c-stage-groups[data-view=list] .c-stage-cards{gap:4px}
+.c-stage-card{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--panel);min-height:48px}
+.c-stage-card[data-dragging=true]{opacity:.4}
+.c-stage-card[data-done=true] .c-tasktitle{text-decoration:line-through;opacity:.65}
+.c-stage-card-main{flex:1;min-width:0}
+.c-stage-groups[data-view=kanban] .c-stage-card{flex-wrap:wrap}
+.c-stage-grip{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--quiet);cursor:grab;touch-action:none}
+.c-stage-grip:hover{color:var(--ink);background:var(--panel2)}
+.c-stage-grip:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+.c-stage-overlay{border-color:var(--mint);box-shadow:0 12px 30px #000a;cursor:grabbing}
+.c-proj-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center}
+.c-proj-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:16px}
+.c-proj-metric{padding:12px 16px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--panel)}
+.c-proj-metric b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.c-proj-metric span{color:var(--muted-c);font-size:11px}
+@media(max-width:960px){.c-proj-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.c-stage-filters{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.c-stage-col{transition:none}}

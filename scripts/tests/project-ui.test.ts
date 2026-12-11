@@ -6,6 +6,7 @@ import type {
 } from "../../lib/imperador-contracts/src/project-depth";
 import { parseProjectTemplateContent } from "../../lib/imperador-domain/src/project-templates";
 import { removeTemplateTask } from "../../artifacts/imperador-cockpit/src/lib/project-template-edit";
+import { projectProgressFromTasks, stageExecutionStats } from "../../artifacts/imperador-cockpit/src/lib/tasks";
 import {
   generalRows,
   generalCounts,
@@ -131,4 +132,32 @@ it("General counts do not revive closed or archived records and preserve separat
     { scope: "pessoal", projects: 1, tasks: 1, followups: 1 },
     { scope: "profissional", projects: 1, tasks: 0, followups: 0 },
   ]);
+});
+
+const stageTask = (id: string, patch: Record<string, unknown> = {}) =>
+  ({ id, status: "open", archivedAt: null, stageId: null, ...patch }) as never;
+
+it("project progress keeps the current formula and excludes cancelled and archived tasks", () => {
+  const tasks = [
+    stageTask("a", { status: "completed" }),
+    stageTask("b"),
+    stageTask("c", { status: "cancelled" }),
+    stageTask("d", { archivedAt: "2026-01-01T00:00:00Z", status: "completed" }),
+  ];
+  const result = projectProgressFromTasks(tasks, [{ status: "achieved" }, { status: "pending" }]);
+  assert.deepEqual(result, { tasks: 2, done: 1, pct: 50, milestones: 2, milestonesDone: 1 });
+});
+
+it("an empty stage is never reported as complete and stage counts exclude ineligible tasks", () => {
+  const stages = [{ id: "s1" }, { id: "s2" }];
+  const tasks = [
+    stageTask("a", { stageId: "s1", status: "completed" }),
+    stageTask("b", { stageId: "s1", status: "cancelled" }),
+    stageTask("c", { stageId: "s1", archivedAt: "2026-01-01T00:00:00Z" }),
+    stageTask("d", { stageId: "gone" }),
+    stageTask("e"),
+  ];
+  assert.deepEqual(stageExecutionStats(tasks, "s1", stages), { total: 1, done: 1, open: 0, pct: 100 });
+  assert.deepEqual(stageExecutionStats(tasks, "s2", stages), { total: 0, done: 0, open: 0, pct: 0 });
+  assert.equal(stageExecutionStats(tasks, null, stages).total, 2);
 });

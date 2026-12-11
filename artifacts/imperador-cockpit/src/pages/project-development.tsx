@@ -8,6 +8,8 @@ import type {
   ReviewMeasure,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
+import { ProjectStageBoard } from "@/components/project-stage-board";
+import { projectProgressFromTasks, sortQueue, stageExecutionStats } from "@/lib/tasks";
 import { fmtDate, fmtDateTime, fmtMinutes, messageOf } from "@/lib/v1-api";
 import {
   Checkbox,
@@ -377,7 +379,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const query = useV1Query<ProjectDevelopment>(
     `/api/v1/projects/${projectId}/development?scope=${scope}`,
   );
-  const [tab, setTab] = useState<"overview" | "ideas" | "mcp" | "progress">(
+  const [tab, setTab] = useState<"overview" | "stages" | "ideas" | "mcp" | "progress">(
       "overview",
     ),
     [editor, setEditor] = useState<ProjectNote | null | undefined>(undefined),
@@ -404,6 +406,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const openTasks = overview.tasks.filter(
     (t) => !t.archivedAt && !["completed", "cancelled"].includes(t.status),
   );
+  const progress = projectProgressFromTasks(overview.tasks, overview.milestones);
+  const nextAction = sortQueue(openTasks.filter((t) => t.status !== "waiting" && !t.dependencyIds.length))[0] ?? sortQueue(openTasks)[0];
   return (
     <>
       <PageHead
@@ -415,10 +419,35 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           Abrir cadastro do projeto
         </Link>
       </PageHead>
+      <section className="c-card c-pad c-section" data-testid="project-dev-header">
+        <div className="c-proj-head">
+          <div style={{ minWidth: 0 }}>
+            <small className="c-panel-sub">OBJETIVO</small>
+            <p className="c-note" style={{ margin: "4px 0 0" }}>{project.outcome || "Objetivo não informado."}</p>
+          </div>
+          <span className="c-project-percent" data-testid="text-dev-progress" aria-label={`Progresso real: ${progress.pct}%`}>{progress.pct}%</span>
+        </div>
+        <div className="c-progress-lg" role="progressbar" aria-label="Progresso do projeto" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.pct}>
+          <div className="c-progress" data-tone="mint" style={{ width: `${progress.pct}%` }} />
+        </div>
+        <div className="c-proj-metrics">
+          <div className="c-proj-metric"><b>{progress.done}/{progress.tasks}</b><span>Tarefas concluídas (elegíveis)</span></div>
+          <div className="c-proj-metric"><b>{openTasks.length}</b><span>Pendências abertas</span></div>
+          <div className="c-proj-metric"><b>{progress.milestonesDone}/{progress.milestones}</b><span>Marcos alcançados</span></div>
+          <div className="c-proj-metric"><b>{overview.stages.length}</b><span>Etapas</span></div>
+        </div>
+        <div className="c-kv" style={{ marginTop: 12 }}>
+          <span>Próxima ação</span>
+          <b data-testid="text-dev-next-action">
+            {nextAction ? <Link href={`/tarefas?id=${nextAction.id}`}>{nextAction.title}</Link> : "Nenhuma tarefa pendente."}
+          </b>
+        </div>
+      </section>
       <div className="c-tabs" role="group" aria-label="Área do projeto">
         {(
           [
             ["overview", "Visão geral"],
+            ["stages", "Etapas e execução"],
             ["ideas", "Ideias e decisões"],
             ["mcp", "Contexto MCP"],
             ["progress", "Pendências e progresso"],
@@ -482,14 +511,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     <div className="c-item-main">
                       <div className="c-item-title">{s.name}</div>
                       <div className="c-item-sub">
-                        {
-                          overview.tasks.filter(
-                            (t) =>
-                              t.stageId === s.id && t.status === "completed",
-                          ).length
-                        }
+                        {stageExecutionStats(overview.tasks, s.id, overview.stages).done}
                         /
-                        {overview.tasks.filter((t) => t.stageId === s.id).length}{" "}
+                        {stageExecutionStats(overview.tasks, s.id, overview.stages).total}{" "}
                         tarefas concluídas
                       </div>
                     </div>
@@ -576,6 +600,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             )}
           </section>
         </>
+      )}
+      {tab === "stages" && (
+        <ProjectStageBoard tasks={overview.tasks} stages={overview.stages} />
       )}
       {(tab === "ideas" || tab === "mcp") && (
         <section className="c-card c-pad">
