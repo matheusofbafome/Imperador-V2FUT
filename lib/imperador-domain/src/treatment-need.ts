@@ -50,6 +50,7 @@ const fieldLabels: Array<[keyof TreatmentSnapshot, string]> = [
   ["plannedDate", "planejamento"],
   ["plannedTime", "horário planejado"],
   ["dependencies", "dependências"],
+  ["blocked", "bloqueios"],
   ["followupId", "acompanhamento"],
   ["followupNext", "próxima checagem"],
   ["issue", "execução de estudo"],
@@ -80,7 +81,7 @@ export function evaluateTreatmentNeed(
   const external = t.dueKind === "external";
   if (t.dueDate && t.dueDate < today)
     signals.push(["overdue", `${external ? "Prazo externo vencido" : "Prazo vencido"} em ${br(t.dueDate)}`]);
-  if (t.dueDate === today && !i.studyLinked)
+  if (t.dueDate === today && (!i.studyLinked || external))
     signals.push(["due_today", external ? "Prazo externo hoje" : "Prazo hoje"]);
   if (t.plannedDate && t.plannedDate < today && t.status !== "waiting")
     signals.push(["lost_plan", `Planejamento perdido (${br(t.plannedDate)})`]);
@@ -106,17 +107,18 @@ export function evaluateTreatmentNeed(
         : "Tarefa alterada desde a última decisão (sem detalhe de campos; regra conservadora)",
     ]);
   if (
-    !i.studyLinked &&
+    (!i.studyLinked || external) &&
     t.dueDate &&
     t.dueDate > today &&
     t.dueDate <= addCivilDays(today, TREATMENT_NEAR_DUE_DAYS) &&
-    !reviewHold &&
-    t.status !== "waiting" &&
+    (!reviewHold || external) &&
+    (t.status !== "waiting" || external) &&
     (!dec || dec.date < addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS))
   )
     signals.push(["near_due", `Prazo em até ${TREATMENT_NEAR_DUE_DAYS} dias (${br(t.dueDate)})`]);
   const periodicOn = dec ? (dec.reviewOn ?? addCivilDays(dec.date, TREATMENT_PERIODIC_DAYS)) : null;
-  if (!i.studyLinked && dec && t.status !== "waiting" && periodicOn && periodicOn <= today)
+  // Estudo organizado não tem revisão periódica automática; só volta na data escolhida em "Rever em".
+  if (dec && t.status !== "waiting" && periodicOn && periodicOn <= today && (!i.studyLinked || dec.reviewOn))
     signals.push([
       dec.reviewOn ? "scheduled" : "periodic",
       dec.reviewOn ? `Revisão agendada para ${br(dec.reviewOn)}` : `Revisão periódica (${TREATMENT_PERIODIC_DAYS} dias)`,
@@ -127,8 +129,8 @@ export function evaluateTreatmentNeed(
     : t.status === "waiting"
       ? i.followupNext
       : dec
-        ? (dec.reviewOn ?? addCivilDays(dec.date, TREATMENT_PERIODIC_DAYS))
-        : t.dueDate && !i.studyLinked && t.dueDate > today
+        ? (dec.reviewOn ?? (i.studyLinked ? null : addCivilDays(dec.date, TREATMENT_PERIODIC_DAYS)))
+        : t.dueDate && (!i.studyLinked || t.dueKind === "external") && t.dueDate > today
           ? addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS)
           : null;
   const context = i.studyLinked

@@ -215,6 +215,17 @@ export default function Treatments() {
   });
 
   const currentIdx = list.findIndex((i) => i.task.id === selected);
+  const filterLabel = {
+    decide: "Decisões",
+    context: "Contexto",
+    all: "Todas",
+    decided: "Decididas hoje",
+  }[filter];
+
+  // Keep the page of the list in step with the selected task (J/K, advance after saving, links).
+  useEffect(() => {
+    if (currentIdx >= 0) setPage(Math.floor(currentIdx / 20));
+  }, [currentIdx]);
 
   const stepQueue = (delta: number) => {
     if (!list.length) return;
@@ -263,6 +274,24 @@ export default function Treatments() {
         (item.treatment?.version ?? 0) !== base.version ||
         q.data?.date !== base.date),
   );
+
+  const changeFilter = (value: typeof filter) => {
+    setFilter(value);
+    setPage(0);
+    const next = (q.data?.items ?? []).filter((i) =>
+      value === "all"
+        ? true
+        : value === "decided"
+          ? i.decidedToday
+          : value === "context"
+            ? !i.pending && !i.decidedToday
+            : i.pending,
+    );
+    if (selected && next.some((i) => i.task.id === selected)) return;
+    // Local edits stay untouched: the open record is kept and flagged as outside the selection.
+    if (draftDirty || !next.length) return;
+    select(next[0]);
+  };
 
   const selectByIdFromFresh = (
     fresh: TreatmentQueue | undefined,
@@ -797,9 +826,19 @@ export default function Treatments() {
         <Skeleton rows={5} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      ) : !Array.isArray(q.data?.groups) ? (
+        <div role="alert" className="c-error" data-testid="treatment-outdated">
+          A resposta do servidor está em uma versão anterior à desta tela. Recarregue a página (Ctrl+F5); se persistir, reinicie a API.
+          <button type="button" className="c-secondary c-sm" onClick={() => window.location.reload()} style={{ marginLeft: 8 }}>
+            Recarregar
+          </button>
+        </div>
       ) : (
         <>
-          <section className="c-overview" aria-label="Cobertura do tratamento">
+          <p className="c-panel-sub" style={{ margin: "0 0 6px" }} data-testid="treatment-global-caption">
+            Totais de {scope === "pessoal" ? "Pessoal" : "Profissional"} hoje, independentes do filtro da fila.
+          </p>
+          <section className="c-overview" aria-label="Totais do tratamento (todo o âmbito)">
             <Stat
               tone="gold"
               icon={<Clock3 size={13} />}
@@ -845,7 +884,7 @@ export default function Treatments() {
                   <h2>Decisões</h2>
                 </div>
                 <span className="c-panel-sub">
-                  {q.data!.pending} a decidir · {q.data!.treated} decididas
+                  {filterLabel}: {list.length}
                 </span>
               </div>
               <div
@@ -873,10 +912,7 @@ export default function Treatments() {
                     key={value}
                     data-active={filter === value}
                     aria-pressed={filter === value}
-                    onClick={() => {
-                      setFilter(value);
-                      setPage(0);
-                    }}
+                    onClick={() => changeFilter(value)}
                   >
                     {label}
                   </button>
@@ -1088,6 +1124,12 @@ export default function Treatments() {
                       </span>
                     )}
                   </div>
+                  {currentIdx === -1 && (
+                    <p className="c-note" role="status" data-testid="treatment-outside-filter" style={{ margin: "10px 0 0", position: "relative", zIndex: 1 }}>
+                      Esta tarefa não está na seleção "{filterLabel}".
+                      {draftDirty ? " Seu rascunho foi preservado; salve ou conclua antes de trocar de tarefa." : " Escolha outra na fila ou mude o filtro."}
+                    </p>
+                  )}
                   <div className="c-treatment-decision" data-testid="treatment-decision-bar" style={{ marginTop: 10, position: "relative", zIndex: 1 }}>
                     <p className="c-note" style={{ margin: "0 0 8px" }}>
                       <strong>{item.pending || item.decidedToday ? "Por que está aqui:" : "Contexto:"}</strong>{" "}
@@ -1243,7 +1285,21 @@ export default function Treatments() {
                 </article>
 
                 {/* Pendências, pré-requisitos e subtarefas inline */}
-                <div className="c-card c-pad">
+                <details
+                  className="c-card c-pad c-more-card"
+                  key={`pend-${task.id}-${item.blockedBy.length > 0}`}
+                  open={item.blockedBy.length > 0}
+                  data-testid="treatment-pending-details"
+                >
+                  <summary>
+                    Pendências e desdobramentos
+                    <span className="c-panel-sub">
+                      {item.blockedBy.length > 0
+                        ? `${item.blockedBy.length} pré-requisito(s) pendente(s) · `
+                        : "sem pré-requisitos pendentes · "}
+                      checklist {checklist.filter((c) => c.done).length}/{checklist.length}
+                    </span>
+                  </summary>
                   <div className="c-panel-title">
                     <div className="c-panel-heading">
                       <ListChecks size={14} color="var(--gold)" />
@@ -1485,10 +1541,16 @@ export default function Treatments() {
                       </div>
                     </div>
                   )}
-                </div>
+                </details>
 
                 {/* Ação rápida na tarefa */}
-                <div className="c-card c-pad">
+                <details className="c-card c-pad c-more-card" key={`quick-${task.id}`} data-testid="treatment-quick-details">
+                  <summary>
+                    Ação rápida na tarefa
+                    <span className="c-panel-sub">
+                      {statusLabel[task.status]} · prioridade {priorityLabel[task.priority].toLowerCase()} · altera a tarefa original
+                    </span>
+                  </summary>
                   <div className="c-panel-title">
                     <div className="c-panel-heading">
                       <SlidersHorizontal size={14} color="var(--sky)" />
@@ -1612,7 +1674,7 @@ export default function Treatments() {
                       </div>
                     </div>
                   )}
-                </div>
+                </details>
 
                 {/* Registro de acompanhamento */}
                 <div className="c-card c-pad c-treatment-form">
@@ -1766,11 +1828,11 @@ export default function Treatments() {
                   </details>
 
                   <div className="c-treatment-save">
-                    <Checkbox
-                      checked={confirmed}
-                      onChange={setConfirmed}
-                      label="Revisei a situação atual desta tarefa."
-                    />
+                    {!confirmed && (
+                      <span className="c-panel-sub">
+                        Para registrar a decisão, marque "Revisei a situação atual" na barra de decisão, no topo do prontuário.
+                      </span>
+                    )}
                     <div className="c-action-bar">
                       <button
                         className="c-secondary"

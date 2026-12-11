@@ -170,9 +170,13 @@ export async function readTreatmentQueue(
     g.total++;
     g.taskIds.push(i.task.id);
     if (i.pending) g.pending++;
-    if (i.task.dueDate && i.task.dueDate < date) {
+    // Aula atrasada: prazo ou dia planejado já passou (ocorrências de estudo costumam ter só o dia planejado).
+    const late = [i.task.dueDate, i.task.plannedDate]
+      .filter((d): d is string => !!d && d < date)
+      .sort()[0];
+    if (late && i.task.status !== "in_progress") {
       g.overdue++;
-      if (!g.oldestDueDate || i.task.dueDate < g.oldestDueDate) g.oldestDueDate = i.task.dueDate;
+      if (!g.oldestDueDate || late < g.oldestDueDate) g.oldestDueDate = late;
     }
     groups.set(key, g);
   }

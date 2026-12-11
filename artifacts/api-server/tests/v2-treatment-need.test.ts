@@ -173,3 +173,274 @@ it("estudos: ocorrências vinculadas por cronograma entram em grupo; futuras nã
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+import type { Task, StudyPage, StudyBlock } from "@imperador/contracts";
+
+type Q = TreatmentQueue;
+async function rig(startIso: string, timeZone = "UTC") {
+  const dir = await mkdtemp(join(tmpdir(), "imperador-need-extra-"));
+  const now = new Date(startIso);
+  const store = await createStore({ dataDir: dir, clock: () => new Date(now) });
+  const run = (command: Command, operationId = randomUUID()) => store.execute(store.owner.id, { command, operationId });
+  await run({ type: "settings.update", scope: "pessoal", expectedVersion: 0, displayName: "Teste", timeZone, hideFinanceValues: false } as Command);
+  const queue = (scope: "pessoal" | "profissional" = "pessoal") =>
+    store.queryOwnerData(store.owner.id, scope, { view: "treatmentQueue" }) as Promise<Q>;
+  const item = async (id: string) => (await queue()).items.find((i) => i.task.id === id)!;
+  const notes = { observation: "", blockers: "", decision: "Manter plano atual", evidence: "", nextStep: "", result: "" };
+  const decide = async (id: string, extra: Record<string, unknown> = {}) => {
+    const q = await queue();
+    const i = q.items.find((x) => x.task.id === id)!;
+    return run({ type: "treatment.save", scope: "pessoal", taskId: id, date: q.date, expectedVersion: i.treatment?.version ?? 0, taskVersion: i.task.version, status: "treated", notes: { ...notes, ...extra }, confirmed: true } as Command);
+  };
+  const curriculum = async (subjectName: string, dates: string[]) => {
+    const subjectId = (await run({ type: "subject.create", scope: "pessoal", name: subjectName } as Command)).receipt.entityId;
+    const curriculumId = (
+      await run({
+        type: "studyCurriculum.create", scope: "pessoal", subjectId, projectId: null, referenceId: null, title: "Currículo sintético", sourceHash: null,
+        activities: dates.map((d, n) => ({ title: `Aula ${n + 1}`, kind: "lesson", pages: [], referenceIds: [], originalDate: d, estimateMinutes: 30 })),
+      } as Command)
+    ).receipt.entityId;
+    const acts = (await store.queryStudies(store.owner.id, "pessoal", { collection: "activities", curriculumId, pageSize: 100 })) as StudyPage<{ id: string; title: string }>;
+    return { subjectId, curriculumId, activities: acts.items };
+  };
+  const schedule = (subjectId: string, activityId: string, date: string, time = "11:00") =>
+    run({ type: "studyActivity.schedule", scope: "pessoal", subjectId, activityId, title: "x", kind: "lesson", date, time, minutes: 30 } as Command);
+  const create = async (title: string, extra: Record<string, unknown> = {}) =>
+    (await run({ type: "task.create", scope: "pessoal", projectId: null, title, ...extra } as Command)).receipt.entityId;
+  return { dir, now, store, run, queue, item, decide, curriculum, schedule, create, notes, close: async () => { await store.close(); await rm(dir, { recursive: true, force: true }); } };
+}
+
+it("estudo só por aula/matéria (sem cronograma): vínculo real, futura/hoje fora da revisão, vencida visível", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const c = await r.curriculum("Matéria sintética", ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
+    const [late, today, future, future2] = c.activities;
+    await r.schedule(c.subjectId, late.id, "2026-12-08");
+    await r.schedule(c.subjectId, today.id, "2026-12-10");
+    await r.schedule(c.subjectId, future.id, "2026-12-15");
+    await r.schedule(c.subjectId, future2.id, "2026-12-16");
+    const q = await r.queue();
+    const study = q.items.filter((i) => i.study);
+    // Esperado: 4 tarefas ligadas pela matéria (sem studyProgramId), num único grupo "subject".
+    assert.equal(study.length, 4);
+    assert.ok(study.every((i) => i.task.studyProgramId === null && i.study!.kind === "subject"));
+    assert.equal(q.groups.length, 1);
+    assert.equal(q.groups[0].kind, "subject");
+    assert.equal(q.groups[0].name, "Matéria sintética");
+    assert.equal(q.groups[0].total, 4);
+    // Esperado: só a vencida pede decisão; hoje e futuras ficam fora (executar pelo fluxo de estudos).
+    const by = (d: string) => study.find((i) => i.task.dueDate === d || i.task.plannedDate === d)!;
+    assert.equal(by("2026-12-08").pending, true);
+    assert.equal(by("2026-12-08").need.code, "lost_plan", "aula vencida = planejamento perdido");
+    assert.equal(by("2026-12-10").pending, false);
+    assert.equal(by("2026-12-15").pending, false);
+    assert.equal(by("2026-12-16").pending, false);
+    assert.equal(q.groups[0].pending, 1);
+    assert.equal(q.groups[0].overdue, 1);
+    assert.equal(q.groups[0].oldestDueDate, "2026-12-08");
+    assert.equal(q.pending, 1);
+    assert.equal(q.treated, 0, "nada é tratado nem concluído automaticamente");
+  } finally {
+    await r.close();
+  }
+});
+
+it("muitas futuras planejadas + 1 vencida + 1 bloqueada: grupo não esconde risco nem gera centenas de decisões", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const dates = Array.from({ length: 40 }, (_, n) => `2026-11-${String((n % 28) + 1).padStart(2, "0")}`);
+    const c = await r.curriculum("Muitas aulas", dates);
+    for (let n = 0; n < 38; n++) await r.schedule(c.subjectId, c.activities[n].id, `2027-01-${String((n % 28) + 1).padStart(2, "0")}`, `${String(6 + Math.floor(n / 28) * 3).padStart(2, "0")}:00`);
+    await r.schedule(c.subjectId, c.activities[38].id, "2026-12-05"); // vencida
+    await r.schedule(c.subjectId, c.activities[39].id, "2027-01-20", "20:00"); // futura, depois bloqueada
+    const prereq = await r.create("Pré-requisito comum", { dueDate: "2027-03-01" });
+    const q0 = await r.queue();
+    const blockedTask = q0.items.find((i) => i.task.title.includes("Aula 40") || i.task.studyOccurrenceDate === "2027-01-20" || i.task.plannedDate === "2027-01-20")!;
+    const t = blockedTask.task;
+    await r.run({ type: "task.configure", scope: "pessoal", taskId: t.id, expectedVersion: t.version, priority: t.priority, dueDate: t.dueDate, estimateMinutes: t.estimateMinutes, parentTaskId: null, dependencyIds: [prereq] } as Command);
+    const q = await r.queue();
+    const g = q.groups[0];
+    // Esperado: 40 no grupo; só 2 decisões (vencida + bloqueada); a pré-requisito comum (sem prazo próximo) fica fora.
+    assert.equal(g.total, 40);
+    assert.equal(g.pending, 2);
+    assert.equal(g.overdue, 1);
+    assert.equal(q.pending, 2);
+    assert.equal(q.totalOpen, 41);
+    assert.deepEqual(
+      new Set(q.items.filter((i) => i.pending).map((i) => i.need.code)),
+      new Set(["lost_plan", "blocked"]),
+    );
+    // Todas continuam acessíveis na lista completa.
+    assert.equal(g.taskIds.length, 40);
+  } finally {
+    await r.close();
+  }
+});
+
+it("sessão de estudo em recuperação associada à tarefa vira decisão, mesmo com aula futura", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const c = await r.curriculum("Matéria recuperação", ["2026-12-01"]);
+    await r.schedule(c.subjectId, c.activities[0].id, "2026-12-20");
+    const planned = (await r.queue()).items.find((i) => i.study)!;
+    assert.equal(planned.pending, false);
+    const start = await r.run({
+      type: "studySession.start", scope: "pessoal", subjectId: c.subjectId, curriculumId: c.curriculumId,
+      activityIds: [], taskId: planned.task.id, blockId: null, referenceId: null, topic: "Parcial",
+    } as Command);
+    r.now.setTime(r.now.getTime() + 1500_000);
+    await r.run({ type: "studySession.heartbeat", scope: "pessoal", id: start.receipt.entityId, expectedVersion: 1 } as Command);
+    const after = await r.item(planned.task.id);
+    // Esperado: tarefa futura passa a pedir decisão por problema de execução (não por data), sem concluir nada.
+    assert.equal(after.pending, true);
+    assert.equal(after.need.code, "study_issue");
+    assert.equal(after.task.status !== "completed", true);
+  } finally {
+    await r.close();
+  }
+});
+
+it("prazo externo antecipa revisão; continuidade, rascunho/pular, versões e metadados internos", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const ext = await r.create("Prazo externo", { dueDate: "2026-12-12" });
+    const et = (await r.item(ext)).task;
+    await r.run({ type: "task.details", scope: "pessoal", taskId: ext, expectedVersion: et.version, dueKind: "external", dueSource: "Órgão sintético", dueTime: null, plannedDate: null, plannedTime: null, planningFlexible: false, restDayException: "" } as Command);
+    const e1 = await r.item(ext);
+    // Esperado: faltam 2 dias (<= 3): antecipa a revisão; rótulo informa a janela.
+    assert.equal(e1.need.code, "near_due");
+    assert.match(e1.need.reason, /3 dias/);
+    // Rascunho e pular não tiram da fila.
+    const q = await r.queue();
+    const base = { type: "treatment.save", scope: "pessoal", taskId: ext, date: q.date, expectedVersion: 0, taskVersion: e1.task.version, notes: r.notes, confirmed: false } as const;
+    await r.run({ ...base, status: "draft" } as Command);
+    await r.run({ ...base, expectedVersion: 1, status: "skipped" } as Command);
+    assert.equal((await r.item(ext)).pending, true);
+    // Versão da tarefa desatualizada é recusada sem gravar.
+    await assert.rejects(r.run({ ...base, expectedVersion: 2, taskVersion: e1.task.version + 5, status: "treated", confirmed: true } as Command), /tarefa mudou/);
+    // Texto livre com a palavra "snap" é preservado e não se confunde com o metadado interno.
+    await r.decide(ext, { observation: 'snap: {"status":"x"}', reviewOn: "2026-12-20" });
+    const hist = (await r.store.queryOwnerData(r.store.owner.id, "pessoal", { view: "treatmentHistory", taskId: ext })) as Array<Record<string, unknown>>;
+    assert.ok(hist.length >= 1);
+    assert.equal(hist[0].observation, 'snap: {"status":"x"}');
+    assert.equal(hist[0].reviewOn, "2026-12-20");
+    assert.ok(hist.every((h) => !("snap" in h)), "metadado interno não aparece no histórico");
+    const fresh = await r.queue();
+    assert.ok(fresh.items.every((i) => !i.treatment || !("snap" in i.treatment)), "nem na fila");
+    // Dia seguinte: decidida e "Rever em" no futuro; prazo ainda vale (dia do prazo vira 'hoje').
+    r.now.setTime(Date.parse("2026-12-11T12:00:00Z"));
+    assert.equal((await r.item(ext)).pending, false);
+    r.now.setTime(Date.parse("2026-12-12T12:00:00Z"));
+    assert.equal((await r.item(ext)).need.code, "due_today");
+    // Mesma ação repetida na mesma operação é idempotente (não duplica).
+    const op = randomUUID();
+    const q2 = await r.queue();
+    const again = { type: "treatment.save", scope: "pessoal", taskId: ext, date: q2.date, expectedVersion: 0, taskVersion: (await r.item(ext)).task.version, status: "treated", notes: r.notes, confirmed: true } as Command;
+    await r.run(again, op);
+    assert.equal((await r.run(again, op)).receipt.replayed, true);
+  } finally {
+    await r.close();
+  }
+});
+
+it("fuso: o dia civil do tratamento segue o fuso configurado; escopos não se misturam", async () => {
+  const r = await rig("2026-12-10T12:00:00Z", "Pacific/Auckland");
+  try {
+    const t = await r.create("Vence amanhã UTC, hoje em Auckland", { dueDate: "2026-12-11" });
+    const q = await r.queue();
+    // Esperado: 12:00Z = 01:00 de 11/12 em Auckland.
+    assert.equal(q.date, "2026-12-11");
+    assert.equal((await r.item(t)).need.code, "due_today");
+    await r.run({ type: "task.create", scope: "profissional", projectId: null, title: "Profissional" } as Command);
+    assert.equal((await r.queue("profissional")).totalOpen, 1);
+    assert.equal((await r.queue("pessoal")).totalOpen, 1);
+  } finally {
+    await r.close();
+  }
+});
+
+it("aceite: prazo externo de estudo, Rever em de estudo e bloqueio novo no mesmo dia", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const c = await r.curriculum("Matéria aceite", ["2026-12-01", "2026-12-02", "2026-12-03"]);
+    const [a, b, d] = c.activities;
+    await r.schedule(c.subjectId, a.id, "2026-12-10", "08:00");
+    await r.schedule(c.subjectId, b.id, "2026-12-11", "09:00");
+    await r.schedule(c.subjectId, d.id, "2026-12-31", "09:00");
+    const items = (await r.queue()).items.filter((i) => i.study);
+    const find = (date: string) => items.find((i) => i.task.plannedDate === date || i.task.dueDate === date)!;
+    // 1) Esperado: estudo com prazo EXTERNO hoje entra como decisão (due_today), mesmo ligado a estudo.
+    const today = find("2026-12-10");
+    const ext = async (id: string, dueDate: string) => {
+      const t = (await r.item(id)).task;
+      await r.run({ type: "task.configure", scope: "pessoal", taskId: id, expectedVersion: t.version, priority: t.priority, dueDate, estimateMinutes: t.estimateMinutes, parentTaskId: null, dependencyIds: [] } as Command);
+      const t2 = (await r.item(id)).task;
+      await r.run({ type: "task.details", scope: "pessoal", taskId: id, expectedVersion: t2.version, dueKind: "external", dueSource: "Órgão sintético", dueTime: null, plannedDate: t2.plannedDate, plannedTime: t2.plannedTime, planningFlexible: false, restDayException: "" } as Command);
+    };
+    await ext(today.task.id, "2026-12-10");
+    assert.equal((await r.item(today.task.id)).need.code, "due_today");
+    // Esperado: prazo externo em 2 dias antecipa a revisão, mesmo com "Rever em" distante.
+    const near = find("2026-12-11");
+    await ext(near.task.id, "2026-12-14");
+    await r.decide(near.task.id, { reviewOn: "2027-02-01" });
+    assert.equal((await r.item(near.task.id)).pending, false, "decidida hoje");
+    r.now.setTime(Date.parse("2026-12-11T12:00:00Z"));
+    assert.equal((await r.item(near.task.id)).need.code, "near_due");
+    // 2) Esperado: estudo comum organizado com "Rever em" volta só na data; sem data não há revisão periódica.
+    const plain = find("2026-12-31");
+    r.now.setTime(Date.parse("2026-12-10T12:00:00Z"));
+    await r.decide(plain.task.id, { reviewOn: "2026-12-15" });
+    r.now.setTime(Date.parse("2026-12-14T12:00:00Z"));
+    assert.equal((await r.item(plain.task.id)).pending, false);
+    assert.equal((await r.item(plain.task.id)).need.nextReviewDate, "2026-12-15");
+    r.now.setTime(Date.parse("2026-12-15T12:00:00Z"));
+    assert.equal((await r.item(plain.task.id)).need.code, "scheduled");
+    await r.decide(plain.task.id);
+    r.now.setTime(Date.parse("2027-01-20T12:00:00Z"));
+    const later = await r.item(plain.task.id);
+    assert.notEqual(later.need.code, "periodic", "estudo sem Rever em não ganha revisão periódica");
+    // 3) Esperado: novo bloqueio sem mudar dependencyIds invalida a decisão do mesmo dia.
+    r.now.setTime(Date.parse("2026-12-10T12:00:00Z"));
+    const dep = await r.create("Pré-req", { dueDate: "2027-05-01" });
+    const dd = await r.item(dep);
+    await r.run({ type: "task.progress", scope: "pessoal", taskId: dep, expectedVersion: dd.task.version, kind: "complete", note: "feito" } as Command);
+    const main = await r.create("Dependente", { dueDate: "2027-05-01" });
+    const m = (await r.item(main)).task;
+    await r.run({ type: "task.configure", scope: "pessoal", taskId: main, expectedVersion: m.version, priority: m.priority, dueDate: m.dueDate, estimateMinutes: null, parentTaskId: null, dependencyIds: [dep] } as Command);
+    assert.equal((await r.item(main)).blockedBy.length, 0);
+    await r.decide(main);
+    assert.equal((await r.item(main)).decidedToday, true);
+    // Reabrir o pré-requisito: dependencyIds de "main" não muda, mas o bloqueio é novo.
+    const dn = (await r.store.getState(r.store.owner.id, "pessoal")).tasks.find((t) => t.id === dep)!;
+    await r.run({ type: "task.reopen", scope: "pessoal", taskId: dep, expectedVersion: dn.version } as Command);
+    const after = await r.item(main);
+    assert.equal(after.blockedBy.length, 1);
+    assert.equal(after.pending, true);
+    assert.equal(after.decidedToday, false);
+  } finally {
+    await r.close();
+  }
+});
+
+it("aceite: espera com prazo externo próximo continua pedindo revisão; espera comum não", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const mk = async (title: string, external: boolean) => {
+      const id = await r.create(title, { dueDate: "2026-12-12", plannedDate: "2026-12-11" });
+      let t = (await r.item(id)).task;
+      if (external)
+        await r.run({ type: "task.details", scope: "pessoal", taskId: id, expectedVersion: t.version, dueKind: "external", dueSource: "Órgão sintético", dueTime: null, plannedDate: t.plannedDate, plannedTime: t.plannedTime, planningFlexible: false, restDayException: "" } as Command);
+      t = (await r.item(id)).task;
+      await r.run({ type: "task.state", scope: "pessoal", taskId: id, expectedVersion: t.version, status: "waiting", waitingReason: "Terceiro" } as Command);
+      return id;
+    };
+    const ext = await mk("Espera com prazo externo", true);
+    const plain = await mk("Espera comum", false);
+    // Esperado: prazo externo em 2 dias aparece mesmo aguardando; espera comum antes da checagem não.
+    assert.equal((await r.item(ext)).need.code, "near_due");
+    assert.equal((await r.item(ext)).pending, true);
+    assert.equal((await r.item(plain)).pending, false);
+  } finally {
+    await r.close();
+  }
+});

@@ -512,7 +512,11 @@ function GeneralTreatments({
   return (
     <section className="c-card c-pad">
       <h2>{scopeLabel(scope)}</h2>
-      {q.data ? (
+      {q.data && !Array.isArray(q.data.groups) ? (
+        <p role="alert" className="c-error">
+          Resposta do servidor em versão anterior. Recarregue a página.
+        </p>
+      ) : q.data ? (
         <>
           <p>
             {q.data.pending} precisam de decisão · {q.data.treated} decididas hoje ·{" "}
