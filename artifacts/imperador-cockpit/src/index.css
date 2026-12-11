@@ -785,3 +785,15 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-proj-metric span{color:var(--muted-c);font-size:11px}
 @media(max-width:960px){.c-proj-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.c-stage-filters{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:reduce){.c-stage-col{transition:none}}
+
+/* Imperador V2 · Kanban de tarefas com arraste e modo de foco do tratamento */
+.c-col[data-over=true]{border-color:var(--mint)}
+.c-kcard{position:relative}
+.c-kcard .c-kcard-title{padding-right:30px}
+.c-kgrip{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--quiet);cursor:grab;touch-action:none}
+.c-kgrip:hover{color:var(--ink);background:var(--panel2)}
+.c-kgrip:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+.c-kcard-overlay{border-color:var(--mint);box-shadow:0 12px 30px #000a;cursor:grabbing}
+.c-treatment-layout[data-focus=true]{grid-template-columns:minmax(0,1fr)}
+.c-treatment-layout[data-focus=true] .c-treatment-queue{display:none}
+.c-treatment-focusbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}

@@ -42,6 +42,7 @@ import type {
 } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { TaskBatchReview } from '@/components/task-batch-review';
+import { KanbanDropColumn, KanbanGrip, TaskKanbanDnd } from '@/components/task-kanban-dnd';
 import { completeCmd, reopenCmd, sortQueue, taskWhen } from '@/lib/tasks';
 import { addDays, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
 import { Checkbox, DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, PageHead, Skeleton, TimePicker, priorityLabel, statusLabel } from '@/components/kit';
@@ -456,11 +457,12 @@ export default function Tasks() {
               </>
             )
           ) : (
+            <TaskKanbanDnd tasks={kanbanBase} onMove={setTaskStatus} disabled={pending}>
             <div className="c-kanban">
               {(['inbox', 'open', 'in_progress', 'waiting'] as TaskStatus[]).map((s) => {
                 const col = sortQueue(kanbanBase.filter((t) => t.status === s));
                 return (
-                  <div className="c-col" key={s} data-testid={`column-${s}`}>
+                  <KanbanDropColumn status={s} key={s} data-testid={`column-${s}`}>
                     <div className="c-col-head"><span>{statusLabel[s]}</span><span>{col.length}</span></div>
                     {col.length === 0 && (
                       <div className="c-col-empty">
@@ -474,6 +476,7 @@ export default function Tasks() {
                       const recurring = hasRecurrence(t.id);
                       return (
                         <div className="c-kcard" key={t.id} data-testid={`card-task-${t.id}`}>
+                          <KanbanGrip task={t} disabled={pending} />
                           <button type="button" style={{ textAlign: 'left', background: 'transparent', border: 0, padding: 0, width: '100%' }} onClick={() => setSelectedTaskId(t.id)}>
                             <div className="c-kcard-title">{t.title}</div>
                             <div className="c-taskproject" style={{ marginTop: 4 }}>{projectName(t.projectId)}{t.estimateMinutes ? ` · ${fmtMinutes(t.estimateMinutes)}` : ''}</div>
@@ -509,10 +512,11 @@ export default function Tasks() {
                         </div>
                       );
                     })}
-                  </div>
+                  </KanbanDropColumn>
                 );
               })}
             </div>
+            </TaskKanbanDnd>
           )}
 
           {selecting && selectedIds.length > 0 && (

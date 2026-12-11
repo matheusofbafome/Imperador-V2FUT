@@ -121,6 +121,7 @@ export default function Treatments() {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
+  const [focusMode, setFocusMode] = useState(false);
   const [filter, setFilter] = useState<
     "remaining" | "urgent" | "all" | "treated"
   >("remaining");
@@ -260,6 +261,8 @@ export default function Treatments() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+
+  const draftDirty = Boolean(item && JSON.stringify(notes) !== JSON.stringify(notesOf(item.treatment)));
 
   const stale = Boolean(
     item &&
@@ -839,7 +842,7 @@ export default function Treatments() {
             />
           </section>
 
-          <div className="c-treatment-layout">
+          <div className="c-treatment-layout" data-focus={focusMode}>
             <section
               className="c-card c-pad c-treatment-queue"
               aria-label="Fila de tratamento"
@@ -965,6 +968,30 @@ export default function Treatments() {
                 className="c-treatment-record"
                 aria-label="Prontuário da tarefa"
               >
+                <div className="c-treatment-focusbar" data-testid="treatment-focusbar">
+                  <button
+                    type="button"
+                    className="c-secondary c-sm"
+                    aria-pressed={focusMode}
+                    onClick={() => setFocusMode((v) => !v)}
+                    data-testid="button-treatment-focus-mode"
+                  >
+                    {focusMode ? "Mostrar fila" : "Modo foco"}
+                  </button>
+                  {focusMode && (
+                    <>
+                      <button type="button" className="c-secondary c-sm" disabled={pending || draftDirty || currentIdx <= 0} onClick={() => stepQueue(-1)}>
+                        <ChevronLeft size={12} /> Anterior
+                      </button>
+                      <button type="button" className="c-secondary c-sm" disabled={pending || draftDirty || currentIdx === -1 || currentIdx >= list.length - 1} onClick={() => stepQueue(1)}>
+                        Próxima <ChevronRight size={12} />
+                      </button>
+                      <span className="c-panel-sub" aria-live="polite">
+                        {draftDirty ? "Rascunho com alterações: salve ou conclua o tratamento antes de trocar de tarefa." : "Atalhos: J próxima, K anterior."}
+                      </span>
+                    </>
+                  )}
+                </div>
                 <article className="c-card c-next">
                   <div className="c-next-top">
                     <span className="c-live-dot" />
