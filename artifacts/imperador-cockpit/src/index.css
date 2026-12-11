@@ -736,3 +736,25 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
   }
 }
 
+
+/* Imperador V2 · editor de tarefa em duas colunas (~70/30) */
+.c-drawer-wide{width:min(1120px,96vw)}
+.c-editor-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,3fr);gap:16px;align-items:start}
+.c-editor-main,.c-editor-side{display:grid;gap:16px;min-width:0}
+.c-editor-side{position:sticky;top:0;gap:14px}
+.c-title-input{font-size:20px;font-weight:600;letter-spacing:-.02em;min-height:44px;background:transparent;border-color:transparent;padding-inline:8px}
+.c-title-input:hover{border-color:var(--line)}
+.c-title-input:focus{border-color:var(--mint);background:var(--panel)}
+.c-editor-notes{min-height:140px;resize:vertical}
+.c-editor-block{display:grid;gap:8px;padding:12px 0 0;border-top:1px solid var(--line)}
+.c-editor-block-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.c-editor-block-head h3{display:flex;align-items:center;gap:6px;margin:0;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-c)}
+.c-editor-check{display:flex;align-items:center;gap:10px;min-height:32px;font-size:13px}
+.c-editor-check span{flex:1;min-width:0;overflow-wrap:anywhere}
+.c-editor-check span[data-done=true]{text-decoration:line-through;opacity:.6}
+.c-editor-check small{color:var(--quiet);font-size:11px}
+.c-editor-empty,.c-editor-hint{margin:0;color:var(--muted-c);font-size:12px}
+.c-editor-group{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--line)}
+.c-editor-group>small{color:var(--quiet);font:500 10px var(--mono);letter-spacing:.08em}
+.c-editor-savebar{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;background:linear-gradient(0deg,#0e151d 70%,transparent)}
+@media(max-width:960px){.c-editor-grid{grid-template-columns:minmax(0,1fr)}.c-editor-side{position:static}}

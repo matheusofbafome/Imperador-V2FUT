@@ -777,6 +777,9 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
 
   const checklist = (state?.checklist ?? []).filter((c) => c.taskId === task.id).sort((a, b) => a.position - b.position);
   const activities = (state?.activities ?? []).filter((a) => a.taskId === task.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const checkDone = checklist.filter((c) => c.done).length;
+  const checkPct = checklist.length ? Math.round((checkDone / checklist.length) * 100) : 0;
+  const subtasks = (state?.tasks ?? []).filter((t) => t.parentTaskId === task.id && !t.archivedAt);
   const stages = (state?.stages ?? []).filter((s) => s.projectId === projectId);
   const otherTasks = (state?.tasks ?? []).filter((t) => t.id !== task.id && !t.archivedAt);
   const activeProjects = (state?.projects ?? []).filter((p) => !p.archivedAt);
@@ -811,7 +814,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
             }
           }}
         >
-          <aside className="c-drawer" data-testid="drawer-task">
+          <aside className="c-drawer c-drawer-wide" data-testid="drawer-task">
         <div className="c-modal-head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <small>TAREFA · {statusLabel[task.status].toUpperCase()} · {priorityLabel[task.priority].toUpperCase()}</small>
@@ -850,10 +853,95 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                 <button className="c-secondary c-danger" onClick={async () => { if (await run({ type: 'task.delete', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa excluída.')) onClose(); }}><Trash2 size={13} /> Excluir</button>
               </div>
 
-              <div className="c-card c-pad" style={{ display: 'grid', gap: 14 }}>
-                <Field label="Título *"><input className="c-input" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+              <div className="c-editor-grid" data-testid="task-editor-grid">
+                <div className="c-editor-main c-card c-pad">
+                  <Field label="Título *"><input className="c-input c-title-input" value={title} onChange={(e) => setTitle(e.target.value)} data-testid="input-task-title" /></Field>
 
-                <div className="c-row">
+                  <Field label="Conteúdo e notas"><textarea className="c-input c-editor-notes" maxLength={10000} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+
+                  <section className="c-editor-block" aria-label="Resumo do checklist" data-testid="editor-checklist-summary">
+                    <div className="c-editor-block-head">
+                      <h3><ListChecks size={13} /> Checklist</h3>
+                      <span className="c-panel-sub">{checkDone}/{checklist.length} · {checkPct}%</span>
+                    </div>
+                    <div className="c-progress-lg" role="progressbar" aria-label="Progresso do checklist" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkPct}>
+                      <div className="c-progress" data-tone="mint" style={{ width: `${checkPct}%` }} />
+                    </div>
+                    {checklist.slice(0, 4).map((item) => (
+                      <div className="c-editor-check" key={item.id}>
+                        <button
+                          className="c-check"
+                          data-done={item.done}
+                          aria-label={`${item.done ? 'Desmarcar' : 'Marcar'}: ${item.text}`}
+                          aria-pressed={item.done}
+                          disabled={pending}
+                          onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
+                        ><Check size={11} /></button>
+                        <span data-done={item.done}>{item.text}</span>
+                      </div>
+                    ))}
+                    {checklist.length === 0 && <p className="c-editor-empty">Nenhum item. Abra a aba Checklist para adicionar passos.</p>}
+                    {checklist.length > 4 && <button className="c-tertiary" onClick={() => setDtab('checklist')}>Ver todos os {checklist.length} itens</button>}
+                  </section>
+
+                  <section className="c-editor-block" aria-label="Subtarefas" data-testid="editor-subtasks">
+                    <div className="c-editor-block-head"><h3>Subtarefas</h3><span className="c-panel-sub">{subtasks.filter((t) => t.status === 'completed').length}/{subtasks.length}</span></div>
+                    {subtasks.map((t) => (
+                      <div className="c-editor-check" key={t.id}><span data-done={t.status === 'completed'}>{t.title}</span><small>{statusLabel[t.status]}</small></div>
+                    ))}
+                    {subtasks.length === 0 && <p className="c-editor-empty">Nenhuma subtarefa vinculada.</p>}
+                  </section>
+
+                  {otherTasks.length > 0 && (
+                    <Field label="Dependências (depende de)">
+                      {otherTasks.length > 10 && (
+                        <input
+                          className="c-input"
+                          style={{ marginBottom: 6, minHeight: 30, fontSize: 12 }}
+                          value={depQuery}
+                          onChange={(e) => setDepQuery(e.target.value)}
+                          placeholder="Filtrar pré-requisitos..."
+                        />
+                      )}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {otherTasks
+                          .filter((ot) => depIds.includes(ot.id) || !depQuery.trim() || ot.title.toLowerCase().includes(depQuery.trim().toLowerCase()))
+                          .slice(0, 24)
+                          .map((ot) => {
+                            const active = depIds.includes(ot.id);
+                            return (
+                              <button
+                                key={ot.id}
+                                type="button"
+                                className={active ? 'c-primary c-sm' : 'c-secondary c-sm'}
+                                aria-pressed={active}
+                                onClick={() => setDepIds((prev) => (prev.includes(ot.id) ? prev.filter((x) => x !== ot.id) : [...prev, ot.id]))}
+                              >
+                                {active ? <Check size={11} /> : <Plus size={11} />} {ot.title}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </Field>
+                  )}
+
+                  <section className="c-editor-block" aria-label="Histórico" data-testid="editor-history">
+                    <div className="c-editor-block-head"><h3><MessageSquarePlus size={13} /> Histórico</h3><span className="c-panel-sub">{activities.length}</span></div>
+                    {activities.slice(0, 3).map((a) => (
+                      <div className="c-editor-check" key={a.id}><span>{a.kind === 'complete' ? 'Conclusão' : 'Avanço'} · {a.note || 'Sem observação'}</span><small>{fmtDateTime(a.createdAt)}</small></div>
+                    ))}
+                    {activities.length === 0 && <p className="c-editor-empty">Nenhum registro ainda.</p>}
+                    {activities.length > 3 && <button className="c-tertiary" onClick={() => setDtab('progress')}>Ver histórico completo</button>}
+                  </section>
+                </div>
+
+                <aside className="c-editor-side c-card c-pad" aria-label="Propriedades da tarefa" data-testid="editor-properties">
+                  <Field label="Situação">
+                    <DarkSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} />
+                  </Field>
+                  {status === 'waiting' && (
+                    <Field label="Motivo de aguardando"><input className="c-input" value={waitingReason} onChange={(e) => setWaitingReason(e.target.value)} placeholder="De quem ou do que depende?" /></Field>
+                  )}
                   <Field label="Projeto">
                     <DarkSelect
                       value={projectId}
@@ -869,89 +957,54 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       options={[{ value: '', label: 'Sem etapa' }, ...stages.map((s) => ({ value: s.id, label: s.name }))]}
                     />
                   </Field>
-                </div>
+                  <div className="c-row">
+                    <Field label="Prioridade">
+                      <DarkSelect value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={priorityOptions} />
+                    </Field>
+                    <Field label="Duração (min)">
+                      <input className="c-input" type="number" min={1} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="30" />
+                    </Field>
+                  </div>
 
-                <div className="c-row3">
-                  <Field label="Situação">
-                    <DarkSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} />
-                  </Field>
-                  <Field label="Prioridade">
-                    <DarkSelect value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={priorityOptions} />
-                  </Field>
-                  <Field label="Estimativa (min)">
-                    <input className="c-input" type="number" min={1} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="30" />
-                  </Field>
-                </div>
-
-                {status === 'waiting' && (
-                  <Field label="Motivo de aguardando"><input className="c-input" value={waitingReason} onChange={(e) => setWaitingReason(e.target.value)} placeholder="De quem ou do que depende?" /></Field>
-                )}
-
-                <div className="c-row">
-                  <Field label="Data planejada"><DatePicker value={plannedDate} onChange={setPlannedDate} /></Field>
-                  <Field label="Horário planejado"><TimePicker value={plannedTime} onChange={setPlannedTime} /></Field>
-                </div>
-
-                <div className="c-row3">
-                  <Field label="Prazo"><DatePicker value={dueDate} onChange={setDueDate} /></Field>
-                  <Field label="Horário do prazo"><TimePicker value={dueTime} onChange={setDueTime} /></Field>
-                  <Field label="Natureza do prazo">
-                    <DarkSelect value={dueKind} onChange={(v) => setDueKind(v as TaskDueKind)} options={dueKindOptions} />
-                  </Field>
-                </div>
-
-                {dueKind === 'external' && (
-                  <Field label="Origem do prazo externo"><input className="c-input" value={dueSource} onChange={(e) => setDueSource(e.target.value)} placeholder="Ex.: Cliente, prova, boleto, contrato" /></Field>
-                )}
-
-                <Checkbox checked={flexible} onChange={setFlexible} label="Planejamento flexível (pode ser remanejado pelo planejador do dia)" />
-
-                <Field label="Tarefa principal (subtarefa de)">
-                  <DarkSelect
-                    value={parentTaskId}
-                    onChange={setParentTaskId}
-                    options={[{ value: '', label: 'Nenhuma' }, ...otherTasks.map((t) => ({ value: t.id, label: t.title }))]}
-                  />
-                </Field>
-
-                <Field label="Observações de contexto"><textarea className="c-input" maxLength={10000} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
-                {otherTasks.length > 0 && (
-                  <Field label="Pré-requisitos (depende de)">
-                    {otherTasks.length > 10 && (
-                      <input
-                        className="c-input"
-                        style={{ marginBottom: 6, minHeight: 30, fontSize: 12 }}
-                        value={depQuery}
-                        onChange={(e) => setDepQuery(e.target.value)}
-                        placeholder="Filtrar pré-requisitos..."
-                      />
-                    )}
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {otherTasks
-                        .filter((ot) => depIds.includes(ot.id) || !depQuery.trim() || ot.title.toLowerCase().includes(depQuery.trim().toLowerCase()))
-                        .slice(0, 24)
-                        .map((ot) => {
-                          const active = depIds.includes(ot.id);
-                          return (
-                            <button
-                              key={ot.id}
-                              type="button"
-                              className={active ? 'c-primary c-sm' : 'c-secondary c-sm'}
-                              onClick={() => setDepIds((prev) => (prev.includes(ot.id) ? prev.filter((x) => x !== ot.id) : [...prev, ot.id]))}
-                            >
-                              {active ? <Check size={11} /> : <Plus size={11} />} {ot.title}
-                            </button>
-                          );
-                        })}
+                  <div className="c-editor-group" role="group" aria-label="Planejamento interno">
+                    <small>PLANEJADO (interno)</small>
+                    <div className="c-row">
+                      <Field label="Data planejada"><DatePicker value={plannedDate} onChange={setPlannedDate} /></Field>
+                      <Field label="Horário"><TimePicker value={plannedTime} onChange={setPlannedTime} /></Field>
                     </div>
-                  </Field>
-                )}
+                    <Checkbox checked={flexible} onChange={setFlexible} label="Planejamento flexível" />
+                  </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 4 }}>
-                  <button className="c-primary" disabled={pending || !title.trim()} onClick={() => void saveAll()} data-testid="button-save-task-details">
-                    <Save size={13} /> Salvar tarefa
-                  </button>
-                </div>
+                  <div className="c-editor-group" role="group" aria-label="Prazo">
+                    <small>PRAZO (compromisso externo ou meta)</small>
+                    <div className="c-row">
+                      <Field label="Prazo"><DatePicker value={dueDate} onChange={setDueDate} /></Field>
+                      <Field label="Horário do prazo"><TimePicker value={dueTime} onChange={setDueTime} /></Field>
+                    </div>
+                    <Field label="Natureza do prazo">
+                      <DarkSelect value={dueKind} onChange={(v) => setDueKind(v as TaskDueKind)} options={dueKindOptions} />
+                    </Field>
+                    {dueKind === 'external' && (
+                      <Field label="Origem do prazo externo"><input className="c-input" value={dueSource} onChange={(e) => setDueSource(e.target.value)} placeholder="Ex.: Cliente, prova, boleto, contrato" /></Field>
+                    )}
+                  </div>
+
+                  <Field label="Tarefa principal (subtarefa de)">
+                    <DarkSelect
+                      value={parentTaskId}
+                      onChange={setParentTaskId}
+                      options={[{ value: '', label: 'Nenhuma' }, ...otherTasks.map((t) => ({ value: t.id, label: t.title }))]}
+                    />
+                  </Field>
+                  <p className="c-editor-hint">Recorrência: aba Recorrência.</p>
+                </aside>
+              </div>
+
+              <div className="c-editor-savebar">
+                <span className="c-panel-sub" aria-live="polite">{pending ? 'Salvando…' : 'Alterações só são confirmadas após salvar.'}</span>
+                <button className="c-primary" disabled={pending || !title.trim()} onClick={() => void saveAll()} data-testid="button-save-task-details">
+                  <Save size={13} /> Salvar tarefa
+                </button>
               </div>
             </>
           )}
