@@ -4,6 +4,8 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
   BookmarkPlus,
   CalendarDays,
   Check,
@@ -24,6 +26,7 @@ import {
 } from 'lucide-react';
 import type {
   Project,
+  Task,
   ProjectLifecycle,
   ProjectRelationStrength,
   ProjectRelationType,
@@ -32,7 +35,7 @@ import type {
 } from '@imperador/contracts';
 import { useV1 } from '@/lib/v1-context';
 import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
-import { completeCmd, projectProgress, reopenCmd } from '@/lib/tasks';
+import { completeCmd, projectProgress, reopenCmd, stageExecutionStats } from '@/lib/tasks';
 import { fmtDate, fmtDateTime } from '@/lib/v1-api';
 import { DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, MonthPicker, PageHead, Skeleton, Stat, priorityLabel, statusLabel, tones } from '@/components/kit';
 
@@ -404,6 +407,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const [draftError, setDraftError] = useState('');
   const [reloadDraft, setReloadDraft] = useState(0);
   const editAttempt = useRef<{ payload: string; id: string } | null>(null);
+  const taskCreateAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [dtab, setDtab] = useState<'overview' | 'structure' | 'tasks' | 'relations'>('overview');
   const returnFocusRef = useRef<HTMLElement | null>(
     document.activeElement instanceof HTMLElement && document.activeElement !== document.body
@@ -656,7 +660,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   <span className="c-panel-sub">{stages.length} etapas</span>
                 </div>
                 <div className="c-list">
-                  {stages.map((s) => (
+                  {stages.map((s, stageIndex) => (
                     <div className="c-item" key={s.id}>
                       <span className="c-tone-dot" data-tone="sky" />
                       {editingStageId === s.id ? (
@@ -671,9 +675,25 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                         <>
                           <div className="c-item-main">
                             <div className="c-item-title">{s.name}</div>
-                            <div className="c-item-sub">{tasks.filter((t) => t.stageId === s.id).length} tarefas vinculadas</div>
+                            {(() => {
+                              const st = stageExecutionStats(tasks, s.id, stages);
+                              const stageTasks = tasks.filter((t) => t.stageId === s.id && t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt);
+                              const blocked = stageTasks.filter((t) => isBlocked(t)).length;
+                              return (
+                                <>
+                                  <div className="c-item-sub" data-testid={`stage-progress-${s.id}`}>
+                                    {st.total === 0 ? 'Etapa sem tarefas · não é concluída automaticamente' : `${st.done}/${st.total} concluídas · ${st.open} pendentes${blocked ? ` · ${blocked} bloqueada(s)` : ''}`}
+                                  </div>
+                                  <div className="c-progress-lg" role="progressbar" aria-label={`Progresso da etapa ${s.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct}>
+                                    <div className="c-progress" data-tone="sky" style={{ width: `${st.pct}%` }} />
+                                  </div>
+                                </>
+                              );
+                            })()}
                           </div>
                           <div className="c-item-actions">
+                            <button className="c-secondary c-sm" disabled={pending || stageIndex === 0} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex - 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para cima`}><ArrowUp size={11} /></button>
+                            <button className="c-secondary c-sm" disabled={pending || stageIndex === stages.length - 1} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex + 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para baixo`}><ArrowDown size={11} /></button>
                             <button className="c-secondary c-sm" onClick={() => { setEditingStageId(s.id); setEditingStageName(s.name); }} aria-label="Renomear etapa"><Pencil size={11} /></button>
                             <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'stage.delete', scope, stageId: s.id, expectedVersion: s.version, destinationStageId: null }, 'Etapa removida.')} aria-label="Remover etapa"><Trash2 size={11} /></button>
                           </div>
@@ -789,19 +809,15 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     className="c-primary"
                     disabled={!taskForm.title.trim() || pending}
                     onClick={async () => {
-                      const r = await run({
-                        type: 'task.create',
-                        scope,
-                        projectId: project.id,
-                        title: taskForm.title.trim(),
-                        priority: taskForm.priority,
-                        dueDate: taskForm.dueDate || null,
-                        estimateMinutes: taskForm.estimate ? Number(taskForm.estimate) : null,
-                      }, 'Tarefa criada no projeto.');
-                      if (r && taskForm.stageId) {
-                        await run({ type: 'task.stage', scope, taskId: r.receipt.entityId, expectedVersion: 1, stageId: taskForm.stageId }, 'Etapa atribuída.');
+                      // Uma única operação atômica: tarefa, projeto e etapa são gravados juntos ou não são gravados.
+                      const draft = { title: taskForm.title.trim(), projectId: project.id, stageId: taskForm.stageId || null, priority: taskForm.priority, inbox: false, dueDate: taskForm.dueDate || null, dueTime: null, dueKind: 'unspecified', dueSource: '', plannedDate: null, plannedTime: null, planningFlexible: false, estimateMinutes: taskForm.estimate ? Number(taskForm.estimate) : null, parentTaskId: null, dependencyIds: [] as string[], checklist: [] as { text: string; required: boolean }[], notes: '' };
+                      const payload = JSON.stringify([project.scope, draft]);
+                      if (taskCreateAttempt.current?.payload !== payload) taskCreateAttempt.current = { payload, id: crypto.randomUUID() };
+                      const r = await post<{ item: Task }>(`/api/v1/tasks/editor/create?scope=${project.scope}`, { operationId: taskCreateAttempt.current!.id, draft }, 'Tarefa criada no projeto.');
+                      if (r) {
+                        taskCreateAttempt.current = null;
+                        setTaskForm({ title: '', stageId: '', priority: 'normal', dueDate: '', estimate: '' });
                       }
-                      if (r) setTaskForm({ title: '', stageId: '', priority: 'normal', dueDate: '', estimate: '' });
                     }}
                     data-testid="button-add-project-task"
                   >
