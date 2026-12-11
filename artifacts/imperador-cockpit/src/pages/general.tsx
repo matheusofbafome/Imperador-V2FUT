@@ -494,7 +494,7 @@ function GeneralCalendar({ open }: { open: OpenRecord }) {
                 <div className="c-item-sub">
                   {fmtDate(item.date)} {item.time ?? "sem horário"} ·{" "}
                   {item.minutes !== null
-                    ? `${fmtMinutes(item.minutes)} · `
+                    ? `${item.minutes === 0 && item.kind === "focus" ? "menos de 1 min" : fmtMinutes(item.minutes)} · `
                     : withoutDuration.has(item.kind)
                       ? ""
                       : "duração não informada · "}

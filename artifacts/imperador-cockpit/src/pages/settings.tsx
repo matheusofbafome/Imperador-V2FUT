@@ -68,7 +68,7 @@ export default function Settings() {
                 <Field label="Reserva de trabalho (min)"><input className="c-input" type="number" min={0} value={p.workMinutes} onChange={(e) => setP({ ...p, workMinutes: Number(e.target.value) })} data-testid="input-work-minutes" /></Field>
                 <Field label="Pausas (min)"><input className="c-input" type="number" min={0} value={p.breakMinutes ?? ''} placeholder="Desconhecido" onChange={(e) => setP({ ...p, breakMinutes: e.target.value === '' ? null : Number(e.target.value) })} data-testid="input-break-minutes" /></Field>
               </div>
-              <Field label="Fuso"><input className="c-input" value={p.timezone} onChange={(e) => setP({ ...p, timezone: e.target.value })} data-testid="input-policy-timezone" /></Field>
+              <Field label="Fuso operacional (planejamento e prazos)"><input className="c-input" value={p.timezone} onChange={(e) => setP({ ...p, timezone: e.target.value })} data-testid="input-policy-timezone" /></Field>
               <div>
                 <div className="c-panel-sub" style={{ marginBottom: 6 }}>Dias de descanso</div>
                 <div className="c-filter" style={{ width: 'fit-content' }}>
@@ -90,7 +90,7 @@ export default function Settings() {
           {own.isLoading ? <Skeleton rows={3} h={36} /> : own.isError ? <ErrorState error={own.error} onRetry={() => own.refetch()} /> : (
             <div style={{ display: 'grid', gap: 12 }}>
               <Field label="Nome de exibição"><input className="c-input" value={o.displayName} placeholder={own.data?.ownerName} onChange={(e) => setO({ ...o, displayName: e.target.value })} data-testid="input-display-name" /></Field>
-              <Field label="Fuso de apresentação"><input className="c-input" value={o.timeZone} onChange={(e) => setO({ ...o, timeZone: e.target.value })} data-testid="input-timezone" /></Field>
+              <Field label="Fuso de apresentação (como datas e horas são exibidas)"><input className="c-input" value={o.timeZone} onChange={(e) => setO({ ...o, timeZone: e.target.value })} data-testid="input-timezone" /></Field>
               <Checkbox checked={o.hideFinanceValues} onChange={(v) => setO({ ...o, hideFinanceValues: v })} label="Ocultar valores financeiros em telas compartilhadas" testId="checkbox-hide-finance" />
               <button className="c-primary" disabled={pending || !own.data} onClick={() => own.data && void run({ type: 'settings.update', scope, expectedVersion: own.data.version, ...o }, 'Preferências salvas.')} data-testid="button-save-settings">Salvar preferências</button>
               <div className="c-kv"><span>Canal de avisos: interface</span><b>Ativo</b></div>
@@ -145,7 +145,7 @@ export default function Settings() {
             <ol style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 8, fontSize: 12.5, color: '#bfd0d8', lineHeight: 1.55 }}>
               <li>Para conectar fora do Replit, use a URL HTTPS publicada. Uma URL de desenvolvimento privada não é acessível pelo ChatGPT sem autorização externa do Replit.</li>
               <li>No ChatGPT, abra <b>Configurações → Apps e Conectores → Criar conector MCP</b>.</li>
-              <li>Cole a <b>URL do servidor MCP</b> (<span className="c-mono">/api/mcp</span>).</li>
+              <li>Cole a <b>URL do servidor MCP</b> (<span className="c-mono">{account?.mcpPath ?? "/api/mcp"}</span>, a mesma do campo ao lado).</li>
               <li>Em Autenticação, escolha <b>OAuth com registro dinâmico (DCR)</b>, conclua a autorização do Imperador e confirme o acesso solicitado.</li>
               <li>Confira os âmbitos e permissões da credencial no painel de agentes acima. O acesso ao desenvolvimento de cada projeto depende também do consentimento desse projeto.</li>
               <li>O conector só executa operações permitidas pela credencial. Para encerrar o acesso imediatamente, revogue a credencial no painel acima.</li>

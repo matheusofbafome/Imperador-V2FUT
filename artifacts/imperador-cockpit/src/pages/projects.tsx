@@ -545,6 +545,9 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 <div className="c-progress-lg"><div className="c-progress" style={{ width: `${pr.pct}%` }} /></div>
                 <div className="c-action-bar" style={{ marginTop: 12 }}>
                   <Link className="c-primary" href={`/projetos/${project.id}/desenvolvimento`}>Abrir execução do projeto</Link>
+                  <details className="c-more c-row-menu" data-testid="menu-project-actions">
+                    <summary aria-label="Mais ações do projeto">Mais ações</summary>
+                    <div className="c-row-menu-list">
                   {!project.archivedAt && project.lifecycle !== 'completed' && (
                     <button className="c-secondary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
                       <CheckCircle2 size={13} /> Concluir projeto
@@ -570,6 +573,8 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   <button className="c-secondary c-danger" onClick={() => { setDiscardConfirm(''); setDiscardOpen(true); }} data-testid="button-discard-project">
                     <Trash2 size={13} /> Descartar
                   </button>
+                    </div>
+                  </details>
                 </div>
               </div>
 
@@ -739,15 +744,19 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                             status: m.status === 'achieved' ? 'pending' : 'achieved',
                           }, m.status === 'achieved' ? 'Marco reaberto.' : 'Marco atingido.')}
                           data-testid={`button-toggle-milestone-${m.id}`}
+                          aria-label={m.status === 'achieved' ? `Reabrir marco ${m.title}` : `Marcar marco ${m.title} como atingido`}
                         >
                           {m.status === 'achieved' ? <><RotateCcw size={11} /> Reabrir</> : <><Check size={11} /> Atingido</>}
                         </button>
-                        <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'milestone.delete', scope, milestoneId: m.id, expectedVersion: m.version }, 'Marco removido.')} aria-label="Remover marco"><Trash2 size={11} /></button>
+                        <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'milestone.delete', scope, milestoneId: m.id, expectedVersion: m.version }, 'Marco removido.')} aria-label={`Remover marco ${m.title}`}><Trash2 size={11} /></button>
                       </div>
-                      <div className="c-row" style={{ marginTop: 8 }}>
+                      <details className="c-more" style={{ marginTop: 8 }} open={m.status !== 'achieved' && !(m.criteria && m.evidence)} data-testid={`details-milestone-${m.id}`}>
+                      <summary>Critério e evidência{m.status === 'achieved' ? ' (registrados)' : m.criteria && m.evidence ? ' (preenchidos)' : ' (obrigatórios para atingir)'}</summary>
+                      <div className="c-row">
                         <input
                           className="c-input"
                           style={{ minHeight: 30, fontSize: 12 }}
+                          aria-label={`Critério do marco ${m.title}`}
                           value={msCriteria[m.id] ?? m.criteria}
                           onChange={(e) => setMsCriteria({ ...msCriteria, [m.id]: e.target.value })}
                           placeholder="Critério verificável do marco (obrigatório para atingir)"
@@ -758,8 +767,10 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                           value={msEvidence[m.id] ?? m.evidence}
                           onChange={(e) => setMsEvidence({ ...msEvidence, [m.id]: e.target.value })}
                           placeholder="Evidência de conclusão do marco (obrigatória para atingir)"
+                          aria-label={`Evidência do marco ${m.title}`}
                         />
                       </div>
+                      </details>
                     </div>
                   ))}
                   <div className="c-card c-pad" style={{ background: '#0c131a', display: 'grid', gap: 8, marginTop: 4 }}>
@@ -908,6 +919,9 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       ]}
                     />
                   </div>
+                  <p className="c-panel-sub" style={{ margin: 0 }}>
+                    Força vale só para "Depende de": Obrigatória impede concluir tarefas deste projeto enquanto o projeto escolhido não for resolvido; Recomendada apenas avisa. Os outros tipos são sempre recomendados.
+                  </p>
                   <button className="c-primary" disabled={!relTarget || pending} onClick={async () => {
                     if (await run({ type: 'project.relation.create', scope, projectId: project.id, expectedVersion: project.version, toProjectId: relTarget, relationType: relType, strength: relStrength }, 'Relação criada.')) {
                       setRelTarget('');

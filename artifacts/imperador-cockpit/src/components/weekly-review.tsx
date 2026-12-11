@@ -371,6 +371,12 @@ export function WeeklyReviewPanel() {
                 efetivo aparece separadamente acima; não reconstruímos uma
                 ocupação histórica.
               </p>
+              {data.capacity.length > 0 && data.capacity.every((d) => d.state === "unconfigured") ? (
+                <p className="c-note" data-testid="weekly-capacity-unconfigured">
+                  Capacidade indisponível nos {data.capacity.length} dias: a política de programação ainda não foi confirmada.{" "}
+                  <Link href="/configuracoes">Ajustar em Configurações</Link>
+                </p>
+              ) : (
               <div className="c-list">
                 {data.capacity.map((day) => (
                   <div className="c-item" key={day.day}>
@@ -387,6 +393,7 @@ export function WeeklyReviewPanel() {
                   </div>
                 ))}
               </div>
+              )}
             </section>
             <section className="c-card c-pad c-section">
               <div className="c-panel-title">

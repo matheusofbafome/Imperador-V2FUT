@@ -406,6 +406,7 @@ export function PortabilityPanel() {
                 </div>
               ))}
             </div>
+            {trash.data.total > 25 && (
             <div className="c-row" style={{ marginTop: 12 }}>
               <button
                 className="c-secondary"
@@ -426,6 +427,7 @@ export function PortabilityPanel() {
                 Próxima
               </button>
             </div>
+            )}
           </>
         )}
         {restore && (

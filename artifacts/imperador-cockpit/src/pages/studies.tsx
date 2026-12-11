@@ -18,6 +18,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Timer,
+  Pencil,
 } from 'lucide-react';
 import type {
   CurriculumActivity,
@@ -120,6 +121,7 @@ function StudiesInner() {
 
   // Modals
   const [subjectModal, setSubjectModal] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<StudySubject | null>(null);
   const [subForm, setSubForm] = useState({ name: '', objective: '', tags: '' });
 
   const [scheduleLessonModal, setScheduleLessonModal] = useState(false);
@@ -215,12 +217,15 @@ function StudiesInner() {
     clearFormError('subject');
     const tags = subForm.tags.split(',').map((t) => t.trim()).filter(Boolean);
     const r = await run(
-      { type: 'subject.create', scope, name: subForm.name.trim(), objective: subForm.objective.trim(), ...(tags.length ? { tags } : {}) } as never,
-      'Matéria cadastrada.',
+      (editingSubject
+        ? { type: 'subject.update', scope, subjectId: editingSubject.id, expectedVersion: editingSubject.version, name: subForm.name.trim(), objective: subForm.objective.trim(), tags }
+        : { type: 'subject.create', scope, name: subForm.name.trim(), objective: subForm.objective.trim(), ...(tags.length ? { tags } : {}) }) as never,
+      editingSubject ? 'Matéria atualizada.' : 'Matéria cadastrada.',
       { onError: formErrorHandler('subject') },
     );
     if (r) {
       setSubjectModal(false);
+      setEditingSubject(null);
       setSubForm({ name: '', objective: '', tags: '' });
     }
   };
@@ -635,6 +640,15 @@ function StudiesInner() {
                     <strong style={{ flex: 1, fontSize: 14 }}>{s.name}</strong>
                     <button
                       className="c-iconbtn"
+                      title="Editar nome e objetivo"
+                      aria-label={`Editar matéria ${s.name}`}
+                      onClick={() => { setEditingSubject(s); setSubForm({ name: s.name, objective: s.objective, tags: s.tags.join(', ') }); setSubjectModal(true); }}
+                      data-testid={`button-edit-subject-${s.id}`}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      className="c-iconbtn"
                       title="Arquivar matéria"
                       aria-label={`Arquivar matéria ${s.name}`}
                       onClick={() => void run({ type: 'subject.archive', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria arquivada.')}
@@ -781,10 +795,10 @@ function StudiesInner() {
       {/* Modal: Nova Matéria */}
       <Modal
         open={subjectModal}
-        onClose={() => setSubjectModal(false)}
+        onClose={() => { setSubjectModal(false); setEditingSubject(null); setSubForm({ name: '', objective: '', tags: '' }); }}
         kicker="Estudos · Matéria"
-        title="Cadastrar nova matéria"
-        footer={<><button className="c-secondary" onClick={() => setSubjectModal(false)}>Cancelar</button><button className="c-primary" disabled={!subForm.name.trim() || pending} onClick={createSubject} data-testid="button-submit-subject">Salvar matéria</button></>}
+        title={editingSubject ? 'Editar matéria' : 'Cadastrar nova matéria'}
+        footer={<><button className="c-secondary" onClick={() => { setSubjectModal(false); setEditingSubject(null); setSubForm({ name: '', objective: '', tags: '' }); }}>Cancelar</button><button className="c-primary" disabled={!subForm.name.trim() || pending} onClick={createSubject} data-testid="button-submit-subject">Salvar matéria</button></>}
       >
         <Field label="Nome da matéria *"><input className="c-input" autoFocus value={subForm.name} onChange={(e) => setSubForm({ ...subForm, name: e.target.value })} placeholder="Ex.: Direito Constitucional, Cálculo II, Inglês B2" data-testid="input-subject-name" /></Field>
         <Field label="Objetivo de estudo"><textarea className="c-input" value={subForm.objective} onChange={(e) => setSubForm({ ...subForm, objective: e.target.value })} placeholder="O que você quer dominar ou qual prova está preparando?" data-testid="input-subject-objective" /></Field>

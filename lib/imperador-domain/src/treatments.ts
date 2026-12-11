@@ -12,6 +12,15 @@ import {
   record,
   text,
 } from "./index";
+const noteLabels: Record<string, string> = {
+  decision: "Decisão",
+  nextStep: "Próximo passo",
+  observation: "Observações",
+  blockers: "Bloqueios observados",
+  evidence: "Evidências",
+  result: "Resultado da revisão",
+};
+
 export const isTreatment = (c: { type: string }): c is TreatmentCommand =>
   c.type === "treatment.save";
 export function parseTreatmentCommand(value: unknown): TreatmentCommand | null {
@@ -55,7 +64,7 @@ export function parseTreatmentCommand(value: unknown): TreatmentCommand | null {
   if (reviewOn && reviewOn < date)
     throw new DomainError("VALIDATION_ERROR", "A data para rever não pode ser anterior ao dia do tratamento.");
   const notes = Object.fromEntries(
-    Object.entries(n).filter(([k]) => k !== "reviewOn").map(([k, v]) => [k, text(v, k, 4000, false)]),
+    Object.entries(n).filter(([k]) => k !== "reviewOn").map(([k, v]) => [k, text(v, noteLabels[k] ?? k, 4000, false)]),
   ) as unknown as TreatmentNotes;
   notes.reviewOn = reviewOn ?? "";
   for (const key of [

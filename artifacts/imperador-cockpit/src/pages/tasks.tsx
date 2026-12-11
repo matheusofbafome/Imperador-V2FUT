@@ -64,6 +64,7 @@ export default function Tasks() {
   const search = useSearch();
   const [, navigate] = useLocation();
   const [view, setView] = useState<'list' | 'kanban' | 'followups'>('list');
+  const [newFollowupSignal, setNewFollowupSignal] = useState(0);
   const [collection, setCollection] = useState<'all' | 'standalone' | 'project'>('all');
   const [status, setStatus] = useState<TaskStatus | 'open_all' | 'archived'>('open_all');
   const [projectFilter, setProjectFilter] = useState('');
@@ -269,9 +270,15 @@ export default function Tasks() {
         <button className="c-secondary" aria-pressed={selecting} onClick={() => { setSelecting((s) => !s); setSelectedIds([]); }} data-testid="button-toggle-batch">
           <CheckSquare size={13} /> {selecting ? 'Sair da seleção' : 'Selecionar em lote'}
         </button>
-        <button className={view === 'followups' ? 'c-secondary' : 'c-primary'} onClick={() => setCreating(true)} data-testid="button-new-task">
-          <Plus size={14} /> Nova tarefa
-        </button>
+        {view === 'followups' ? (
+          <button className="c-primary" onClick={() => setNewFollowupSignal((n) => n + 1)} data-testid="button-header-new-followup">
+            <Plus size={14} /> Novo acompanhamento
+          </button>
+        ) : (
+          <button className="c-primary" onClick={() => setCreating(true)} data-testid="button-new-task">
+            <Plus size={14} /> Nova tarefa
+          </button>
+        )}
       </PageHead>
 
       <div className="c-tabs">
@@ -281,7 +288,7 @@ export default function Tasks() {
       </div>
 
       {view === 'followups' ? (
-        <Followups />
+        <Followups newSignal={newFollowupSignal} />
       ) : (
         <>
           {savedViews.length > 0 && (
@@ -1210,9 +1217,12 @@ const followupActionLabel: Record<FollowupCheckAction, string> = {
   resolve: 'Resolver assunto',
 };
 
-function Followups() {
+function Followups({ newSignal = 0 }: { newSignal?: number }) {
   const { scope, state, run, pending } = useV1();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (newSignal > 0) setOpen(true);
+  }, [newSignal]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'open' | 'active' | 'paused' | 'resolved' | 'all'>('open');
   const [q, setQ] = useState('');

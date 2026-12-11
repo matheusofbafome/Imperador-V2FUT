@@ -198,7 +198,13 @@ export default function Home() {
           )}
 
           {(dayAttention.length > 0 || dayBlocked.length > 0 || dayConflicts.length > 0) && (
-            <section className="c-card c-pad c-home-signals" style={{ marginBottom: 18, display: 'grid', gap: 14 }} data-testid="card-operational-signals">
+            <details className="c-card c-pad c-home-signals c-more-card" style={{ marginBottom: 18, display: 'grid', gap: 14 }} open={dayConflicts.length > 0} data-testid="card-operational-signals">
+              <summary>
+                <AlertTriangle size={13} color="var(--gold)" /> Atenção do dia
+                <span className="c-panel-sub">
+                  {[dayConflicts.length ? `${dayConflicts.length} conflito(s)` : '', dayAttention.length ? `${dayAttention.length} atraso(s)/ponto(s)` : '', dayBlocked.length ? `${dayBlocked.length} bloqueada(s)` : ''].filter(Boolean).join(' · ')}
+                </span>
+              </summary>
               {dayConflicts.length > 0 && (
                 <div>
                   <div className="c-panel-title" style={{ marginBottom: 8 }}>
@@ -258,7 +264,7 @@ export default function Home() {
                   </div>
                 </div>
               )}
-            </section>
+            </details>
           )}
 
           <div className="c-panel-title c-home-queue">

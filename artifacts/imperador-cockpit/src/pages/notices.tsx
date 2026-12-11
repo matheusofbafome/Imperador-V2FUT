@@ -116,9 +116,12 @@ export default function Notices() {
             ? ` · adiado até ${fmtDateTime(n.snoozedUntil)}`
             : ""}
         </div>
-        {!!n.reasons?.length && (
-          <p className="c-item-sub">{n.status === "resolved" ? "Motivo original: " : ""}{n.reasons.join(" · ")}</p>
-        )}
+        {(() => {
+          const reasons = (n.reasons ?? []).filter((r) => r && !(n.body ?? "").includes(r) && !n.title.includes(r));
+          return reasons.length > 0 ? (
+            <p className="c-item-sub">{n.status === "resolved" ? "Motivo original: " : ""}{reasons.join(" · ")}</p>
+          ) : null;
+        })()}
         {n.status === "resolved" && (
           <p className="c-item-sub">
             A condição de origem deixou de estar presente.
