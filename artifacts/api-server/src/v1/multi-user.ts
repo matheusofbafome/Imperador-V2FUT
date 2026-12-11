@@ -422,7 +422,7 @@ export async function createMultiUserManager({
           database: {
             ...baseDatabase,
             schema: tenantSchemaName(account.tenant_id),
-            poolMax: Math.min(baseDatabase.poolMax, 6),
+            poolMax: Math.min(baseDatabase.poolMax, 2),
           },
           serialization: 'database',
           instanceLock: 'none',

@@ -481,10 +481,18 @@ export async function createStore({
     const database = db;
     let tail: Promise<unknown> = Promise.resolve();
     let closing: Promise<void> | undefined;
+    const pendingReads = new Set<Promise<unknown>>();
     const queue = <T>(work: () => Promise<T>): Promise<T> => {
       if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
       const result = tail.then(work);
       tail = result.catch(() => undefined);
+      return result;
+    };
+    const trackRead = <T>(work: () => Promise<T>): Promise<T> => {
+      if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
+      const result = Promise.resolve().then(work);
+      pendingReads.add(result);
+      void result.finally(() => pendingReads.delete(result)).catch(() => undefined);
       return result;
     };
     const authorize = (ownerId: string) => {
@@ -495,12 +503,12 @@ export async function createStore({
     // PostgreSQL MVCC allows concurrent read-only snapshots without contending on the write advisory lock or in-process queue.
     const readTx = <T>(work: (tx: Transaction) => Promise<T>): Promise<T> => {
       if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
-      if (storageKind === 'postgres') return rawDatabase.transaction(work);
+      if (storageKind === 'postgres') return trackRead(() => rawDatabase.transaction(work));
       return queue(() => database.transaction(work));
     };
     const readQuery = <T>(work: () => Promise<T>): Promise<T> => {
       if (closing) return Promise.reject(new Error('O banco local está encerrando.'));
-      if (storageKind === 'postgres') return work();
+      if (storageKind === 'postgres') return trackRead(work);
       return queue(work);
     };
     const api: Store = {
@@ -953,14 +961,13 @@ export async function createStore({
         return queue(() => database.transaction(work));
       },
       getMutationAudit(ownerId, scope, after = 0, limit = 50) {
-        return queue(async () => {
+        return readTx(async (tx) => {
           authorize(ownerId);
           const checked = parseScope(scope);
           integer(after, 'Cursor');
           integer(limit, 'Limite', 1);
           if (limit > 100) throw new DomainError('VALIDATION_ERROR', 'Limite de auditoria inválido.');
-          return database.transaction(async (tx) => {
-            const rows = await tx.query<{
+          const rows = await tx.query<{
               operationId: string;
               targetType: string;
               entityId: string;
@@ -984,33 +991,32 @@ export async function createStore({
                ORDER BY r.revision DESC, a.operation_id DESC LIMIT $4`,
               [ownerId, checked, after, limit + 1],
             );
-            const items = rows.rows.slice(0, limit).map((row) => {
-              const sensitive = SENSITIVE_AUDIT_TARGETS.has(row.targetType);
-              const meta = extractAuditMeta(row.beforeState, row.afterState, row.operationId);
-              return {
-                operationId: row.operationId,
-                correlationId: meta.correlationId,
-                targetType: row.targetType,
-                entityId: row.entityId,
-                commandType: row.commandType,
-                eventType: row.eventType,
-                revision: row.revision,
-                beforeVersion: meta.beforeVersion,
-                afterVersion: meta.afterVersion,
-                occurredAt: iso(row.occurredAt),
-                source: row.source,
-                actorId: row.actorId,
-                outcome: meta.outcome,
-                projectId: row.projectId,
-                changedFields: diffAudit(row.beforeState, row.afterState, sensitive),
-                sensitive,
-              };
-            });
+          const items = rows.rows.slice(0, limit).map((row) => {
+            const sensitive = SENSITIVE_AUDIT_TARGETS.has(row.targetType);
+            const meta = extractAuditMeta(row.beforeState, row.afterState, row.operationId);
             return {
-              items,
-              nextCursor: rows.rows.length > limit ? items.at(-1)!.revision : null,
+              operationId: row.operationId,
+              correlationId: meta.correlationId,
+              targetType: row.targetType,
+              entityId: row.entityId,
+              commandType: row.commandType,
+              eventType: row.eventType,
+              revision: row.revision,
+              beforeVersion: meta.beforeVersion,
+              afterVersion: meta.afterVersion,
+              occurredAt: iso(row.occurredAt),
+              source: row.source,
+              actorId: row.actorId,
+              outcome: meta.outcome,
+              projectId: row.projectId,
+              changedFields: diffAudit(row.beforeState, row.afterState, sensitive),
+              sensitive,
             };
           });
+          return {
+            items,
+            nextCursor: rows.rows.length > limit ? items.at(-1)!.revision : null,
+          };
         });
       },
       async readLocalSessions() {
@@ -1043,10 +1049,12 @@ export async function createStore({
         await rename(tmp, localSessionsFile);
       },
       close() {
-        closing ??= tail.then(async () => {
+        closing ??= (async () => {
+          await tail;
+          await Promise.allSettled([...pendingReads]);
           await database.close();
           await releaseLock();
-        });
+        })();
         return closing;
       },
     };
