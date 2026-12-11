@@ -84,3 +84,7 @@ Finanças guardam centavos inteiros e moeda identificada; não enviam pagamentos
 ## Manutenção
 
 Preserve fonte operacional única, IDs, prazos externos, permissões e consentimentos. Não concluir tarefas por cronômetro, tratamento ou exposição a conteúdo. Erro de versão preserva o rascunho e exige nova confirmação após releitura. Atualize contratos, migrações e regressões afetadas juntos. O script `node scripts/update-v2-openapi.mjs` atualiza a extensão V2 do catálogo a partir dos tipos e rotas declaradas; a validação de domínio em runtime continua sendo a autoridade.
+
+##REGRA CRÍTICA DE INTERFACE
+
+Antes de criar ou editar qualquer componente visual, página ou layout, leia obrigatoriamente o arquivo design-system.md e siga 100% das regras de espaçamento, tipografia, paleta e componentes especificadas nele.

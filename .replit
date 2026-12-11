@@ -28,4 +28,4 @@ externalPort = 5000
 
 [nix]
 channel = "stable-25_05"
-packages = ["orca", "speechd", "espeak-ng", "at-spi2-core", "dbus", "xorg.xdpyinfo"]
+packages = ["at-spi2-core", "dbus", "espeak-ng", "orca", "speechd", "xorg.xdpyinfo"]

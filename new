@@ -1,0 +1,26 @@
+# Design System & Regras de UI/UX
+
+## Stack Obrigatória
+- Estilização: Tailwind CSS
+- Componentes: Shadcn/UI (sempre priorizar componentes prontos do Shadcn)
+- Ícones: Lucide React (traço fino, tamanho padrão 16px ou 20px)
+- Animações: Framer Motion (transições suaves e discretas)
+
+## Paleta de Cores & Superfícies
+- Estilo: Clean Modern (Fundo claro #FAFAFA com cards #FFFFFF, ou Dark Mode #09090B com cards #18181B)
+- Bordas: Sempre sutis de 1px (`border-border` / `border-zinc-200` no claro ou `border-zinc-800` no escuro). Nunca usar sombras pesadas.
+- Cor Primária (Ação principal): Apenas para o botão mais importante da tela.
+- Botões Secundários: Usar sempre variantes `outline` ou `ghost`.
+
+## Tipografia & Espaçamento
+- Fonte: Inter ou Plus Jakarta Sans.
+- Títulos: `font-semibold tracking-tight` (letras levemente mais próximas).
+- Textos de apoio/subtítulos: `text-sm text-muted-foreground`.
+- Respiro: Cards devem ter no mínimo `p-6` de padding interno. Seções devem ter `gap-6` ou `gap-8`. Nunca deixar elementos colados.
+
+## Regras de Experiência do Usuário (UX)
+1. Hierarquia: Máximo de 1 botão primário em destaque por tela/modal.
+2. Carregamento: Nunca usar spinners simples. Usar sempre `Skeleton` loaders no formato do conteúdo.
+3. Telas Vazias (Empty States): Quando não houver dados, exibir um ícone discreto, uma frase curta explicativa e um botão de ação centralizado.
+4. Feedback: Toda ação de salvar, editar ou deletar deve disparar um `Toast` (via Sonner) discreto no canto da tela.
+5. Responsividade: Tudo deve funcionar perfeitamente em telas mobile (375px) sem barra de rolagem horizontal.
