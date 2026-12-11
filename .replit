@@ -29,3 +29,6 @@ externalPort = 5000
 [nix]
 channel = "stable-25_05"
 packages = ["at-spi2-core", "dbus", "espeak-ng", "orca", "speechd", "xorg.xdpyinfo"]
+
+[workflows]
+runButton = "Project"
