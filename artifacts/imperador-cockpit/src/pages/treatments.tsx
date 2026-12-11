@@ -1,25 +1,57 @@
 import { useEffect, useState } from "react";
 import { Link, useSearch } from "wouter";
 import {
+  AlertTriangle,
   Archive,
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   FolderKanban,
   GitBranch,
+  History,
   Hourglass,
   ListChecks,
   ListTodo,
   MessageSquarePlus,
+  MoreHorizontal,
+  PanelLeft,
   Plus,
   Save,
   SkipForward,
   SlidersHorizontal,
   Timer,
 } from "lucide-react";
+import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Card, CardContent } from "@workspace/imperador-design-system/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/imperador-design-system/components/ui/dropdown-menu";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { Kbd } from "@workspace/imperador-design-system/components/ui/kbd";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@workspace/imperador-design-system/components/ui/sheet";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/imperador-design-system/components/ui/tabs";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
+import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
   Task,
   TaskPriority,
@@ -41,8 +73,11 @@ import {
   Modal,
   PageHead,
   Skeleton,
+  ToneBadge,
   priorityLabel,
   statusLabel,
+  toneDotClasses,
+  type Tone,
 } from "@/components/kit";
 import {
   addDays,
@@ -54,15 +89,23 @@ import {
 } from "@/lib/v1-api";
 
 type QueueFilter = "decide" | "context" | "all" | "decided";
-const inFilter = (i: TreatmentQueueItem, f: QueueFilter) =>
-  f === "all" ? true : f === "decided" ? i.decidedToday : f === "context" ? !i.pending && !i.decidedToday : i.pending;
+type WorkspaceTab = "decision" | "pending" | "adjust" | "history";
 
-const priorityTone: Record<TaskPriority, string> = {
+const inFilter = (i: TreatmentQueueItem, f: QueueFilter) =>
+  f === "all"
+    ? true
+    : f === "decided"
+      ? i.decidedToday
+      : f === "context"
+        ? !i.pending && !i.decidedToday
+        : i.pending;
+
+const priorityTone: Record<TaskPriority, Tone> = {
   urgent: "rose",
   high: "gold",
   normal: "sky",
   low: "mint",
-  none: "muted",
+  none: "neutral",
 };
 
 const blank: TreatmentNotes = {
@@ -123,10 +166,10 @@ export default function Treatments() {
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
-  const [focusMode, setFocusMode] = useState(false);
-  const [filter, setFilter] = useState<
-    "decide" | "context" | "all" | "decided"
-  >("decide");
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("decision");
+  const [showDetailedNotes, setShowDetailedNotes] = useState(false);
+  const [filter, setFilter] = useState<QueueFilter>("decide");
 
   // Quick operational edits on the task itself
   const [editStatus, setEditStatus] =
@@ -180,9 +223,10 @@ export default function Treatments() {
     setActionError("");
   };
 
-  const select = (i: TreatmentQueueItem) => {
+  const select = (i: TreatmentQueueItem, closeDrawer = false) => {
+    const nextNotes = notesOf(i.treatment);
     setSelected(i.task.id);
-    setNotes(notesOf(i.treatment));
+    setNotes(nextNotes);
     setBase({
       version: i.treatment?.version ?? 0,
       taskVersion: i.task.version,
@@ -193,6 +237,16 @@ export default function Treatments() {
     setError("");
     setNewCheckText("");
     setNewCheckRequired(false);
+    setActiveTab("decision");
+    setShowDetailedNotes(
+      Boolean(
+        nextNotes.observation.trim() ||
+          nextNotes.blockers.trim() ||
+          nextNotes.evidence.trim() ||
+          nextNotes.result.trim(),
+      ),
+    );
+    if (closeDrawer) setQueueOpen(false);
   };
 
   useEffect(() => {
@@ -219,7 +273,6 @@ export default function Treatments() {
     decided: "Decididas hoje",
   }[filter];
 
-  // Keep the page of the list in step with the selected task (J/K, advance after saving, links).
   useEffect(() => {
     if (currentIdx >= 0) setPage(Math.floor(currentIdx / 20));
   }, [currentIdx]);
@@ -239,7 +292,14 @@ export default function Treatments() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (completing || progressing || archiving || spawnMode || waitingModal)
+      if (
+        completing ||
+        progressing ||
+        archiving ||
+        spawnMode ||
+        waitingModal ||
+        queueOpen
+      )
         return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (
@@ -262,7 +322,9 @@ export default function Treatments() {
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const draftDirty = Boolean(item && JSON.stringify(notes) !== JSON.stringify(notesOf(item.treatment)));
+  const draftDirty = Boolean(
+    item && JSON.stringify(notes) !== JSON.stringify(notesOf(item.treatment)),
+  );
 
   const stale = Boolean(
     item &&
@@ -272,12 +334,11 @@ export default function Treatments() {
         q.data?.date !== base.date),
   );
 
-  const changeFilter = (value: typeof filter) => {
+  const changeFilter = (value: QueueFilter) => {
     setFilter(value);
     setPage(0);
     const next = (q.data?.items ?? []).filter((i) => inFilter(i, value));
     if (selected && next.some((i) => i.task.id === selected)) return;
-    // Local edits stay untouched: the open record is kept and flagged as outside the selection.
     if (draftDirty || !next.length) return;
     select(next[0]);
   };
@@ -288,8 +349,9 @@ export default function Treatments() {
   ) => {
     const found = fresh?.items.find((i) => i.task.id === taskId);
     if (found) {
+      const nextNotes = notesOf(found.treatment);
       setSelected(found.task.id);
-      setNotes(notesOf(found.treatment));
+      setNotes(nextNotes);
       setBase({
         version: found.treatment?.version ?? 0,
         taskVersion: found.task.version,
@@ -298,6 +360,14 @@ export default function Treatments() {
       syncTaskControls(found.task);
       setConfirmed(false);
       setError("");
+      setShowDetailedNotes(
+        Boolean(
+          nextNotes.observation.trim() ||
+            nextNotes.blockers.trim() ||
+            nextNotes.evidence.trim() ||
+            nextNotes.result.trim(),
+        ),
+      );
       return true;
     }
     return false;
@@ -307,16 +377,24 @@ export default function Treatments() {
     fresh: TreatmentQueue | undefined,
     currentTaskId: string,
   ) => {
-    // A navegação respeita o filtro ativo: avança dentro da seleção e, se não houver outra, fica na atual (se ainda pertence) ou limpa a seleção.
     const fl = (fresh?.items ?? []).filter((i) => inFilter(i, filter));
     const idx = fl.findIndex((i) => i.task.id === currentTaskId);
-    const next = idx >= 0 ? fl[idx + 1] : fl.find((i) => i.task.id !== currentTaskId);
-    if (next) selectByIdFromFresh(fresh, next.task.id);
-    else if (idx >= 0) selectByIdFromFresh(fresh, currentTaskId);
-    else setSelected(null);
+    const next =
+      idx >= 0 ? fl[idx + 1] : fl.find((i) => i.task.id !== currentTaskId);
+    if (next) {
+      selectByIdFromFresh(fresh, next.task.id);
+      setActiveTab("decision");
+    } else if (idx >= 0) {
+      selectByIdFromFresh(fresh, currentTaskId);
+    } else {
+      setSelected(null);
+    }
   };
 
-  const save = async (status: TreatmentStatus, override: Partial<TreatmentNotes> = {}) => {
+  const save = async (
+    status: TreatmentStatus,
+    override: Partial<TreatmentNotes> = {},
+  ) => {
     if (!item || !base) return;
     setError("");
     const result = await run(
@@ -469,6 +547,31 @@ export default function Treatments() {
     }
   };
 
+  const quickReschedulePlannedDate = async (nextDate: string | null) => {
+    if (!task) return;
+    const normalized = nextDate || null;
+    if ((task.plannedDate ?? null) === normalized) return;
+    const res = await patchTaskEditor(
+      task,
+      { plannedDate: normalized },
+      normalized
+        ? `Planejamento movido para ${fmtDate(normalized)}.`
+        : "Data planejada removida.",
+    );
+    if (res) {
+      setEditPlannedDate(normalized ?? "");
+      const fresh = (await q.refetch()).data;
+      const updated = fresh?.items.find((i) => i.task.id === task.id);
+      if (updated) {
+        setBase({
+          version: updated.treatment?.version ?? 0,
+          taskVersion: updated.task.version,
+          date: fresh!.date,
+        });
+      }
+    }
+  };
+
   const addChecklistItem = async () => {
     if (!task || !newCheckText.trim()) return;
     setActionError("");
@@ -587,9 +690,7 @@ export default function Treatments() {
         parentTaskId: spawnMode === "subtask" ? task.id : null,
         dependencyIds: [],
       },
-      spawnMode === "prereq"
-        ? "Pré-requisito criado."
-        : "Subtarefa criada.",
+      spawnMode === "prereq" ? "Pré-requisito criado." : "Subtarefa criada.",
       {
         onError: (e) => {
           setActionError(
@@ -613,6 +714,7 @@ export default function Treatments() {
     if (spawnOpenAfter) {
       setFilter("decide");
       selectByIdFromFresh(fresh, newId);
+      setActiveTab("decision");
     } else {
       selectByIdFromFresh(fresh, task.id);
     }
@@ -777,92 +879,157 @@ export default function Treatments() {
       ? "Decidida hoje"
       : i.pending
         ? i.treatment?.status === "skipped"
-          ? "Pulada · ainda precisa de decisão"
+          ? "Pulada"
           : i.treatment?.status === "draft"
-            ? "Rascunho · precisa de decisão"
-            : "Precisa de decisão"
+            ? "Rascunho"
+            : "A decidir"
         : "Em contexto";
-
-  const hasDetailedNotes = Boolean(
-    notes.observation.trim() ||
-      notes.blockers.trim() ||
-      notes.evidence.trim() ||
-      notes.result.trim(),
-  );
 
   const pendingRequiredChecklist = checklist.filter(
     (c) => c.required && !c.done,
   ).length;
+  const openChecklistCount = checklist.filter((c) => !c.done).length;
+  const openSubtasksCount = subtasks.filter(
+    (s) => s.status !== "completed",
+  ).length;
+  const pendingTabCount =
+    (item?.blockedBy.length ?? 0) + openChecklistCount + openSubtasksCount;
+  const historyTabCount =
+    (history.data?.length ?? 0) + activities.length;
 
   return (
-    <>
+    <div className="mx-auto max-w-5xl space-y-5">
       <PageHead
         kicker="Ambiente · Tarefas"
         title="Tratamento diário"
-        sub="Decida o que fazer com cada tarefa que precisa de revisão hoje."
+        sub="Uma tarefa por vez. Decida o próximo passo sem ruído."
       >
-        <Link className="c-secondary" href="/tarefas">
-          <ListTodo size={14} /> Todas as tarefas
-        </Link>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9"
+          onClick={() => setQueueOpen(true)}
+          data-testid="button-treatment-open-queue"
+        >
+          <PanelLeft className="h-3.5 w-3.5" />
+          Fila
+          <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-foreground">
+            {list.length}
+          </span>
+        </Button>
+        <Button variant="outline" size="sm" className="h-9" asChild>
+          <Link href="/tarefas">
+            <ListTodo className="h-3.5 w-3.5" />
+            Tarefas
+          </Link>
+        </Button>
       </PageHead>
 
       {q.isLoading ? (
-        <Skeleton rows={5} />
+        <Skeleton rows={4} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : !Array.isArray(q.data?.groups) ? (
-        <div role="alert" className="c-error" data-testid="treatment-outdated">
-          A resposta do servidor está em uma versão anterior à desta tela. Recarregue a página (Ctrl+F5); se persistir, reinicie a API.
-          <button type="button" className="c-secondary c-sm" onClick={() => window.location.reload()} style={{ marginLeft: 8 }}>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 border-destructive/40 bg-destructive/10"
+          data-testid="treatment-outdated"
+        >
+          <AlertDescription className="text-xs text-foreground">
+            A resposta do servidor está em uma versão anterior à desta tela.
+            Recarregue a página (Ctrl+F5); se persistir, reinicie a API.
+          </AlertDescription>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8"
+            onClick={() => window.location.reload()}
+          >
             Recarregar
-          </button>
-        </div>
+          </Button>
+        </Alert>
       ) : (
         <>
-          <dl className="c-treatment-summary" aria-label={`Resumo de ${scope === "pessoal" ? "Pessoal" : "Profissional"} hoje`} data-testid="treatment-summary">
-            <div data-tone="gold">
-              <dt>Precisam de decisão</dt>
-              <dd data-testid="stat-treatment-remaining">{q.data!.pending}</dd>
-              {q.data!.skipped > 0 && <small>{q.data!.skipped} puladas</small>}
-            </div>
-            <div data-tone="mint">
-              <dt>Decididas hoje</dt>
-              <dd data-testid="stat-treatment-done">{q.data!.treated}</dd>
-            </div>
-            <div data-tone="violet">
-              <dt>Em contexto</dt>
-              <dd data-testid="stat-treatment-coverage">{q.data!.context}</dd>
-            </div>
-            <div data-tone="sky">
-              <dt>Abertas</dt>
-              <dd data-testid="stat-treatment-total">{q.data!.totalOpen}</dd>
-            </div>
-          </dl>
-
-          <div className="c-treatment-layout" data-focus={focusMode}>
-            <section
-              className="c-card c-pad c-treatment-queue"
-              aria-label="Fila de tratamento"
-            >
-              <div className="c-panel-title">
-                <div className="c-panel-heading">
-                  <ClipboardList size={14} color="var(--mint)" />
-                  <h2>{filter === "decide" ? "Decisões" : filterLabel}</h2>
-                </div>
-                <span className="c-panel-sub">{list.length} na fila</span>
-              </div>
-              <div
-                className="c-triage-progress"
-                role="progressbar"
-                aria-valuenow={q.data!.coverage}
-                aria-valuetext={`${q.data!.treated} decididas de ${q.data!.treated + q.data!.pending} que precisavam de decisão hoje`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="Cobertura diária"
+          {/* Compact Top Progress & Filter Bar */}
+          <div className="rounded-xl border border-border bg-card px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <dl
+                className="flex flex-wrap items-center gap-x-5 gap-y-2"
+                aria-label={`Resumo de ${scope === "pessoal" ? "Pessoal" : "Profissional"} hoje`}
+                data-testid="treatment-summary"
               >
-                <span style={{ width: `${q.data!.coverage}%` }} />
-              </div>
-              <div className="c-filter" role="group" aria-label="Filtrar fila">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className="h-2 w-24 overflow-hidden rounded-full bg-muted sm:w-32"
+                    role="progressbar"
+                    aria-valuenow={q.data!.coverage}
+                    aria-valuetext={`${q.data!.treated} decididas de ${q.data!.treated + q.data!.pending} que precisavam de decisão hoje`}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Cobertura diária"
+                  >
+                    <div
+                      className="h-full rounded-full bg-chart-2 transition-all"
+                      style={{ width: `${q.data!.coverage}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-xs font-semibold tabular-nums text-chart-2">
+                    {q.data!.coverage}%
+                  </span>
+                </div>
+
+                <div className="flex items-baseline gap-1.5 text-xs">
+                  <dd
+                    className="font-mono text-sm font-semibold tabular-nums text-chart-3"
+                    data-testid="stat-treatment-remaining"
+                  >
+                    {q.data!.pending}
+                  </dd>
+                  <dt className="text-muted-foreground">
+                    a decidir
+                    {q.data!.skipped > 0 ? ` (${q.data!.skipped} puladas)` : ""}
+                  </dt>
+                </div>
+
+                <div className="flex items-baseline gap-1.5 text-xs">
+                  <dd
+                    className="font-mono text-sm font-semibold tabular-nums text-chart-2"
+                    data-testid="stat-treatment-done"
+                  >
+                    {q.data!.treated}
+                  </dd>
+                  <dt className="text-muted-foreground">decididas</dt>
+                </div>
+
+                <div className="hidden items-baseline gap-1.5 text-xs sm:flex">
+                  <dd
+                    className="font-mono text-sm font-semibold tabular-nums text-primary"
+                    data-testid="stat-treatment-coverage"
+                  >
+                    {q.data!.context}
+                  </dd>
+                  <dt className="text-muted-foreground">contexto</dt>
+                </div>
+
+                <div className="hidden items-baseline gap-1.5 text-xs md:flex">
+                  <dd
+                    className="font-mono text-sm font-semibold tabular-nums text-foreground"
+                    data-testid="stat-treatment-total"
+                  >
+                    {q.data!.totalOpen}
+                  </dd>
+                  <dt className="text-muted-foreground">abertas</dt>
+                </div>
+              </dl>
+
+              <div
+                className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
+                role="group"
+                aria-label="Filtrar fila"
+              >
                 {(
                   [
                     ["decide", "Decisões"],
@@ -871,1033 +1038,1430 @@ export default function Treatments() {
                     ["decided", "Decididas"],
                   ] as const
                 ).map(([value, label]) => (
-                  <button
+                  <Button
                     type="button"
                     key={value}
+                    variant={filter === value ? "secondary" : "ghost"}
+                    size="sm"
+                    className={cn(
+                      "h-7 px-2.5 text-xs",
+                      filter === value && "bg-card text-foreground shadow-xs",
+                    )}
                     data-active={filter === value}
                     aria-pressed={filter === value}
                     onClick={() => changeFilter(value)}
                   >
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>
-              {q.data!.groups.length > 0 && (
-                <div className="c-treatment-groups" data-testid="treatment-study-groups">
-                  {q.data!.groups.map((g) => (
-                    <details className="c-more" key={g.key}>
-                      <summary>
-                        <span>{g.name}</span>
-                        <span className="c-panel-sub">
-                          {g.total} em estudo · {g.pending} a decidir
-                          {g.overdue ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}` : ""}
-                        </span>
-                      </summary>
-                      <div className="c-list">
-                        {g.taskIds
-                          .map((id) => q.data!.items.find((x) => x.task.id === id)!)
-                          .slice(0, 30)
-                          .map((x) => (
-                            <button
-                              type="button"
-                              className="c-item c-treatment-item"
-                              key={x.task.id}
-                              aria-pressed={selected === x.task.id}
-                              onClick={() => select(x)}
-                            >
-                              <span className="c-item-main">
-                                <span className="c-item-title">{x.task.title}</span>
-                                <span className="c-item-sub">{x.need.reason}</span>
-                              </span>
-                              <ArrowRight size={13} aria-hidden="true" />
-                            </button>
-                          ))}
-                        {g.total > 30 && (
-                          <span className="c-panel-sub">
-                            Mostrando 30 de {g.total}; use a visão Todas para o restante. Agrupar não trata nem conclui várias de uma vez.
-                          </span>
-                        )}
-                      </div>
-                    </details>
-                  ))}
-                </div>
-              )}
-              <div className="c-list c-treatment-queue-items">
-                {!list.length ? (
-                  <Empty
-                    icon={<CheckCircle2 size={18} />}
-                    title="Nenhuma tarefa nesta seleção"
-                  >
-                    {filter === "decide"
-                      ? "Nada precisa de decisão agora. As demais abertas ficam em Contexto e Todas."
-                      : "Nenhuma tarefa nesta visão."}
-                  </Empty>
-                ) : (
-                  list.slice(page * 20, page * 20 + 20).map((i) => (
-                    <button
-                      type="button"
-                      className="c-item c-treatment-item"
-                      aria-pressed={selected === i.task.id}
-                      key={i.task.id}
-                      onClick={() => select(i)}
-                    >
-                      <span
-                        className="c-tone-dot"
-                        data-tone={
-                          i.decidedToday
-                            ? "mint"
-                            : priorityTone[i.task.priority]
-                        }
-                      />
-                      <span className="c-item-main">
-                        <span className="c-item-title">{i.task.title}</span>
-                        <span className="c-item-sub">
-                          {projectName(i)} · {statusLabel[i.task.status]}
-                        </span>
-                        <span className="c-item-sub">
-                          {i.need.reason}
-                        </span>
-                        {!(filter === "decide" && i.pending && !i.decidedToday && i.treatment?.status !== "skipped" && i.treatment?.status !== "draft") && (
-                          <span
-                            className="c-tag"
-                            data-tone={
-                              i.decidedToday ? "mint" : i.pending ? "gold" : "sky"
-                            }
-                          >
-                            {reviewLabel(i)}
-                          </span>
-                        )}
-                      </span>
-                      <ArrowRight size={13} aria-hidden="true" />
-                    </button>
-                  ))
-                )}
-              </div>
-              {list.length > 20 && (
-                <div className="c-treatment-pagination">
-                  <button
-                    className="c-secondary c-sm"
-                    disabled={!page}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    Anterior
-                  </button>
-                  <span className="c-panel-sub">
-                    {page + 1} / {Math.ceil(list.length / 20)}
-                  </span>
-                  <button
-                    className="c-secondary c-sm"
-                    disabled={(page + 1) * 20 >= list.length}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    Próxima
-                  </button>
-                </div>
-              )}
-            </section>
+            </div>
+          </div>
 
-            {task && item ? (
-              <section
-                className="c-treatment-record"
-                aria-label="Prontuário da tarefa"
+          {/* Central Focused Triage Workspace */}
+          {task && item ? (
+            <section
+              className="space-y-4"
+              aria-label="Prontuário da tarefa"
+              data-focus="true"
+            >
+              {/* Triage Navigation Strip */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-2"
+                data-testid="treatment-focusbar"
               >
-                <div className="c-treatment-focusbar" data-testid="treatment-focusbar">
-                  <button
-                    type="button"
-                    className="c-secondary c-sm"
-                    aria-pressed={focusMode}
-                    onClick={() => setFocusMode((v) => !v)}
-                    data-testid="button-treatment-focus-mode"
-                  >
-                    {focusMode ? "Mostrar fila" : "Modo foco"}
-                  </button>
-                  {focusMode && (
-                    <>
-                      <button type="button" className="c-secondary c-sm" disabled={pending || draftDirty || currentIdx <= 0} onClick={() => stepQueue(-1)}>
-                        <ChevronLeft size={12} /> Anterior
-                      </button>
-                      <button type="button" className="c-secondary c-sm" disabled={pending || draftDirty || currentIdx === -1 || currentIdx >= list.length - 1} onClick={() => stepQueue(1)}>
-                        Próxima <ChevronRight size={12} />
-                      </button>
-                      <span className="c-panel-sub" aria-live="polite">
-                        {draftDirty ? "Rascunho com alterações: salve ou conclua o tratamento antes de trocar de tarefa." : "Atalhos: J próxima, K anterior."}
-                      </span>
-                    </>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+                    <span className="h-2 w-2 rounded-full bg-chart-2" />
+                    {currentIdx >= 0
+                      ? `Tarefa ${currentIdx + 1} de ${list.length}`
+                      : `Fora de "${filterLabel}"`}
+                  </span>
+                  {draftDirty && (
+                    <ToneBadge tone="gold">Rascunho não salvo</ToneBadge>
                   )}
                 </div>
-                <article className="c-card c-next">
-                  <div className="c-next-top">
-                    <span className="c-live-dot" />
-                    <span>
-                      EM REVISÃO
-                      {currentIdx >= 0
-                        ? ` · ${currentIdx + 1} DE ${list.length}`
-                        : ""}
-                    </span>
-                    <div className="c-right c-triage-nav">
-                      <span className="c-kbd-hint">J / K</span>
-                      <button
+
+                <div className="flex items-center gap-1.5">
+                  <span className="mr-1 hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex">
+                    <Kbd>K</Kbd>
+                    <Kbd>J</Kbd>
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2.5"
+                    disabled={pending || draftDirty || currentIdx <= 0}
+                    onClick={() => stepQueue(-1)}
+                    aria-label="Tarefa anterior na fila"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Anterior</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 px-2.5"
+                    disabled={
+                      pending ||
+                      draftDirty ||
+                      currentIdx === -1 ||
+                      currentIdx >= list.length - 1
+                    }
+                    onClick={() => stepQueue(1)}
+                    aria-label="Próxima tarefa na fila"
+                  >
+                    <span className="hidden sm:inline">Próxima</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
                         type="button"
-                        className="c-secondary c-sm"
-                        disabled={currentIdx <= 0}
-                        onClick={() => stepQueue(-1)}
-                        aria-label="Tarefa anterior na fila"
+                        variant="outline"
+                        size="icon"
+                        className="h-8 w-8"
+                        data-testid="menu-treatment-task-actions"
+                        aria-label="Mais ações e atalhos da tarefa"
                       >
-                        <ChevronLeft size={13} />
-                      </button>
-                      <button
-                        type="button"
-                        className="c-secondary c-sm"
-                        disabled={
-                          currentIdx === -1 || currentIdx >= list.length - 1
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      <DropdownMenuItem asChild>
+                        <Link href={`/tarefas?id=${task.id}`}>
+                          <ListTodo className="h-3.5 w-3.5" />
+                          Abrir prontuário completo
+                        </Link>
+                      </DropdownMenuItem>
+                      {task.projectId && (
+                        <DropdownMenuItem asChild>
+                          <Link href={`/projetos?id=${task.projectId}`}>
+                            <FolderKanban className="h-3.5 w-3.5" />
+                            Abrir projeto
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={pending}
+                        className="text-destructive focus:text-destructive"
+                        onSelect={() => {
+                          setActionError("");
+                          setArchiving(true);
+                        }}
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        Arquivar tarefa
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              </div>
+
+              {/* Main Focused Card */}
+              <Card className="border-border bg-card shadow-sm">
+                {/* Card Header: Task Identity, Direct Actions & Context */}
+                <div className="space-y-3.5 rounded-t-xl border-b border-border bg-muted/15 px-6 py-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-medium text-muted-foreground">
+                        {projectName(item)}
+                      </span>
+                      <span className="text-muted-foreground/50">/</span>
+                      <ToneBadge tone="sky">
+                        {statusLabel[task.status]}
+                      </ToneBadge>
+                      <ToneBadge tone={priorityTone[task.priority]}>
+                        {priorityLabel[task.priority]}
+                      </ToneBadge>
+                      <ToneBadge
+                        tone={
+                          item.decidedToday
+                            ? "mint"
+                            : item.pending
+                              ? "gold"
+                              : "sky"
                         }
-                        onClick={() => stepQueue(1)}
-                        aria-label="Próxima tarefa na fila"
                       >
-                        <ChevronRight size={13} />
-                      </button>
+                        {reviewLabel(item)}
+                      </ToneBadge>
+                      {task.studySubjectId && (
+                        <ToneBadge tone="violet">Estudos</ToneBadge>
+                      )}
+                      {item.blockedBy.length > 0 && (
+                        <ToneBadge tone="rose">
+                          {item.blockedBy.length} pré-requisito(s)
+                        </ToneBadge>
+                      )}
+                    </div>
+
+                    <div
+                      className="flex flex-wrap items-center gap-1.5"
+                      role="group"
+                      aria-label="Ações diretas na tarefa"
+                      data-testid="treatment-quick-actions"
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 border-chart-2/35 bg-chart-2/10 text-chart-2 hover:bg-chart-2/20 hover:text-chart-2"
+                        disabled={pending || item.blockedBy.length > 0}
+                        title={
+                          item.blockedBy.length > 0
+                            ? "Resolva os pré-requisitos antes de concluir esta tarefa"
+                            : "Concluir esta tarefa"
+                        }
+                        onClick={() => {
+                          setActionError("");
+                          setCompleteNote("");
+                          setResolveChecklist(false);
+                          setCompleting(true);
+                        }}
+                        data-testid="button-treatment-complete-task"
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Concluir
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5"
+                        disabled={pending}
+                        onClick={() => {
+                          setActionError("");
+                          setProgressNote("");
+                          setProgressing(true);
+                        }}
+                        data-testid="button-treatment-progress-task"
+                      >
+                        <MessageSquarePlus className="h-3.5 w-3.5 text-chart-4" />
+                        Avanço
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5"
+                        disabled={pending}
+                        onClick={() => {
+                          setActionError("");
+                          setWaitReason(task.waitingReason ?? "");
+                          setWaitResponsible("");
+                          setWaitDate(in3DaysIso);
+                          setWaitCreateFollowup(true);
+                          setWaitingModal(true);
+                        }}
+                        data-testid="button-treatment-wait-task"
+                      >
+                        <Hourglass className="h-3.5 w-3.5 text-chart-3" />
+                        Aguardar
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5"
+                        asChild
+                      >
+                        <Link
+                          href={`/foco?${task.studySubjectId ? "modo=estudo&" : ""}tarefa=${task.id}`}
+                        >
+                          <Timer className="h-3.5 w-3.5 text-primary" />
+                          Foco
+                        </Link>
+                      </Button>
                     </div>
                   </div>
-                  <h2>{task.title}</h2>
-                  <div className="c-next-meta">
-                    <span>{projectName(item)}</span>
-                    <span className="c-meta-dot">•</span>
-                    <span className="c-tag" data-tone="sky">
-                      {statusLabel[task.status]}
-                    </span>
-                    <span
-                      className="c-tag"
-                      data-tone={priorityTone[task.priority]}
-                    >
-                      {priorityLabel[task.priority]}
-                    </span>
-                    <span
-                      className="c-tag"
-                      data-tone={
-                        item.decidedToday ? "mint" : item.pending ? "gold" : "sky"
-                      }
-                    >
-                      {reviewLabel(item)}
-                    </span>
-                    {task.studySubjectId && (
-                      <span className="c-tag" data-tone="violet">
-                        Estudos
-                      </span>
-                    )}
-                    {item.blockedBy.length > 0 && (
-                      <span className="c-tag" data-tone="rose">
-                        {item.blockedBy.length} pré-requisito(s) pendente(s)
-                      </span>
-                    )}
-                  </div>
-                  {currentIdx === -1 && (
-                    <p className="c-note" role="status" data-testid="treatment-outside-filter" style={{ margin: "10px 0 0", position: "relative", zIndex: 1 }}>
-                      Esta tarefa não está na seleção "{filterLabel}".
-                      {draftDirty ? " Seu rascunho foi preservado; salve ou conclua antes de trocar de tarefa." : " Escolha outra na fila ou mude o filtro."}
-                    </p>
-                  )}
-                  {task.waitingReason && (
-                    <p
-                      className="c-note"
-                      style={{ marginTop: 10, marginBottom: 0, position: "relative", zIndex: 1 }}
-                    >
-                      <strong style={{ color: "var(--gold)" }}>Aguardando:</strong>{" "}
-                      {task.waitingReason}
-                    </p>
-                  )}
-                  <div className="c-treatment-dates">
+
+                  <h2 className="break-words text-xl font-semibold leading-snug tracking-tight text-foreground md:text-2xl">
+                    {task.title}
+                  </h2>
+
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
                     <span>
                       Prazo{" "}
-                      <strong>
-                        {task.dueDate ? fmtDate(task.dueDate) : "não definido"}
+                      <strong className="font-mono tabular-nums text-foreground">
+                        {task.dueDate ? fmtDate(task.dueDate) : "sem prazo"}
                       </strong>
                     </span>
                     <span>
-                      Planejamento{" "}
-                      <strong>
+                      Planejado{" "}
+                      <strong className="font-mono tabular-nums text-foreground">
                         {task.plannedDate
                           ? fmtDate(task.plannedDate)
-                          : "não definido"}
+                          : "não agendado"}
                       </strong>
                     </span>
                     {task.estimateMinutes && (
                       <span>
                         Estimativa{" "}
-                        <strong>{fmtMinutes(task.estimateMinutes)}</strong>
+                        <strong className="font-mono tabular-nums text-foreground">
+                          {fmtMinutes(task.estimateMinutes)}
+                        </strong>
                       </span>
                     )}
                   </div>
-                  <div className="c-treatment-decide" data-testid="treatment-decision-bar">
-                    <p className="c-note c-treatment-reason">
-                      <strong>{item.pending || item.decidedToday ? "Por que está aqui:" : "Contexto:"}</strong>{" "}
-                      {item.need.reason}
-                      {item.lastDecisionDate ? ` · última decisão em ${fmtDate(item.lastDecisionDate)}` : ""}
-                      {item.need.nextReviewDate && !item.pending && !item.need.reason.includes(fmtDate(item.need.nextReviewDate)) ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}` : ""}
-                    </p>
-                  {stale && (
-                    <div role="alert" className="c-error">
-                      <span>A origem mudou; seu rascunho está preservado.</span>
-                      <div className="c-action-bar">
-                        <button
-                          className="c-secondary c-sm"
-                          onClick={() => {
-                            setBase({
-                              version: item.treatment?.version ?? 0,
-                              taskVersion: task.version,
-                              date: q.data!.date,
-                            });
-                            setConfirmed(false);
-                            setError("");
-                          }}
-                        >
-                          Conferi a versão atual; manter anotações
-                        </button>
-                        <button
-                          className="c-secondary c-sm"
-                          onClick={() => select(item)}
-                        >
-                          Recarregar
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {error && (
-                    <div role="alert" className="c-error">
-                      {error}
-                    </div>
-                  )}
-                  <div
-                    className="c-quick-chips"
-                    style={{ marginBottom: 12 }}
-                    aria-label="Decisões rápidas"
-                  >
-                    {decisionPresets.map((preset) => (
-                      <button
-                        type="button"
-                        key={preset}
-                        className="c-chip"
-                        data-active={notes.decision === preset}
-                        onClick={() => setNotes({ ...notes, decision: preset })}
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="c-treatment-fields">
-                    <Field label="Decisão de acompanhamento">
-                      <textarea
-                        className="c-input"
-                        rows={2}
-                        value={notes.decision}
-                        maxLength={4000}
-                        placeholder="Manter prazo, reagendar, priorizar, delegar..."
-                        onChange={(e) =>
-                          setNotes({ ...notes, decision: e.target.value })
-                        }
-                      />
-                    </Field>
-                    <Field label="Próximo passo">
-                      <textarea
-                        className="c-input"
-                        rows={2}
-                        value={notes.nextStep}
-                        maxLength={4000}
-                        placeholder="Qual a próxima ação concreta?"
-                        onChange={(e) =>
-                          setNotes({ ...notes, nextStep: e.target.value })
-                        }
-                      />
-                    </Field>
-                  </div>
-                  <details
-                    className="c-disclosure"
-                    key={`${task.id}-${hasDetailedNotes ? "open" : "closed"}`}
-                    open={hasDetailedNotes}
-                  >
-                    <summary>
-                      <span>Campos detalhados da revisão</span>
-                      <span className="c-panel-sub">
-                        Observações, bloqueios, evidências e resultado
-                      </span>
-                    </summary>
-                    <div
-                      className="c-treatment-fields"
-                      style={{ marginTop: 10 }}
-                    >
-                      <Field label="Observações">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.observation}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, observation: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Bloqueios observados">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.blockers}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, blockers: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Evidências">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.evidence}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, evidence: e.target.value })
-                          }
-                        />
-                      </Field>
-                      <Field label="Resultado da revisão">
-                        <textarea
-                          className="c-input"
-                          rows={2}
-                          value={notes.result}
-                          maxLength={4000}
-                          onChange={(e) =>
-                            setNotes({ ...notes, result: e.target.value })
-                          }
-                        />
-                      </Field>
-                    </div>
-                  </details>
-                    <div className="c-treatment-save">
-                      <div className="c-treatment-confirm">
-                        <Checkbox
-                          checked={confirmed}
-                          onChange={setConfirmed}
-                          label="Revisei a situação atual desta tarefa."
-                        />
-                        <label className="c-panel-sub">
-                          Rever em{" "}
-                          <input
-                            type="date"
-                            className="c-input"
-                            min={q.data!.date}
-                            value={notes.reviewOn ?? ""}
-                            onChange={(e) => setNotes({ ...notes, reviewOn: e.target.value })}
-                            aria-label="Rever em"
-                          />
-                        </label>
-                      </div>
-                      <div className="c-action-bar c-treatment-submit">
-                        <button
-                          className="c-primary"
-                          disabled={pending || stale || !confirmed}
-                          onClick={() =>
-                            void save(
-                              "treated",
-                              notes.decision.trim() ? {} : { decision: "Manter plano atual" },
-                            )
-                          }
-                          aria-describedby={!confirmed ? "treatment-confirm-hint" : undefined}
-                          data-testid="button-treatment-keep-and-advance"
-                        >
-                          <Check size={14} />{" "}
-                          {notes.decision.trim() && notes.decision !== "Manter plano atual"
-                            ? "Registrar decisão e avançar"
-                            : "Manter plano e avançar"}
-                        </button>
-                        <button
-                          className="c-secondary"
-                          disabled={pending || stale}
-                          onClick={() => void save("draft")}
-                        >
-                          <Save size={13} /> Salvar rascunho
-                        </button>
-                        <button
-                          className="c-secondary"
-                          disabled={pending || stale}
-                          onClick={() => void save("skipped")}
-                        >
-                          <SkipForward size={13} /> Pular
-                        </button>
-                      </div>
-                      {!confirmed && (
-                        <span className="c-panel-sub" id="treatment-confirm-hint">
-                          Marque a confirmação acima para registrar a decisão.
-                        </span>
-                      )}
-                      <p className="c-panel-sub" style={{ margin: 0 }}>
-                        Registrar não conclui a tarefa. Sem data, a revisão volta por mudança material ou em {q.data!.periodicDays} dias; prazos em até {q.data!.nearDueDays} dias antecipam.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="c-treatment-actions">
-                    <details className="c-more c-row-menu" data-testid="menu-treatment-task-actions">
-                      <summary aria-label="Ações que alteram a tarefa e atalhos">Ações na tarefa</summary>
-                      <div className="c-row-menu-list">
-                        <button
-                          type="button"
-                          className="c-secondary c-sm"
-                          disabled={pending || item.blockedBy.length > 0}
-                          onClick={() => {
-                            setActionError("");
-                            setCompleteNote("");
-                            setResolveChecklist(false);
-                            setCompleting(true);
-                          }}
-                          title={
-                            item.blockedBy.length > 0
-                              ? "Resolva os pré-requisitos antes de concluir esta tarefa"
-                              : "Concluir esta tarefa diretamente"
-                          }
-                          data-testid="button-treatment-complete-task"
-                        >
-                          <CheckCircle2 size={13} /> Concluir tarefa
-                        </button>
-                        <button
-                          type="button"
-                          className="c-secondary c-sm"
-                          disabled={pending}
-                          onClick={() => {
-                            setActionError("");
-                            setProgressNote("");
-                            setProgressing(true);
-                          }}
-                          data-testid="button-treatment-progress-task"
-                        >
-                          <MessageSquarePlus size={13} /> Registrar avanço
-                        </button>
-                        <button
-                          type="button"
-                          className="c-secondary c-sm"
-                          disabled={pending}
-                          onClick={() => {
-                            setActionError("");
-                            setWaitReason(task.waitingReason ?? "");
-                            setWaitResponsible("");
-                            setWaitDate(in3DaysIso);
-                            setWaitCreateFollowup(true);
-                            setWaitingModal(true);
-                          }}
-                          data-testid="button-treatment-wait-task"
-                        >
-                          <Hourglass size={13} /> Aguardar retorno
-                        </button>
-                        <Link className="c-secondary c-sm" href={`/foco?${task.studySubjectId ? "modo=estudo&" : ""}tarefa=${task.id}`}>
-                          <Timer size={13} /> Foco
-                        </Link>
-                        <Link className="c-secondary c-sm" href={`/tarefas?id=${task.id}`}>
-                          <ListTodo size={13} /> Abrir tarefa
-                        </Link>
-                        {task.projectId && (
-                          <Link className="c-secondary c-sm" href={`/projetos?id=${task.projectId}`}>
-                            <FolderKanban size={13} /> Projeto
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          className="c-secondary c-sm c-danger"
-                          disabled={pending}
-                          onClick={() => {
-                            setActionError("");
-                            setArchiving(true);
-                          }}
-                          title="Arquivar esta tarefa"
-                        >
-                          <Archive size={13} /> Arquivar
-                        </button>
-                      </div>
-                    </details>
-                  </div>
-                </article>
 
-                {/* Pendências, pré-requisitos e subtarefas inline */}
-                <details
-                  className="c-card c-pad c-more-card"
-                  key={`pend-${task.id}-${item.blockedBy.length > 0}`}
-                  open={item.blockedBy.length > 0}
-                  data-testid="treatment-pending-details"
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    <strong className="text-foreground/90">
+                      {item.pending || item.decidedToday
+                        ? "Motivo da revisão:"
+                        : "Contexto:"}
+                    </strong>{" "}
+                    {item.need.reason}
+                    {item.lastDecisionDate
+                      ? ` · última decisão em ${fmtDate(item.lastDecisionDate)}`
+                      : ""}
+                    {item.need.nextReviewDate &&
+                    !item.pending &&
+                    !item.need.reason.includes(
+                      fmtDate(item.need.nextReviewDate),
+                    )
+                      ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}`
+                      : ""}
+                  </p>
+
+                  {task.waitingReason && (
+                    <div className="rounded-lg border border-chart-3/30 bg-chart-3/10 px-3.5 py-2 text-xs text-foreground">
+                      <strong className="text-chart-3">Aguardando:</strong>{" "}
+                      {task.waitingReason}
+                    </div>
+                  )}
+
+                  {currentIdx === -1 && (
+                    <Alert
+                      role="status"
+                      className="border-chart-3/40 bg-chart-3/10"
+                      data-testid="treatment-outside-filter"
+                    >
+                      <AlertDescription className="text-xs text-foreground">
+                        Esta tarefa não está na seleção &quot;{filterLabel}&quot;.
+                        {draftDirty
+                          ? " Seu rascunho foi preservado; salve ou conclua antes de trocar."
+                          : " Abra a fila ou mude o filtro para continuar."}
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+
+                {/* Clean Tabbed Body (Replaces stacked accordions) */}
+                <Tabs
+                  value={activeTab}
+                  onValueChange={(v) => setActiveTab(v as WorkspaceTab)}
+                  className="w-full"
                 >
-                  <summary>
-                    Pendências e desdobramentos
-                    <span className="c-panel-sub">
-                      {item.blockedBy.length > 0
-                        ? `${item.blockedBy.length} pré-requisito(s) pendente(s) · `
-                        : "sem pré-requisitos pendentes · "}
-                      checklist {checklist.filter((c) => c.done).length}/{checklist.length}
-                    </span>
-                  </summary>
-                  <div className="c-panel-title">
-                    <div className="c-panel-heading">
-                      <ListChecks size={14} color="var(--gold)" />
-                      <h3>Pendências e desdobramentos</h3>
-                    </div>
-                    <div className="c-action-bar">
-                      <button
-                        type="button"
-                        className="c-secondary c-sm"
-                        disabled={pending}
-                        onClick={() => {
-                          setActionError("");
-                          setSpawnTitle("");
-                          setSpawnPriority("high");
-                          setSpawnPlannedDate(todayIso);
-                          setSpawnOpenAfter(true);
-                          setSpawnMode("prereq");
-                        }}
-                        data-testid="button-treatment-new-prereq"
+                  <div className="border-b border-border px-6 pt-3">
+                    <TabsList className="h-auto w-full justify-start gap-1 rounded-none bg-transparent p-0">
+                      <TabsTrigger
+                        value="decision"
+                        className="relative rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
                       >
-                        <GitBranch size={12} /> + Tarefa antes
-                      </button>
-                      <button
-                        type="button"
-                        className="c-secondary c-sm"
-                        disabled={pending}
-                        onClick={() => {
-                          setActionError("");
-                          setSpawnTitle("");
-                          setSpawnPriority("normal");
-                          setSpawnPlannedDate(todayIso);
-                          setSpawnOpenAfter(false);
-                          setSpawnMode("subtask");
-                        }}
-                        data-testid="button-treatment-new-subtask"
+                        <ClipboardList className="mr-1.5 h-3.5 w-3.5" />
+                        Decisão
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="pending"
+                        className="relative rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                        data-testid="treatment-pending-details"
                       >
-                        <Plus size={12} /> Subtarefa
-                      </button>
-                    </div>
-                  </div>
-                  {actionError && (
-                    <div
-                      role="alert"
-                      className="c-error"
-                      style={{ marginBottom: 12 }}
-                    >
-                      {actionError}
-                    </div>
-                  )}
-
-                  {/* Checklist / pendências internas */}
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <div className="c-panel-sub">
-                      Checklist / pendências ({checklist.filter((c) => c.done).length}/
-                      {checklist.length} resolvidas)
-                    </div>
-                    {checklist.length > 0 && (
-                      <div style={{ display: "grid", gap: 6 }}>
-                        {checklist.map((c) => (
-                          <Checkbox
-                            key={c.id}
-                            checked={c.done}
-                            onChange={(checked) =>
-                              void toggleChecklistItem(c, checked)
-                            }
-                            label={`${c.text}${c.required ? " (obrigatória)" : ""}`}
-                          />
-                        ))}
-                      </div>
-                    )}
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        alignItems: "center",
-                        flexWrap: "wrap",
-                      }}
-                    >
-                      <input
-                        className="c-input"
-                        style={{ flex: "1 1 220px" }}
-                        value={newCheckText}
-                        onChange={(e) => setNewCheckText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && newCheckText.trim()) {
-                            e.preventDefault();
-                            void addChecklistItem();
-                          }
-                        }}
-                        placeholder="Adicionar pendência ou etapa necessária..."
-                        data-testid="input-treatment-new-checklist"
-                      />
-                      <Checkbox
-                        checked={newCheckRequired}
-                        onChange={setNewCheckRequired}
-                        label="Obrigatória"
-                      />
-                      <button
-                        type="button"
-                        className="c-secondary c-sm"
-                        disabled={pending || !newCheckText.trim()}
-                        onClick={() => void addChecklistItem()}
-                        data-testid="button-treatment-add-checklist"
+                        <ListChecks className="mr-1.5 h-3.5 w-3.5" />
+                        Pendências
+                        {pendingTabCount > 0 && (
+                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-foreground">
+                            {pendingTabCount}
+                          </span>
+                        )}
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="adjust"
+                        className="relative rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                        data-testid="treatment-quick-details"
                       >
-                        <Plus size={12} /> Adicionar
-                      </button>
-                    </div>
+                        <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" />
+                        Ajustar tarefa
+                        {taskDirty && (
+                          <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-primary" />
+                        )}
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="history"
+                        className="relative rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                      >
+                        <History className="mr-1.5 h-3.5 w-3.5" />
+                        Histórico
+                        {historyTabCount > 0 && (
+                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+                            {historyTabCount}
+                          </span>
+                        )}
+                      </TabsTrigger>
+                    </TabsList>
                   </div>
 
-                  {/* Pré-requisitos (dependências) */}
-                  {task.dependencyIds.length > 0 && (
-                    <div className="c-treatment-checklist">
-                      <div className="c-panel-sub">
-                        Pré-requisitos ({item.blockedBy.length} pendente(s) de{" "}
-                        {task.dependencyIds.length})
-                      </div>
-                      <div className="c-list">
-                        {task.dependencyIds.map((id) => {
-                          const dep = state?.tasks.find((t) => t.id === id);
-                          const isPending = item.blockedBy.includes(id);
-                          return (
-                            <div className="c-item" key={id}>
-                              <div className="c-item-main">
-                                <div className="c-item-title">
-                                  {dep?.title ?? "Pré-requisito indisponível"}{" "}
-                                  <span
-                                    className="c-tag"
-                                    data-tone={isPending ? "gold" : "mint"}
-                                  >
-                                    {isPending ? "Pendente" : "Resolvido"}
-                                  </span>
-                                </div>
-                                {dep?.plannedDate && (
-                                  <div className="c-item-sub">
-                                    Planejada {fmtDate(dep.plannedDate)}
-                                  </div>
-                                )}
-                              </div>
-                              {dep && isPending && (
-                                <div className="c-item-actions">
-                                  {q.data?.items.some(
-                                    (qi) => qi.task.id === dep.id,
-                                  ) && (
-                                    <button
-                                      type="button"
-                                      className="c-secondary c-sm"
-                                      onClick={() => {
-                                        const found = q.data?.items.find(
-                                          (qi) => qi.task.id === dep.id,
-                                        );
-                                        if (found) select(found);
-                                      }}
-                                    >
-                                      Tratar
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="c-primary c-sm"
-                                    disabled={pending}
-                                    onClick={() => void completeRelatedTask(dep)}
-                                  >
-                                    <Check size={12} /> Resolver
-                                  </button>
-                                </div>
-                              )}
+                  {/* TAB 1: DECISÃO */}
+                  <TabsContent
+                    value="decision"
+                    className="m-0"
+                    data-testid="treatment-decision-bar"
+                  >
+                    <CardContent className="space-y-5 p-6">
+                      {stale && (
+                        <Alert
+                          variant="destructive"
+                          role="alert"
+                          className="border-destructive/40 bg-destructive/10"
+                        >
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertDescription className="grid gap-2 text-xs text-foreground">
+                            <span>
+                              A origem mudou; seu rascunho está preservado.
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8"
+                                onClick={() => {
+                                  setBase({
+                                    version: item.treatment?.version ?? 0,
+                                    taskVersion: task.version,
+                                    date: q.data!.date,
+                                  });
+                                  setConfirmed(false);
+                                  setError("");
+                                }}
+                              >
+                                Conferi a versão atual; manter anotações
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-8"
+                                onClick={() => select(item)}
+                              >
+                                Recarregar
+                              </Button>
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                          </AlertDescription>
+                        </Alert>
+                      )}
 
-                  {/* Subtarefas */}
-                  {subtasks.length > 0 && (
-                    <div className="c-treatment-checklist">
-                      <div className="c-panel-sub">
-                        Subtarefas (
-                        {
-                          subtasks.filter((s) => s.status === "completed")
-                            .length
-                        }
-                        /{subtasks.length} concluídas)
-                      </div>
-                      <div className="c-list">
-                        {subtasks.map((sub) => {
-                          const done = sub.status === "completed";
-                          return (
-                            <div className="c-item" key={sub.id}>
-                              <div className="c-item-main">
-                                <div className="c-item-title">
-                                  {sub.title}{" "}
-                                  <span
-                                    className="c-tag"
-                                    data-tone={done ? "mint" : "sky"}
-                                  >
-                                    {statusLabel[sub.status]}
-                                  </span>
-                                </div>
-                                {sub.plannedDate && (
-                                  <div className="c-item-sub">
-                                    Planejada {fmtDate(sub.plannedDate)}
-                                  </div>
-                                )}
-                              </div>
-                              {!done && (
-                                <div className="c-item-actions">
-                                  {q.data?.items.some(
-                                    (qi) => qi.task.id === sub.id,
-                                  ) && (
-                                    <button
-                                      type="button"
-                                      className="c-secondary c-sm"
-                                      onClick={() => {
-                                        const found = q.data?.items.find(
-                                          (qi) => qi.task.id === sub.id,
-                                        );
-                                        if (found) select(found);
-                                      }}
-                                    >
-                                      Tratar
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="c-primary c-sm"
-                                    disabled={pending}
-                                    onClick={() =>
-                                      void completeRelatedTask(sub)
-                                    }
-                                  >
-                                    <Check size={12} /> Concluir
-                                  </button>
-                                </div>
+                      {error && (
+                        <Alert
+                          variant="destructive"
+                          role="alert"
+                          className="border-destructive/40 bg-destructive/10"
+                        >
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertDescription className="text-xs text-foreground">
+                            {error}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      {/* Quick Decision Presets */}
+                      <div className="space-y-2">
+                        <span className="block font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          Decisão rápida
+                        </span>
+                        <div
+                          className="flex flex-wrap gap-1.5"
+                          aria-label="Decisões rápidas"
+                        >
+                          {decisionPresets.map((preset) => (
+                            <Button
+                              type="button"
+                              key={preset}
+                              variant={
+                                notes.decision === preset
+                                  ? "secondary"
+                                  : "outline"
+                              }
+                              size="sm"
+                              className={cn(
+                                "h-8 px-3 text-xs",
+                                notes.decision === preset &&
+                                  "border-primary/60 bg-primary/15 text-primary",
                               )}
-                            </div>
-                          );
-                        })}
+                              data-active={notes.decision === preset}
+                              onClick={() =>
+                                setNotes({ ...notes, decision: preset })
+                              }
+                            >
+                              {preset}
+                            </Button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </details>
 
-                {/* Ação rápida na tarefa */}
-                <details className="c-card c-pad c-more-card" key={`quick-${task.id}`} data-testid="treatment-quick-details">
-                  <summary>
-                    Ação rápida na tarefa
-                    <span className="c-panel-sub">
-                      {statusLabel[task.status]} · prioridade {priorityLabel[task.priority].toLowerCase()} · altera a tarefa original
-                    </span>
-                  </summary>
-                  <div className="c-panel-title">
-                    <div className="c-panel-heading">
-                      <SlidersHorizontal size={14} color="var(--sky)" />
-                      <h3>Ação rápida na tarefa</h3>
-                    </div>
-                    <span className="c-panel-sub">Altera a tarefa original</span>
-                  </div>
-                  <div className="c-treatment-quick">
-                    <Field label="Situação">
-                      <DarkSelect
-                        value={editStatus}
-                        options={statusOptions}
-                        onChange={(v) =>
-                          setEditStatus(v as Exclude<TaskStatus, "completed">)
-                        }
-                      />
-                    </Field>
-                    <Field label="Prioridade">
-                      <DarkSelect
-                        value={editPriority}
-                        options={priorityOptions}
-                        onChange={(v) => setEditPriority(v as TaskPriority)}
-                      />
-                    </Field>
-                    <div>
-                      <Field label="Planejamento">
-                        <DatePicker
-                          value={editPlannedDate}
-                          onChange={setEditPlannedDate}
-                        />
-                      </Field>
+                      {/* Inline Quick Reschedule */}
                       <div
-                        className="c-quick-chips"
-                        aria-label="Atalhos de planejamento"
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-muted/20 px-3.5 py-2.5"
+                        data-testid="treatment-inline-reschedule"
                       >
-                        <button
-                          type="button"
-                          className="c-chip"
-                          data-active={editPlannedDate === todayIso}
-                          onClick={() => setEditPlannedDate(todayIso)}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                            Reagendar planejamento
+                          </span>
+                          {(
+                            [
+                              [todayIso, "Hoje"],
+                              [tomorrowIso, "Amanhã"],
+                              [in3DaysIso, "+3 dias"],
+                              [nextWeekIso, "+7 dias"],
+                            ] as const
+                          ).map(([iso, label]) => (
+                            <Button
+                              key={label}
+                              type="button"
+                              variant={
+                                task.plannedDate === iso
+                                  ? "secondary"
+                                  : "outline"
+                              }
+                              size="sm"
+                              disabled={pending}
+                              className={cn(
+                                "h-7 px-2.5 text-xs",
+                                task.plannedDate === iso &&
+                                  "border-primary/60 bg-primary/15 text-primary",
+                              )}
+                              data-active={task.plannedDate === iso}
+                              onClick={() =>
+                                void quickReschedulePlannedDate(iso)
+                              }
+                            >
+                              {label}
+                            </Button>
+                          ))}
+                          {task.plannedDate && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={pending}
+                              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                              onClick={() =>
+                                void quickReschedulePlannedDate(null)
+                              }
+                            >
+                              Sem data
+                            </Button>
+                          )}
+                        </div>
+                        <div className="w-[164px]">
+                          <DatePicker
+                            value={task.plannedDate ?? ""}
+                            onChange={(v) =>
+                              void quickReschedulePlannedDate(v || null)
+                            }
+                            placeholder="Outra data"
+                            disabled={pending}
+                          />
+                        </div>
+                      </div>
+
+                      {actionError && (
+                        <Alert
+                          variant="destructive"
+                          role="alert"
+                          className="border-destructive/40 bg-destructive/10"
                         >
-                          Hoje
-                        </button>
-                        <button
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertDescription className="text-xs text-foreground">
+                            {actionError}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      {/* Primary Inputs */}
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <Field label="Decisão de acompanhamento">
+                          <Textarea
+                            rows={2}
+                            value={notes.decision}
+                            maxLength={4000}
+                            placeholder="Manter prazo, reagendar, priorizar, delegar..."
+                            onChange={(e) =>
+                              setNotes({ ...notes, decision: e.target.value })
+                            }
+                          />
+                        </Field>
+                        <Field label="Próximo passo">
+                          <Textarea
+                            rows={2}
+                            value={notes.nextStep}
+                            maxLength={4000}
+                            placeholder="Qual a próxima ação concreta?"
+                            onChange={(e) =>
+                              setNotes({ ...notes, nextStep: e.target.value })
+                            }
+                          />
+                        </Field>
+                      </div>
+
+                      {/* Optional Detailed Notes Toggle */}
+                      <div>
+                        <Button
                           type="button"
-                          className="c-chip"
-                          data-active={editPlannedDate === tomorrowIso}
-                          onClick={() => setEditPlannedDate(tomorrowIso)}
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          onClick={() => setShowDetailedNotes((v) => !v)}
                         >
-                          Amanhã
-                        </button>
-                        <button
-                          type="button"
-                          className="c-chip"
-                          data-active={editPlannedDate === in3DaysIso}
-                          onClick={() => setEditPlannedDate(in3DaysIso)}
-                        >
-                          +3 dias
-                        </button>
-                        <button
-                          type="button"
-                          className="c-chip"
-                          data-active={editPlannedDate === nextWeekIso}
-                          onClick={() => setEditPlannedDate(nextWeekIso)}
-                        >
-                          +7 dias
-                        </button>
-                        {editPlannedDate && (
-                          <button
-                            type="button"
-                            className="c-chip"
-                            onClick={() => setEditPlannedDate("")}
-                          >
-                            Sem data
-                          </button>
+                          <ChevronDown
+                            className={cn(
+                              "h-3.5 w-3.5 transition-transform",
+                              showDetailedNotes && "rotate-180",
+                            )}
+                          />
+                          {showDetailedNotes
+                            ? "Ocultar notas detalhadas"
+                            : "Adicionar observações, bloqueios ou evidências"}
+                        </Button>
+
+                        {showDetailedNotes && (
+                          <div className="mt-3 grid grid-cols-1 gap-3.5 rounded-xl border border-border bg-muted/20 p-4 md:grid-cols-2">
+                            <Field label="Observações">
+                              <Textarea
+                                rows={2}
+                                value={notes.observation}
+                                maxLength={4000}
+                                onChange={(e) =>
+                                  setNotes({
+                                    ...notes,
+                                    observation: e.target.value,
+                                  })
+                                }
+                              />
+                            </Field>
+                            <Field label="Bloqueios observados">
+                              <Textarea
+                                rows={2}
+                                value={notes.blockers}
+                                maxLength={4000}
+                                onChange={(e) =>
+                                  setNotes({
+                                    ...notes,
+                                    blockers: e.target.value,
+                                  })
+                                }
+                              />
+                            </Field>
+                            <Field label="Evidências">
+                              <Textarea
+                                rows={2}
+                                value={notes.evidence}
+                                maxLength={4000}
+                                onChange={(e) =>
+                                  setNotes({
+                                    ...notes,
+                                    evidence: e.target.value,
+                                  })
+                                }
+                              />
+                            </Field>
+                            <Field label="Resultado da revisão">
+                              <Textarea
+                                rows={2}
+                                value={notes.result}
+                                maxLength={4000}
+                                onChange={(e) =>
+                                  setNotes({ ...notes, result: e.target.value })
+                                }
+                              />
+                            </Field>
+                          </div>
                         )}
                       </div>
-                    </div>
-                    <Field label="Prazo">
-                      <DatePicker
-                        value={editDueDate}
-                        onChange={setEditDueDate}
-                      />
-                    </Field>
-                  </div>
-                  {editStatus === "waiting" && (
-                    <div style={{ marginTop: 10 }}>
-                      <Field label="Aguardando quem / o quê">
-                        <input
-                          className="c-input"
-                          value={editWaitingReason}
-                          onChange={(e) => setEditWaitingReason(e.target.value)}
-                          placeholder="Ex.: Professor chegar, aprovação do cliente..."
-                        />
-                      </Field>
-                    </div>
-                  )}
-                  {taskDirty && (
-                    <div className="c-treatment-quick-bar">
-                      <span className="c-note" style={{ margin: 0 }}>
-                        Há alterações pendentes nos campos da tarefa.
-                      </span>
-                      <div className="c-action-bar">
-                        <button
-                          type="button"
-                          className="c-secondary c-sm"
-                          disabled={pending}
-                          onClick={() => syncTaskControls(task)}
-                        >
-                          Descartar
-                        </button>
-                        <button
-                          type="button"
-                          className="c-primary c-sm"
-                          disabled={pending}
-                          onClick={() => void applyTaskAdjustment()}
-                          data-testid="button-treatment-apply-task"
-                        >
-                          <Check size={13} /> Aplicar ajuste na tarefa
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </details>
 
-
-                {/* Histórico */}
-                <div className="c-card c-pad">
-                  <div className="c-panel-title" style={{ marginBottom: 4 }}>
-                    <h3>Histórico</h3>
-                  </div>
-                  <details className="c-disclosure" style={{ marginTop: 6 }}>
-                    <summary>
-                      <span>Histórico e evidências da tarefa</span>
-                      <span className="c-panel-sub">{activities.length}</span>
-                    </summary>
-                    <div className="c-disclosure-body">
-                      {!activities.length ? (
-                        <p className="c-note">
-                          Nenhuma evolução registrada nesta tarefa.
-                        </p>
-                      ) : (
-                        activities
-                          .slice(-30)
-                          .reverse()
-                          .map((a) => (
-                            <div className="c-item" key={a.id}>
-                              <div className="c-item-main">
-                                <div className="c-item-sub">
-                                  {fmtDateTime(a.createdAt)} ·{" "}
-                                  {a.kind === "complete"
-                                    ? "Conclusão"
-                                    : "Avanço"}
-                                </div>
-                                <p className="c-note">{a.note}</p>
-                              </div>
-                            </div>
-                          ))
-                      )}
-                    </div>
-                  </details>
-                  <details className="c-disclosure">
-                    <summary>
-                      <span>Tratamentos anteriores</span>
-                      <span className="c-panel-sub">
-                        {history.data?.length ?? 0}
-                      </span>
-                    </summary>
-                    <div className="c-disclosure-body">
-                      {history.isLoading ? (
-                        <Skeleton rows={2} />
-                      ) : history.isError ? (
-                        <ErrorState
-                          error={history.error}
-                          onRetry={() => history.refetch()}
-                        />
-                      ) : !history.data?.length ? (
-                        <p className="c-note">Nenhum tratamento anterior.</p>
-                      ) : (
-                        history.data.map((h) => (
-                          <div className="c-item" key={h.id}>
-                            <div className="c-item-main">
-                              <div className="c-item-title">
-                                {fmtDate(h.date)} ·{" "}
-                                {h.status === "treated"
-                                  ? "Tratada"
-                                  : h.status === "skipped"
-                                    ? "Pulada"
-                                    : "Rascunho"}
-                              </div>
-                              <p className="c-note">
-                                {h.decision ||
-                                  h.result ||
-                                  h.observation ||
-                                  "Sem observações adicionais."}
-                              </p>
-                              {h.nextStep && (
-                                <div className="c-item-sub">
-                                  Próximo passo: {h.nextStep}
-                                </div>
-                              )}
+                      {/* Confirmation & Action Bar */}
+                      <div className="space-y-3.5 border-t border-border pt-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <Checkbox
+                            checked={confirmed}
+                            onChange={setConfirmed}
+                            label="Revisei a situação atual desta tarefa."
+                          />
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted-foreground">
+                              Rever em
+                            </span>
+                            <div className="w-[172px]">
+                              <DatePicker
+                                value={notes.reviewOn ?? ""}
+                                onChange={(v) =>
+                                  setNotes({ ...notes, reviewOn: v })
+                                }
+                                placeholder="Automático"
+                              />
                             </div>
                           </div>
-                        ))
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-9 px-4"
+                              disabled={pending || stale || !confirmed}
+                              onClick={() =>
+                                void save(
+                                  "treated",
+                                  notes.decision.trim()
+                                    ? {}
+                                    : { decision: "Manter plano atual" },
+                                )
+                              }
+                              aria-describedby={
+                                !confirmed
+                                  ? "treatment-confirm-hint"
+                                  : undefined
+                              }
+                              data-testid="button-treatment-keep-and-advance"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {notes.decision.trim() &&
+                              notes.decision !== "Manter plano atual"
+                                ? "Registrar decisão e avançar"
+                                : "Manter plano e avançar"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-9"
+                              disabled={pending || stale}
+                              onClick={() => void save("draft")}
+                            >
+                              <Save className="h-3.5 w-3.5" />
+                              Rascunho
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-9 text-muted-foreground hover:text-foreground"
+                              disabled={pending || stale}
+                              onClick={() => void save("skipped")}
+                            >
+                              <SkipForward className="h-3.5 w-3.5" />
+                              Pular
+                            </Button>
+                          </div>
+
+                          {!confirmed && (
+                            <span
+                              className="text-xs text-muted-foreground"
+                              id="treatment-confirm-hint"
+                            >
+                              Confirme a revisão para avançar.
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-muted-foreground">
+                          Registrar não conclui a tarefa. Sem data manual, ela
+                          retorna em {q.data!.periodicDays} dias ou quando o
+                          prazo entrar em {q.data!.nearDueDays} dias.
+                        </p>
+                      </div>
+                    </CardContent>
+                  </TabsContent>
+
+                  {/* TAB 2: PENDÊNCIAS E DESDOBRAMENTOS */}
+                  <TabsContent value="pending" className="m-0">
+                    <CardContent className="space-y-5 p-6">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                          Checklist ({checklist.filter((c) => c.done).length}/
+                          {checklist.length})
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8"
+                            disabled={pending}
+                            onClick={() => {
+                              setActionError("");
+                              setSpawnTitle("");
+                              setSpawnPriority("high");
+                              setSpawnPlannedDate(todayIso);
+                              setSpawnOpenAfter(true);
+                              setSpawnMode("prereq");
+                            }}
+                            data-testid="button-treatment-new-prereq"
+                          >
+                            <GitBranch className="h-3.5 w-3.5" />
+                            + Tarefa antes
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8"
+                            disabled={pending}
+                            onClick={() => {
+                              setActionError("");
+                              setSpawnTitle("");
+                              setSpawnPriority("normal");
+                              setSpawnPlannedDate(todayIso);
+                              setSpawnOpenAfter(false);
+                              setSpawnMode("subtask");
+                            }}
+                            data-testid="button-treatment-new-subtask"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Subtarefa
+                          </Button>
+                        </div>
+                      </div>
+
+                      {actionError && (
+                        <Alert
+                          variant="destructive"
+                          role="alert"
+                          className="border-destructive/40 bg-destructive/10"
+                        >
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertDescription className="text-xs text-foreground">
+                            {actionError}
+                          </AlertDescription>
+                        </Alert>
                       )}
-                    </div>
-                  </details>
-                </div>
-              </section>
-            ) : (
-              <Empty
-                icon={<ClipboardList size={18} />}
-                title="Escolha uma tarefa para revisar"
-              >
-                O prontuário reúne ações diretas na tarefa, pendências,
-                desdobramentos e histórico de acompanhamento.
-              </Empty>
-            )}
-          </div>
+
+                      <div className="space-y-2.5">
+                        {checklist.length > 0 ? (
+                          <div className="grid gap-1.5">
+                            {checklist.map((c) => (
+                              <Checkbox
+                                key={c.id}
+                                checked={c.done}
+                                onChange={(checked) =>
+                                  void toggleChecklistItem(c, checked)
+                                }
+                                label={`${c.text}${c.required ? " (obrigatória)" : ""}`}
+                              />
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            Nenhum item no checklist ainda.
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                          <Input
+                            className="min-w-[220px] flex-1"
+                            value={newCheckText}
+                            onChange={(e) => setNewCheckText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && newCheckText.trim()) {
+                                e.preventDefault();
+                                void addChecklistItem();
+                              }
+                            }}
+                            placeholder="Adicionar pendência ou etapa necessária..."
+                            data-testid="input-treatment-new-checklist"
+                          />
+                          <Checkbox
+                            checked={newCheckRequired}
+                            onChange={setNewCheckRequired}
+                            label="Obrigatória"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-9"
+                            disabled={pending || !newCheckText.trim()}
+                            onClick={() => void addChecklistItem()}
+                            data-testid="button-treatment-add-checklist"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Adicionar
+                          </Button>
+                        </div>
+                      </div>
+
+                      {task.dependencyIds.length > 0 && (
+                        <div className="space-y-2.5 border-t border-border pt-4">
+                          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                            Pré-requisitos ({item.blockedBy.length} pendente(s)
+                            de {task.dependencyIds.length})
+                          </div>
+                          <div className="grid gap-2">
+                            {task.dependencyIds.map((id) => {
+                              const dep = state?.tasks.find((t) => t.id === id);
+                              const isPending = item.blockedBy.includes(id);
+                              return (
+                                <div
+                                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/20 p-3"
+                                  key={id}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="break-words text-sm font-medium text-foreground">
+                                        {dep?.title ??
+                                          "Pré-requisito indisponível"}
+                                      </span>
+                                      <ToneBadge
+                                        tone={isPending ? "gold" : "mint"}
+                                      >
+                                        {isPending ? "Pendente" : "Resolvido"}
+                                      </ToneBadge>
+                                    </div>
+                                    {dep?.plannedDate && (
+                                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                        Planejada {fmtDate(dep.plannedDate)}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {dep && isPending && (
+                                    <div className="flex items-center gap-1.5">
+                                      {q.data?.items.some(
+                                        (qi) => qi.task.id === dep.id,
+                                      ) && (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-8"
+                                          onClick={() => {
+                                            const found = q.data?.items.find(
+                                              (qi) => qi.task.id === dep.id,
+                                            );
+                                            if (found) select(found);
+                                          }}
+                                        >
+                                          Tratar
+                                        </Button>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        className="h-8"
+                                        disabled={pending}
+                                        onClick={() =>
+                                          void completeRelatedTask(dep)
+                                        }
+                                      >
+                                        <Check className="h-3 w-3" />
+                                        Resolver
+                                      </Button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {subtasks.length > 0 && (
+                        <div className="space-y-2.5 border-t border-border pt-4">
+                          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                            Subtarefas (
+                            {
+                              subtasks.filter((s) => s.status === "completed")
+                                .length
+                            }
+                            /{subtasks.length} concluídas)
+                          </div>
+                          <div className="grid gap-2">
+                            {subtasks.map((sub) => {
+                              const done = sub.status === "completed";
+                              return (
+                                <div
+                                  className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border bg-muted/20 p-3"
+                                  key={sub.id}
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <span className="break-words text-sm font-medium text-foreground">
+                                        {sub.title}
+                                      </span>
+                                      <ToneBadge tone={done ? "mint" : "sky"}>
+                                        {statusLabel[sub.status]}
+                                      </ToneBadge>
+                                    </div>
+                                    {sub.plannedDate && (
+                                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                        Planejada {fmtDate(sub.plannedDate)}
+                                      </div>
+                                    )}
+                                  </div>
+                                  {!done && (
+                                    <div className="flex items-center gap-1.5">
+                                      {q.data?.items.some(
+                                        (qi) => qi.task.id === sub.id,
+                                      ) && (
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-8"
+                                          onClick={() => {
+                                            const found = q.data?.items.find(
+                                              (qi) => qi.task.id === sub.id,
+                                            );
+                                            if (found) select(found);
+                                          }}
+                                        >
+                                          Tratar
+                                        </Button>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        className="h-8"
+                                        disabled={pending}
+                                        onClick={() =>
+                                          void completeRelatedTask(sub)
+                                        }
+                                      >
+                                        <Check className="h-3 w-3" />
+                                        Concluir
+                                      </Button>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </TabsContent>
+
+                  {/* TAB 3: AJUSTAR TAREFA */}
+                  <TabsContent value="adjust" className="m-0">
+                    <CardContent className="space-y-4 p-6">
+                      {actionError && (
+                        <Alert
+                          variant="destructive"
+                          role="alert"
+                          className="border-destructive/40 bg-destructive/10"
+                        >
+                          <AlertTriangle className="h-4 w-4" />
+                          <AlertDescription className="text-xs text-foreground">
+                            {actionError}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <Field label="Situação">
+                          <DarkSelect
+                            value={editStatus}
+                            options={statusOptions}
+                            onChange={(v) =>
+                              setEditStatus(
+                                v as Exclude<TaskStatus, "completed">,
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field label="Prioridade">
+                          <DarkSelect
+                            value={editPriority}
+                            options={priorityOptions}
+                            onChange={(v) => setEditPriority(v as TaskPriority)}
+                          />
+                        </Field>
+                        <div className="space-y-2">
+                          <Field label="Planejamento">
+                            <DatePicker
+                              value={editPlannedDate}
+                              onChange={setEditPlannedDate}
+                            />
+                          </Field>
+                          <div
+                            className="flex flex-wrap gap-1.5"
+                            aria-label="Atalhos de planejamento"
+                          >
+                            {(
+                              [
+                                [todayIso, "Hoje"],
+                                [tomorrowIso, "Amanhã"],
+                                [in3DaysIso, "+3 dias"],
+                                [nextWeekIso, "+7 dias"],
+                              ] as const
+                            ).map(([iso, label]) => (
+                              <Button
+                                key={label}
+                                type="button"
+                                variant={
+                                  editPlannedDate === iso
+                                    ? "secondary"
+                                    : "outline"
+                                }
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                data-active={editPlannedDate === iso}
+                                onClick={() => setEditPlannedDate(iso)}
+                              >
+                                {label}
+                              </Button>
+                            ))}
+                            {editPlannedDate && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setEditPlannedDate("")}
+                              >
+                                Sem data
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                        <Field label="Prazo">
+                          <DatePicker
+                            value={editDueDate}
+                            onChange={setEditDueDate}
+                          />
+                        </Field>
+                      </div>
+
+                      {editStatus === "waiting" && (
+                        <Field label="Aguardando quem / o quê">
+                          <Input
+                            value={editWaitingReason}
+                            onChange={(e) =>
+                              setEditWaitingReason(e.target.value)
+                            }
+                            placeholder="Ex.: Professor chegar, aprovação do cliente..."
+                          />
+                        </Field>
+                      )}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-border pt-4">
+                        <span className="text-xs text-muted-foreground">
+                          {taskDirty
+                            ? "Há alterações pendentes na tarefa original."
+                            : "Ajuste situação, prioridade ou datas diretamente daqui."}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {taskDirty && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-9"
+                              disabled={pending}
+                              onClick={() => syncTaskControls(task)}
+                            >
+                              Descartar
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-9"
+                            disabled={pending || !taskDirty}
+                            onClick={() => void applyTaskAdjustment()}
+                            data-testid="button-treatment-apply-task"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Aplicar ajuste
+                          </Button>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </TabsContent>
+
+                  {/* TAB 4: HISTÓRICO */}
+                  <TabsContent value="history" className="m-0">
+                    <CardContent className="grid grid-cols-1 gap-5 p-6 md:grid-cols-2">
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                          <span>Tratamentos anteriores</span>
+                          <span className="tabular-nums">
+                            {history.data?.length ?? 0}
+                          </span>
+                        </div>
+                        {history.isLoading ? (
+                          <Skeleton rows={2} />
+                        ) : history.isError ? (
+                          <ErrorState
+                            error={history.error}
+                            onRetry={() => history.refetch()}
+                          />
+                        ) : !history.data?.length ? (
+                          <p className="text-xs text-muted-foreground">
+                            Nenhum tratamento anterior registrado.
+                          </p>
+                        ) : (
+                          <div className="grid gap-2">
+                            {history.data.map((h) => (
+                              <div
+                                className="rounded-lg border border-border bg-muted/20 p-3"
+                                key={h.id}
+                              >
+                                <div className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                                  {fmtDate(h.date)} ·{" "}
+                                  {h.status === "treated"
+                                    ? "Tratada"
+                                    : h.status === "skipped"
+                                      ? "Pulada"
+                                      : "Rascunho"}
+                                </div>
+                                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                                  {h.decision ||
+                                    h.result ||
+                                    h.observation ||
+                                    "Sem observações adicionais."}
+                                </p>
+                                {h.nextStep && (
+                                  <div className="mt-1 text-xs text-foreground/90">
+                                    Próximo passo: {h.nextStep}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                          <span>Evoluções e evidências</span>
+                          <span className="tabular-nums">
+                            {activities.length}
+                          </span>
+                        </div>
+                        {!activities.length ? (
+                          <p className="text-xs text-muted-foreground">
+                            Nenhuma evolução registrada nesta tarefa.
+                          </p>
+                        ) : (
+                          <div className="grid gap-2">
+                            {activities
+                              .slice(-30)
+                              .reverse()
+                              .map((a) => (
+                                <div
+                                  className="rounded-lg border border-border bg-muted/20 p-3"
+                                  key={a.id}
+                                >
+                                  <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                    {fmtDateTime(a.createdAt)} ·{" "}
+                                    {a.kind === "complete"
+                                      ? "Conclusão"
+                                      : "Avanço"}
+                                  </div>
+                                  <p className="mt-1 text-xs leading-relaxed text-foreground">
+                                    {a.note}
+                                  </p>
+                                </div>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    </CardContent>
+                  </TabsContent>
+                </Tabs>
+              </Card>
+            </section>
+          ) : (
+            <Empty
+              icon={<CheckCircle2 className="h-5 w-5 text-chart-2" />}
+              title={
+                filter === "decide"
+                  ? "Tudo decidido por hoje"
+                  : "Nenhuma tarefa selecionada"
+              }
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setQueueOpen(true)}
+                >
+                  <PanelLeft className="h-3.5 w-3.5" />
+                  Abrir fila ({list.length})
+                </Button>
+              }
+            >
+              {filter === "decide"
+                ? "Nenhuma tarefa pendente de decisão agora. Use os filtros no topo para revisar tarefas em contexto ou já decididas."
+                : "Abra a fila para escolher uma tarefa ou altere o filtro no topo."}
+            </Empty>
+          )}
+
+          {/* Slide-over Queue Drawer */}
+          <Sheet open={queueOpen} onOpenChange={setQueueOpen}>
+            <SheetContent
+              side="left"
+              className="flex w-full flex-col gap-0 border-border bg-popover p-0 sm:max-w-[420px]"
+              aria-label="Fila de tratamento"
+            >
+              <SheetHeader className="border-b border-border px-5 py-4 text-left">
+                <SheetTitle className="flex items-center gap-2 text-base font-semibold">
+                  <ClipboardList className="h-4 w-4 text-chart-2" />
+                  Fila de tratamento
+                </SheetTitle>
+                <SheetDescription className="text-xs text-muted-foreground">
+                  {filterLabel} · {list.length} tarefa(s)
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+                {q.data!.groups.length > 0 && (
+                  <div
+                    className="grid gap-2"
+                    data-testid="treatment-study-groups"
+                  >
+                    {q.data!.groups.map((g) => (
+                      <details
+                        className="rounded-lg border border-border bg-muted/20 p-2.5"
+                        key={g.key}
+                      >
+                        <summary className="cursor-pointer text-xs font-semibold text-foreground">
+                          <span>{g.name}</span>
+                          <span className="mt-0.5 block font-mono text-[10px] font-normal tabular-nums text-muted-foreground">
+                            {g.total} em estudo · {g.pending} a decidir
+                            {g.overdue
+                              ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}`
+                              : ""}
+                          </span>
+                        </summary>
+                        <div className="mt-2 grid gap-1.5">
+                          {g.taskIds
+                            .map(
+                              (id) =>
+                                q.data!.items.find((x) => x.task.id === id)!,
+                            )
+                            .slice(0, 30)
+                            .map((x) => (
+                              <button
+                                type="button"
+                                key={x.task.id}
+                                aria-pressed={selected === x.task.id}
+                                onClick={() => select(x, true)}
+                                className={cn(
+                                  "flex w-full items-center gap-2 rounded-lg border p-2 text-left transition-colors hover:border-primary/40",
+                                  selected === x.task.id
+                                    ? "border-primary/60 bg-primary/10"
+                                    : "border-border bg-card",
+                                )}
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block break-words text-xs font-medium text-foreground">
+                                    {x.task.title}
+                                  </span>
+                                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                                    {x.need.reason}
+                                  </span>
+                                </span>
+                                <ArrowRight
+                                  className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            ))}
+                        </div>
+                      </details>
+                    ))}
+                  </div>
+                )}
+
+                {!list.length ? (
+                  <Empty
+                    icon={<CheckCircle2 className="h-4 w-4" />}
+                    title="Fila vazia nesta seleção"
+                  >
+                    Altere o filtro para ver outras tarefas abertas ou já
+                    decididas hoje.
+                  </Empty>
+                ) : (
+                  <div className="grid gap-2">
+                    {list.slice(page * 20, page * 20 + 20).map((i) => {
+                      const isSel = selected === i.task.id;
+                      const dotTone = i.decidedToday
+                        ? "mint"
+                        : priorityTone[i.task.priority];
+                      return (
+                        <button
+                          type="button"
+                          aria-pressed={isSel}
+                          key={i.task.id}
+                          onClick={() => select(i, true)}
+                          className={cn(
+                            "flex w-full items-start gap-2.5 rounded-xl border p-3 text-left transition-colors hover:border-primary/40",
+                            isSel
+                              ? "border-primary/60 bg-primary/10 ring-1 ring-primary/25"
+                              : "border-border bg-card",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "mt-1.5 h-2 w-2 shrink-0 rounded-full",
+                              toneDotClasses[dotTone] ?? toneDotClasses.neutral,
+                            )}
+                          />
+                          <span className="min-w-0 flex-1 space-y-1">
+                            <span className="block break-words text-sm font-medium leading-snug text-foreground">
+                              {i.task.title}
+                            </span>
+                            <span className="block text-xs text-muted-foreground">
+                              {projectName(i)} · {statusLabel[i.task.status]}
+                            </span>
+                            <span className="block text-[11px] leading-relaxed text-muted-foreground">
+                              {i.need.reason}
+                            </span>
+                          </span>
+                          <ArrowRight
+                            className="mt-1 h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {list.length > 20 && (
+                  <div className="flex items-center justify-between gap-2 pt-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      disabled={!page}
+                      onClick={() => setPage(page - 1)}
+                    >
+                      Anterior
+                    </Button>
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {page + 1} / {Math.ceil(list.length / 20)}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8"
+                      disabled={(page + 1) * 20 >= list.length}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      Próxima
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </SheetContent>
+          </Sheet>
 
           {/* Modal: Criar pré-requisito ou subtarefa */}
           <Modal
@@ -1915,51 +2479,45 @@ export default function Treatments() {
             }
             footer={
               <>
-                <button
-                  className="c-secondary"
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={pending}
                   onClick={() => setSpawnMode(null)}
                 >
                   Cancelar
-                </button>
-                <button
-                  className="c-primary"
+                </Button>
+                <Button
+                  type="button"
                   disabled={pending || !spawnTitle.trim()}
                   onClick={() => void submitSpawnTask()}
                   data-testid="button-confirm-spawn-task"
                 >
-                  <Plus size={14} />{" "}
+                  <Plus className="h-3.5 w-3.5" />
                   {spawnMode === "prereq"
                     ? "Criar e vincular pré-requisito"
                     : "Criar subtarefa"}
-                </button>
+                </Button>
               </>
             }
           >
-            <div className="c-form-stack">
-              <p className="c-note">
+            <div className="grid gap-3.5">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 {spawnMode === "prereq" ? (
                   <>
                     A nova tarefa será criada no mesmo projeto e vinculada como
                     pré-requisito de{" "}
-                    <strong style={{ color: "var(--ink)" }}>
-                      {task?.title}
-                    </strong>
-                    .
+                    <strong className="text-foreground">{task?.title}</strong>.
                   </>
                 ) : (
                   <>
                     A nova subtarefa ficará vinculada diretamente a{" "}
-                    <strong style={{ color: "var(--ink)" }}>
-                      {task?.title}
-                    </strong>
-                    .
+                    <strong className="text-foreground">{task?.title}</strong>.
                   </>
                 )}
               </p>
               <Field label="Título da nova tarefa *">
-                <input
-                  className="c-input"
+                <Input
                   autoFocus
                   value={spawnTitle}
                   onChange={(e) => setSpawnTitle(e.target.value)}
@@ -1970,7 +2528,7 @@ export default function Treatments() {
                   }
                 />
               </Field>
-              <div className="c-row">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Prioridade">
                   <DarkSelect
                     value={spawnPriority}
@@ -1978,30 +2536,40 @@ export default function Treatments() {
                     onChange={(v) => setSpawnPriority(v as TaskPriority)}
                   />
                 </Field>
-                <div>
+                <div className="space-y-2">
                   <Field label="Planejada para">
                     <DatePicker
                       value={spawnPlannedDate}
                       onChange={setSpawnPlannedDate}
                     />
                   </Field>
-                  <div className="c-quick-chips">
-                    <button
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
                       type="button"
-                      className="c-chip"
+                      variant={
+                        spawnPlannedDate === todayIso ? "secondary" : "outline"
+                      }
+                      size="sm"
+                      className="h-7 px-2 text-xs"
                       data-active={spawnPlannedDate === todayIso}
                       onClick={() => setSpawnPlannedDate(todayIso)}
                     >
                       Hoje
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="c-chip"
+                      variant={
+                        spawnPlannedDate === tomorrowIso
+                          ? "secondary"
+                          : "outline"
+                      }
+                      size="sm"
+                      className="h-7 px-2 text-xs"
                       data-active={spawnPlannedDate === tomorrowIso}
                       onClick={() => setSpawnPlannedDate(tomorrowIso)}
                     >
                       Amanhã
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -2011,9 +2579,16 @@ export default function Treatments() {
                 label="Já abrir a nova tarefa aqui no tratamento para continuar tratando"
               />
               {actionError && (
-                <div role="alert" className="c-error">
-                  {actionError}
-                </div>
+                <Alert
+                  variant="destructive"
+                  role="alert"
+                  className="border-destructive/40 bg-destructive/10"
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-xs text-foreground">
+                    {actionError}
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           </Modal>
@@ -2026,77 +2601,71 @@ export default function Treatments() {
             title="Colocar tarefa em espera"
             footer={
               <>
-                <button
-                  className="c-secondary"
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={pending}
                   onClick={() => setWaitingModal(false)}
                 >
                   Cancelar
-                </button>
-                <button
-                  className="c-primary"
+                </Button>
+                <Button
+                  type="button"
                   disabled={pending || !waitReason.trim()}
                   onClick={() => void submitWaiting()}
                   data-testid="button-confirm-wait-task"
                 >
-                  <Hourglass size={14} /> Salvar espera
-                </button>
+                  <Hourglass className="h-3.5 w-3.5" />
+                  Salvar espera
+                </Button>
               </>
             }
           >
-            <div className="c-form-stack">
-              <p className="c-note">
-                Marca{" "}
-                <strong style={{ color: "var(--ink)" }}>{task?.title}</strong>{" "}
+            <div className="grid gap-3.5">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                Marca <strong className="text-foreground">{task?.title}</strong>{" "}
                 como Aguardando e reagenda o retorno para a data escolhida.
               </p>
               <Field label="O que está aguardando? *">
-                <input
-                  className="c-input"
+                <Input
                   autoFocus
                   value={waitReason}
                   onChange={(e) => setWaitReason(e.target.value)}
                   placeholder="Ex.: Professor chegar, aprovação do orçamento..."
                 />
               </Field>
-              <div className="c-row">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Responsável / pessoa (opcional)">
-                  <input
-                    className="c-input"
+                  <Input
                     value={waitResponsible}
                     onChange={(e) => setWaitResponsible(e.target.value)}
                     placeholder="Ex.: Professor, cliente, equipe..."
                   />
                 </Field>
-                <div>
+                <div className="space-y-2">
                   <Field label="Checar novamente em">
                     <DatePicker value={waitDate} onChange={setWaitDate} />
                   </Field>
-                  <div className="c-quick-chips">
-                    <button
-                      type="button"
-                      className="c-chip"
-                      data-active={waitDate === tomorrowIso}
-                      onClick={() => setWaitDate(tomorrowIso)}
-                    >
-                      +1 dia
-                    </button>
-                    <button
-                      type="button"
-                      className="c-chip"
-                      data-active={waitDate === in3DaysIso}
-                      onClick={() => setWaitDate(in3DaysIso)}
-                    >
-                      +3 dias
-                    </button>
-                    <button
-                      type="button"
-                      className="c-chip"
-                      data-active={waitDate === nextWeekIso}
-                      onClick={() => setWaitDate(nextWeekIso)}
-                    >
-                      +7 dias
-                    </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        [tomorrowIso, "+1 dia"],
+                        [in3DaysIso, "+3 dias"],
+                        [nextWeekIso, "+7 dias"],
+                      ] as const
+                    ).map(([iso, label]) => (
+                      <Button
+                        key={label}
+                        type="button"
+                        variant={waitDate === iso ? "secondary" : "outline"}
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        data-active={waitDate === iso}
+                        onClick={() => setWaitDate(iso)}
+                      >
+                        {label}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -2106,9 +2675,16 @@ export default function Treatments() {
                 label="Criar também um Acompanhamento para cobrar esse retorno na data escolhida"
               />
               {actionError && (
-                <div role="alert" className="c-error">
-                  {actionError}
-                </div>
+                <Alert
+                  variant="destructive"
+                  role="alert"
+                  className="border-destructive/40 bg-destructive/10"
+                >
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="text-xs text-foreground">
+                    {actionError}
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           </Modal>
@@ -2121,15 +2697,16 @@ export default function Treatments() {
             title="Concluir tarefa agora?"
             footer={
               <>
-                <button
-                  className="c-secondary"
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={pending}
                   onClick={() => setCompleting(false)}
                 >
                   Cancelar
-                </button>
-                <button
-                  className="c-primary"
+                </Button>
+                <Button
+                  type="button"
                   disabled={
                     pending ||
                     (pendingRequiredChecklist > 0 && !resolveChecklist)
@@ -2137,19 +2714,19 @@ export default function Treatments() {
                   onClick={() => void confirmCompleteTask()}
                   data-testid="button-confirm-complete-task"
                 >
-                  <CheckCircle2 size={14} /> Confirmar conclusão
-                </button>
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Confirmar conclusão
+                </Button>
               </>
             }
           >
-            <p className="c-note">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               Esta ação conclui{" "}
-              <strong style={{ color: "var(--ink)" }}>{task?.title}</strong> na
+              <strong className="text-foreground">{task?.title}</strong> na
               fonte original e a remove da fila ativa de tratamento.
             </p>
             <Field label="Nota de conclusão (opcional)">
-              <textarea
-                className="c-input"
+              <Textarea
                 rows={2}
                 value={completeNote}
                 onChange={(e) => setCompleteNote(e.target.value)}
@@ -2157,18 +2734,23 @@ export default function Treatments() {
               />
             </Field>
             {pendingRequiredChecklist > 0 && (
-              <div style={{ marginTop: 10 }}>
-                <Checkbox
-                  checked={resolveChecklist}
-                  onChange={setResolveChecklist}
-                  label={`Marcar os ${pendingRequiredChecklist} item(ns) obrigatório(s) do checklist como concluídos`}
-                />
-              </div>
+              <Checkbox
+                checked={resolveChecklist}
+                onChange={setResolveChecklist}
+                label={`Marcar os ${pendingRequiredChecklist} item(ns) obrigatório(s) do checklist como concluídos`}
+              />
             )}
             {actionError && (
-              <div role="alert" className="c-error" style={{ marginTop: 10 }}>
-                {actionError}
-              </div>
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="border-destructive/40 bg-destructive/10"
+              >
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="text-xs text-foreground">
+                  {actionError}
+                </AlertDescription>
+              </Alert>
             )}
           </Modal>
 
@@ -2180,31 +2762,32 @@ export default function Treatments() {
             title="Registrar avanço"
             footer={
               <>
-                <button
-                  className="c-secondary"
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={pending}
                   onClick={() => setProgressing(false)}
                 >
                   Cancelar
-                </button>
-                <button
-                  className="c-primary"
+                </Button>
+                <Button
+                  type="button"
                   disabled={pending || !progressNote.trim()}
                   onClick={() => void confirmProgressTask()}
                 >
-                  <MessageSquarePlus size={14} /> Salvar avanço
-                </button>
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  Salvar avanço
+                </Button>
               </>
             }
           >
-            <p className="c-note">
+            <p className="text-sm leading-relaxed text-muted-foreground">
               Registra uma evolução real em{" "}
-              <strong style={{ color: "var(--ink)" }}>{task?.title}</strong> sem
+              <strong className="text-foreground">{task?.title}</strong> sem
               concluir a tarefa.
             </p>
             <Field label="O que avançou? *">
-              <textarea
-                className="c-input"
+              <Textarea
                 rows={3}
                 autoFocus
                 value={progressNote}
@@ -2213,9 +2796,16 @@ export default function Treatments() {
               />
             </Field>
             {actionError && (
-              <div role="alert" className="c-error" style={{ marginTop: 10 }}>
-                {actionError}
-              </div>
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="border-destructive/40 bg-destructive/10"
+              >
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="text-xs text-foreground">
+                  {actionError}
+                </AlertDescription>
+              </Alert>
             )}
           </Modal>
 
@@ -2227,36 +2817,45 @@ export default function Treatments() {
             title="Arquivar esta tarefa?"
             footer={
               <>
-                <button
-                  className="c-secondary"
+                <Button
+                  type="button"
+                  variant="outline"
                   disabled={pending}
                   onClick={() => setArchiving(false)}
                 >
                   Cancelar
-                </button>
-                <button
-                  className="c-primary"
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
                   disabled={pending}
                   onClick={() => void confirmArchiveTask()}
                 >
-                  <Archive size={14} /> Confirmar arquivamento
-                </button>
+                  <Archive className="h-3.5 w-3.5" />
+                  Confirmar arquivamento
+                </Button>
               </>
             }
           >
-            <p className="c-note">
-              <strong style={{ color: "var(--ink)" }}>{task?.title}</strong>{" "}
-              sairá da fila ativa e poderá ser restaurada em Tarefas →
-              Arquivadas.
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              <strong className="text-foreground">{task?.title}</strong> sairá
+              da fila ativa e poderá ser restaurada em Tarefas → Arquivadas.
             </p>
             {actionError && (
-              <div role="alert" className="c-error" style={{ marginTop: 10 }}>
-                {actionError}
-              </div>
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="border-destructive/40 bg-destructive/10"
+              >
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="text-xs text-foreground">
+                  {actionError}
+                </AlertDescription>
+              </Alert>
             )}
           </Modal>
         </>
       )}
-    </>
+    </div>
   );
 }

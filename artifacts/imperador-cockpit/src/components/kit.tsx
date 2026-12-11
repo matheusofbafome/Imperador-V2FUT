@@ -303,6 +303,24 @@ export function Modal({
             event.preventDefault();
           }
         }}
+        onPointerDownOutside={(event) => {
+          if (
+            (event.target as HTMLElement | null)?.closest(
+              '.c-cal-pop, .c-time-pop, .c-dselect-menu',
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
+        onFocusOutside={(event) => {
+          if (
+            (event.target as HTMLElement | null)?.closest(
+              '.c-cal-pop, .c-time-pop, .c-dselect-menu',
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
         onCloseAutoFocus={(event) => {
           if (returnFocusRef.current?.isConnected) {
             event.preventDefault();

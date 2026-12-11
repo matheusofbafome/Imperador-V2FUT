@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { FloatingPopover } from './floating-popover';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -53,10 +54,11 @@ export function DatePicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const closeAndReturnFocus = () => {
+  const close = useCallback(() => setOpen(false), []);
+  const closeAndReturnFocus = useCallback(() => {
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
-  };
+  }, []);
 
   const initial = useMemo(() => {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -76,17 +78,6 @@ export function DatePicker({
       setViewMonth(initial.month);
     }
   }, [open, initial.year, initial.month]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-    };
-  }, [open]);
 
   const cells = useMemo(() => {
     const firstDow = new Date(viewYear, viewMonth, 1).getDay();
@@ -121,13 +112,7 @@ export function DatePicker({
   const display = formatBrDate(value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style} onKeyDownCapture={(e) => {
-      if (open && e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAndReturnFocus();
-      }
-    }}>
+    <div className="c-ui-field" ref={rootRef} style={style}>
       <button
         ref={triggerRef}
         type="button"
@@ -139,7 +124,10 @@ export function DatePicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid={testId}
-        onClick={() => !disabled && setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!disabled) setOpen((o) => !o);
+        }}
       >
         <Calendar size={compact ? 13 : 14} className="c-ui-lead-icon" />
         <span className="c-dselect-label c-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
@@ -151,7 +139,9 @@ export function DatePicker({
           type="button"
           className="c-ui-clear c-ui-clear-button c-ui-clear-before-chevron"
           aria-label="Limpar data"
-          onClick={() => {
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
             onChange('');
             window.requestAnimationFrame(() => triggerRef.current?.focus());
           }}
@@ -160,53 +150,98 @@ export function DatePicker({
         </button>
       )}
 
-      {open && (
-        <div className="c-cal-pop c-pop-in" role="dialog" aria-label="Selecionar data">
-          <div className="c-cal-pop-head">
-            <button type="button" className="c-cal-nav" onClick={() => shiftMonth(-1)} aria-label="Mês anterior">
-              <ChevronLeft size={14} />
-            </button>
-            <strong>{MONTHS[viewMonth]} {viewYear}</strong>
-            <button type="button" className="c-cal-nav" onClick={() => shiftMonth(1)} aria-label="Próximo mês">
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="c-cal-pop-wk">
-            {WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}
-          </div>
-          <div className="c-cal-pop-days">
-            {cells.map((c) => (
-              <button
-                key={c.iso}
-                type="button"
-                className="c-cal-pop-day"
-                data-muted={c.muted}
-                data-today={c.iso === today}
-                data-selected={c.iso === value}
-                aria-label={new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date(`${c.iso}T12:00:00`))}
-                aria-current={c.iso === today ? 'date' : undefined}
-                aria-pressed={c.iso === value}
-                onClick={() => {
-                  onChange(c.iso);
-                  closeAndReturnFocus();
-                }}
-              >
-                {c.day}
-              </button>
-            ))}
-          </div>
-          <div className="c-cal-pop-foot">
-            <button type="button" className="c-cal-pop-action" onClick={() => { onChange(today); closeAndReturnFocus(); }}>
-              Hoje
-            </button>
-            {clearable && value && (
-              <button type="button" className="c-cal-pop-action" onClick={() => { onChange(''); closeAndReturnFocus(); }}>
-                Limpar
-              </button>
-            )}
-          </div>
+      <FloatingPopover
+        open={open}
+        anchorRef={triggerRef}
+        rootRef={rootRef}
+        onClose={close}
+        minWidth={272}
+        className="c-cal-pop c-pop-in"
+        role="dialog"
+        ariaLabel="Selecionar data"
+      >
+        <div className="c-cal-pop-head">
+          <button
+            type="button"
+            className="c-cal-nav"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              shiftMonth(-1);
+            }}
+            aria-label="Mês anterior"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <strong>{MONTHS[viewMonth]} {viewYear}</strong>
+          <button
+            type="button"
+            className="c-cal-nav"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              shiftMonth(1);
+            }}
+            aria-label="Próximo mês"
+          >
+            <ChevronRight size={14} />
+          </button>
         </div>
-      )}
+        <div className="c-cal-pop-wk">
+          {WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}
+        </div>
+        <div className="c-cal-pop-days">
+          {cells.map((c) => (
+            <button
+              key={c.iso}
+              type="button"
+              className="c-cal-pop-day"
+              data-muted={c.muted}
+              data-today={c.iso === today}
+              data-selected={c.iso === value}
+              aria-label={new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date(`${c.iso}T12:00:00`))}
+              aria-current={c.iso === today ? 'date' : undefined}
+              aria-pressed={c.iso === value}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onChange(c.iso);
+                closeAndReturnFocus();
+              }}
+            >
+              {c.day}
+            </button>
+          ))}
+        </div>
+        <div className="c-cal-pop-foot">
+          <button
+            type="button"
+            className="c-cal-pop-action"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onChange(today);
+              closeAndReturnFocus();
+            }}
+          >
+            Hoje
+          </button>
+          {clearable && value && (
+            <button
+              type="button"
+              className="c-cal-pop-action"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onChange('');
+                closeAndReturnFocus();
+              }}
+            >
+              Limpar
+            </button>
+          )}
+        </div>
+      </FloatingPopover>
     </div>
   );
 }
@@ -231,33 +266,17 @@ export function MonthPicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const closeAndReturnFocus = () => {
+  const close = useCallback(() => setOpen(false), []);
+  const closeAndReturnFocus = useCallback(() => {
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
-  };
+  }, []);
   const [year, setYear] = useState(() => (/^\d{4}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : new Date().getFullYear()));
-
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-    };
-  }, [open]);
 
   const display = formatBrMonth(value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style} onKeyDownCapture={(e) => {
-      if (open && e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeAndReturnFocus();
-      }
-    }}>
+    <div className="c-ui-field" ref={rootRef} style={style}>
       <button
         ref={triggerRef}
         type="button"
@@ -268,7 +287,10 @@ export function MonthPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         data-testid={testId}
-        onClick={() => !disabled && setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!disabled) setOpen((o) => !o);
+        }}
       >
         <Calendar size={14} className="c-ui-lead-icon" />
         <span className="c-dselect-label c-mono" style={{ fontSize: 12.5 }} data-placeholder={!display}>
@@ -280,7 +302,9 @@ export function MonthPicker({
           type="button"
           className="c-ui-clear c-ui-clear-button"
           aria-label="Limpar mês"
-          onClick={() => {
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
             onChange('');
             window.requestAnimationFrame(() => triggerRef.current?.focus());
           }}
@@ -289,40 +313,67 @@ export function MonthPicker({
         </button>
       )}
 
-      {open && (
-        <div className="c-cal-pop c-pop-in" role="dialog" aria-label="Selecionar mês">
-          <div className="c-cal-pop-head">
-            <button type="button" className="c-cal-nav" onClick={() => setYear((y) => y - 1)} aria-label="Ano anterior">
-              <ChevronLeft size={14} />
-            </button>
-            <strong>{year}</strong>
-            <button type="button" className="c-cal-nav" onClick={() => setYear((y) => y + 1)} aria-label="Próximo ano">
-              <ChevronRight size={14} />
-            </button>
-          </div>
-          <div className="c-month-grid">
-            {MONTHS_SHORT.map((m, idx) => {
-              const ym = `${year}-${pad2(idx + 1)}`;
-              return (
-                <button
-                  key={ym}
-                  type="button"
-                  className="c-month-cell"
-                  data-selected={ym === value}
-                  aria-label={`${MONTHS_SHORT[idx]} ${year}`}
-                  aria-pressed={ym === value}
-                  onClick={() => {
-                    onChange(ym);
-                    closeAndReturnFocus();
-                  }}
-                >
-                  {m}
-                </button>
-              );
-            })}
-          </div>
+      <FloatingPopover
+        open={open}
+        anchorRef={triggerRef}
+        rootRef={rootRef}
+        onClose={close}
+        minWidth={240}
+        className="c-cal-pop c-pop-in"
+        role="dialog"
+        ariaLabel="Selecionar mês"
+      >
+        <div className="c-cal-pop-head">
+          <button
+            type="button"
+            className="c-cal-nav"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setYear((y) => y - 1);
+            }}
+            aria-label="Ano anterior"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <strong>{year}</strong>
+          <button
+            type="button"
+            className="c-cal-nav"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setYear((y) => y + 1);
+            }}
+            aria-label="Próximo ano"
+          >
+            <ChevronRight size={14} />
+          </button>
         </div>
-      )}
+        <div className="c-month-grid">
+          {MONTHS_SHORT.map((m, idx) => {
+            const ym = `${year}-${pad2(idx + 1)}`;
+            return (
+              <button
+                key={ym}
+                type="button"
+                className="c-month-cell"
+                data-selected={ym === value}
+                aria-label={`${MONTHS_SHORT[idx]} ${year}`}
+                aria-pressed={ym === value}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onChange(ym);
+                  closeAndReturnFocus();
+                }}
+              >
+                {m}
+              </button>
+            );
+          })}
+        </div>
+      </FloatingPopover>
     </div>
   );
 }

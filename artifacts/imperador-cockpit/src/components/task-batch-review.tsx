@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, RefreshCw } from "lucide-react";
+import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
 import type { Command, CommandResult, Task } from "@imperador/contracts";
 import { useV1 } from "@/lib/v1-context";
 import { postJson } from "@/lib/v1-api";
@@ -13,6 +16,7 @@ interface Preview {
   changes: { before: Task; after: Task }[];
   undo: string;
 }
+
 const labels: Record<string, string> = {
   status: "Situação",
   priority: "Prioridade",
@@ -35,6 +39,7 @@ const values: Record<string, string> = {
   completed: "Concluída",
   cancelled: "Cancelada",
 };
+
 const display = (value: unknown) =>
   value === null || value === undefined
     ? "—"
@@ -56,6 +61,7 @@ export function TaskBatchReview({
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const operationId = useRef(crypto.randomUUID());
+
   useEffect(() => {
     let active = true;
     setError("");
@@ -82,6 +88,7 @@ export function TaskBatchReview({
       active = false;
     };
   }, [command, session.csrfToken, attempt]);
+
   const apply = async () => {
     if (!preview || busy) return;
     setBusy(true);
@@ -109,25 +116,60 @@ export function TaskBatchReview({
       setBusy(false);
     }
   };
+
   return (
-    <Modal open title="Revisar lote" onClose={onClose}>
-      <p className="c-sync">
+    <Modal
+      open
+      kicker="Operação em lote"
+      title="Revisar lote"
+      onClose={onClose}
+      footer={
+        <>
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setAttempt((v) => v + 1)}
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Atualizar prévia
+          </Button>
+          <Button
+            type="button"
+            disabled={busy || !preview}
+            onClick={() => void apply()}
+          >
+            {busy ? "Processando…" : "Confirmar mudanças"}
+          </Button>
+        </>
+      }
+    >
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Confira as mudanças antes de confirmar. A simulação não altera seus
         registros.
       </p>
       {error && (
-        <p role="alert" className="c-sync">
-          {error}
-        </p>
+        <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">{error}</AlertDescription>
+        </Alert>
       )}
       {!preview && busy && <Skeleton rows={3} />}
       {preview && (
         <>
-          <div className="c-list">
+          <div className="grid gap-2">
             {preview.changes.map(({ before, after }) => (
-              <div className="c-item" key={before.id}>
-                <div className="c-item-main">
-                  <strong>{before.title}</strong>
+              <div
+                className="rounded-lg border border-border bg-muted/25 p-3"
+                key={before.id}
+              >
+                <div className="break-words text-sm font-medium text-foreground">
+                  {before.title}
+                </div>
+                <div className="mt-1 grid gap-0.5">
                   {Object.keys(labels)
                     .filter(
                       (key) =>
@@ -135,37 +177,20 @@ export function TaskBatchReview({
                         JSON.stringify(after[key as keyof Task]),
                     )
                     .map((key) => (
-                      <div key={key} className="c-item-sub">
+                      <div key={key} className="font-mono text-[11px] text-muted-foreground">
                         {labels[key]}: {display(before[key as keyof Task])} →{" "}
-                        {display(after[key as keyof Task])}
+                        <span className="font-medium text-foreground">
+                          {display(after[key as keyof Task])}
+                        </span>
                       </div>
                     ))}
                 </div>
               </div>
             ))}
           </div>
-          <p className="c-sync">{preview.undo}</p>
+          <p className="text-xs text-muted-foreground">{preview.undo}</p>
         </>
       )}
-      <div className="c-actions">
-        <button className="c-secondary" onClick={onClose} disabled={busy}>
-          Cancelar
-        </button>
-        <button
-          className="c-secondary"
-          disabled={busy}
-          onClick={() => setAttempt((v) => v + 1)}
-        >
-          Atualizar prévia
-        </button>
-        <button
-          className="c-primary"
-          disabled={busy || !preview}
-          onClick={() => void apply()}
-        >
-          {busy ? "Processando…" : "Confirmar mudanças"}
-        </button>
-      </div>
     </Modal>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearch } from 'wouter';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  AlertTriangle,
   Archive,
   ArchiveRestore,
   Bookmark,
@@ -25,6 +26,12 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
+import { Alert, AlertDescription } from '@workspace/imperador-design-system/components/ui/alert';
+import { Button } from '@workspace/imperador-design-system/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@workspace/imperador-design-system/components/ui/card';
+import { Input } from '@workspace/imperador-design-system/components/ui/input';
+import { Textarea } from '@workspace/imperador-design-system/components/ui/textarea';
+import { cn } from '@workspace/imperador-design-system/lib/utils';
 import type {
   Command,
   Followup,
@@ -45,7 +52,22 @@ import { TaskBatchReview } from '@/components/task-batch-review';
 import { KanbanDropColumn, KanbanGrip, TaskKanbanDnd } from '@/components/task-kanban-dnd';
 import { completeCmd, reopenCmd, sortQueue, taskWhen } from '@/lib/tasks';
 import { addDays, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
-import { Checkbox, DarkSelect, DatePicker, Empty, ErrorState, Field, Modal, PageHead, Skeleton, TimePicker, priorityLabel, statusLabel } from '@/components/kit';
+import {
+  Checkbox,
+  DarkSelect,
+  DatePicker,
+  Empty,
+  ErrorState,
+  Field,
+  Modal,
+  PageHead,
+  PriorityBadge,
+  Skeleton,
+  TimePicker,
+  ToneBadge,
+  priorityLabel,
+  statusLabel,
+} from '@/components/kit';
 
 const statuses: TaskStatus[] = ['inbox', 'open', 'in_progress', 'waiting', 'completed', 'cancelled'];
 const priorities: TaskPriority[] = ['urgent', 'high', 'normal', 'low', 'none'];
@@ -256,48 +278,120 @@ export default function Tasks() {
   ];
 
   return (
-    <>
+    <div className="space-y-5">
       <PageHead
         kicker="Ambiente · Tarefas"
         title="Tarefas"
         sub={`${(state?.tasks ?? []).filter((t) => t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt).length} abertas · clique em qualquer tarefa para checklist, planejamento, recorrência e progresso.`}
       >
         {lastBatch && (
-          <button className="c-secondary" disabled={pending} onClick={() => void run({ type: 'task.batch.undo', scope, batchId: lastBatch.id, expectedVersion: lastBatch.version }, 'Último lote desfeito.')}>
-            <Undo2 size={13} /> Desfazer lote
-          </button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            disabled={pending}
+            onClick={() => void run({ type: 'task.batch.undo', scope, batchId: lastBatch.id, expectedVersion: lastBatch.version }, 'Último lote desfeito.')}
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+            Desfazer lote
+          </Button>
         )}
-        <button className="c-secondary" aria-pressed={selecting} onClick={() => { setSelecting((s) => !s); setSelectedIds([]); }} data-testid="button-toggle-batch">
-          <CheckSquare size={13} /> {selecting ? 'Sair da seleção' : 'Selecionar em lote'}
-        </button>
+        <Button
+          type="button"
+          variant={selecting ? 'secondary' : 'outline'}
+          size="sm"
+          className="h-9"
+          aria-pressed={selecting}
+          onClick={() => { setSelecting((s) => !s); setSelectedIds([]); }}
+          data-testid="button-toggle-batch"
+        >
+          <CheckSquare className="h-3.5 w-3.5" />
+          {selecting ? 'Sair da seleção' : 'Selecionar em lote'}
+        </Button>
         {view === 'followups' ? (
-          <button className="c-primary" onClick={() => setNewFollowupSignal((n) => n + 1)} data-testid="button-header-new-followup">
-            <Plus size={14} /> Novo acompanhamento
-          </button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9"
+            onClick={() => setNewFollowupSignal((n) => n + 1)}
+            data-testid="button-header-new-followup"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Novo acompanhamento
+          </Button>
         ) : (
-          <button className="c-primary" onClick={() => setCreating(true)} data-testid="button-new-task">
-            <Plus size={14} /> Nova tarefa
-          </button>
+          <Button
+            type="button"
+            size="sm"
+            className="h-9"
+            onClick={() => setCreating(true)}
+            data-testid="button-new-task"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Nova tarefa
+          </Button>
         )}
       </PageHead>
 
-      <div className="c-tabs">
-        <button data-active={view === 'list'} aria-pressed={view === 'list'} onClick={() => setView('list')} data-testid="tab-list"><List size={13} style={{ display: 'inline', marginRight: 6 }} />Lista</button>
-        <button data-active={view === 'kanban'} aria-pressed={view === 'kanban'} onClick={() => setView('kanban')} data-testid="tab-kanban"><Columns3 size={13} style={{ display: 'inline', marginRight: 6 }} />Quadro Kanban</button>
-        <button data-active={view === 'followups'} aria-pressed={view === 'followups'} onClick={() => setView('followups')} data-testid="tab-followups"><RefreshCcw size={13} style={{ display: 'inline', marginRight: 6 }} />Acompanhamentos</button>
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
+        <Button
+          type="button"
+          variant={view === 'list' ? 'secondary' : 'ghost'}
+          size="sm"
+          className={cn('h-8 px-3 text-xs', view === 'list' && 'bg-card text-foreground shadow-xs')}
+          data-active={view === 'list'}
+          aria-pressed={view === 'list'}
+          onClick={() => setView('list')}
+          data-testid="tab-list"
+        >
+          <List className="h-3.5 w-3.5" />
+          Lista
+        </Button>
+        <Button
+          type="button"
+          variant={view === 'kanban' ? 'secondary' : 'ghost'}
+          size="sm"
+          className={cn('h-8 px-3 text-xs', view === 'kanban' && 'bg-card text-foreground shadow-xs')}
+          data-active={view === 'kanban'}
+          aria-pressed={view === 'kanban'}
+          onClick={() => setView('kanban')}
+          data-testid="tab-kanban"
+        >
+          <Columns3 className="h-3.5 w-3.5" />
+          Quadro Kanban
+        </Button>
+        <Button
+          type="button"
+          variant={view === 'followups' ? 'secondary' : 'ghost'}
+          size="sm"
+          className={cn('h-8 px-3 text-xs', view === 'followups' && 'bg-card text-foreground shadow-xs')}
+          data-active={view === 'followups'}
+          aria-pressed={view === 'followups'}
+          onClick={() => setView('followups')}
+          data-testid="tab-followups"
+        >
+          <RefreshCcw className="h-3.5 w-3.5" />
+          Acompanhamentos
+        </Button>
       </div>
 
       {view === 'followups' ? (
         <Followups newSignal={newFollowupSignal} />
       ) : (
-        <>
+        <div className="space-y-4">
           {savedViews.length > 0 && (
-            <div className="c-toolbar" style={{ marginBottom: 8 }}>
-              <span className="c-panel-sub">Visões salvas:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                Visões salvas:
+              </span>
               {savedViews.map((sv) => (
-                <span key={sv.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <button
-                    className="c-secondary c-sm"
+                <span key={sv.id} className="inline-flex items-center gap-1 rounded-lg border border-border bg-card p-0.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
                     onClick={() => {
                       setCollection(sv.filters.collection);
                       setProjectFilter(sv.filters.projectId ?? '');
@@ -307,70 +401,144 @@ export default function Tasks() {
                       if (sv.view === 'kanban' || sv.view === 'list') setView(sv.view);
                     }}
                   >
-                    <Bookmark size={11} /> {sv.name}
-                  </button>
-                  <button className="c-iconbtn" style={{ width: 24, height: 24 }} onClick={() => void run({ type: 'view.delete', scope, viewId: sv.id, expectedVersion: sv.version }, 'Visão removida.')} aria-label="Remover visão">
-                    <X size={11} />
-                  </button>
+                    <Bookmark className="h-3 w-3 text-primary" />
+                    {sv.name}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                    onClick={() => void run({ type: 'view.delete', scope, viewId: sv.id, expectedVersion: sv.version }, 'Visão removida.')}
+                    aria-label="Remover visão"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
                 </span>
               ))}
             </div>
           )}
 
-          <div className="c-toolbar">
-            <div className="c-filter">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
               {(['all', 'standalone', 'project'] as const).map((c) => (
-                <button key={c} data-active={collection === c} aria-pressed={collection === c} onClick={() => setCollection(c)} data-testid={`filter-collection-${c}`}>
+                <Button
+                  key={c}
+                  type="button"
+                  variant={collection === c ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className={cn('h-7 px-2.5 text-xs', collection === c && 'bg-card text-foreground shadow-xs')}
+                  data-active={collection === c}
+                  aria-pressed={collection === c}
+                  onClick={() => setCollection(c)}
+                  data-testid={`filter-collection-${c}`}
+                >
                   {c === 'all' ? 'Todas' : c === 'standalone' ? 'Avulsas' : 'De projetos'}
-                </button>
+                </Button>
               ))}
             </div>
-            <DarkSelect
-              value={projectFilter}
-              onChange={setProjectFilter}
-              options={projectFilterOptions}
-              ariaLabel="Filtrar por projeto"
-              style={{ width: 170 }}
-            />
-            <DarkSelect
-              value={priorityFilter}
-              onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
-              options={priorityFilterOptions}
-              ariaLabel="Filtrar por prioridade"
-              style={{ width: 162 }}
-            />
-            {view === 'list' && (
+            <div className="w-[175px]">
               <DarkSelect
-                value={sortBy}
-                onChange={(v) => setSortBy(v as typeof sortBy)}
-                options={[
-                  { value: 'queue', label: 'Ordem da fila' },
-                  { value: 'dueDate', label: 'Prazo mais próximo' },
-                  { value: 'plannedDate', label: 'Data planejada' },
-                  { value: 'updatedAt', label: 'Recentes' },
-                  { value: 'title', label: 'Título (A–Z)' },
-                ]}
-                ariaLabel="Ordenar tarefas"
-                style={{ width: 146 }}
+                value={projectFilter}
+                onChange={setProjectFilter}
+                options={projectFilterOptions}
+                ariaLabel="Filtrar por projeto"
               />
+            </div>
+            <div className="w-[165px]">
+              <DarkSelect
+                value={priorityFilter}
+                onChange={(v) => setPriorityFilter(v as TaskPriority | 'all')}
+                options={priorityFilterOptions}
+                ariaLabel="Filtrar por prioridade"
+              />
+            </div>
+            {view === 'list' && (
+              <div className="w-[165px]">
+                <DarkSelect
+                  value={sortBy}
+                  onChange={(v) => setSortBy(v as typeof sortBy)}
+                  options={[
+                    { value: 'queue', label: 'Ordem da fila' },
+                    { value: 'dueDate', label: 'Prazo mais próximo' },
+                    { value: 'plannedDate', label: 'Data planejada' },
+                    { value: 'updatedAt', label: 'Recentes' },
+                    { value: 'title', label: 'Título (A–Z)' },
+                  ]}
+                  ariaLabel="Ordenar tarefas"
+                />
+              </div>
             )}
-            <div className="c-search c-grow" style={{ minWidth: 120 }}><Search size={14} aria-hidden="true" /><input aria-label="Buscar tarefa por título" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar tarefa" data-testid="input-search-tasks" /></div>
-            <button className="c-secondary" style={{ height: 36, whiteSpace: 'nowrap' }} onClick={() => setSavingView(true)} title="Salvar filtro atual"><Bookmark size={13} /> Salvar visão</button>
+            <div className="relative min-w-[180px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input
+                className="h-9 pl-8"
+                aria-label="Buscar tarefa por título"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar tarefa"
+                data-testid="input-search-tasks"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 whitespace-nowrap"
+              onClick={() => setSavingView(true)}
+              title="Salvar filtro atual"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              Salvar visão
+            </Button>
           </div>
 
           {view === 'list' && (
-            <div className="c-toolbar">
-              <div className="c-filter">
-                <button data-active={status === 'open_all'} aria-pressed={status === 'open_all'} onClick={() => setStatus('open_all')} data-testid="filter-status-open">Abertas</button>
-                {statuses.map((s) => (
-                  <button key={s} data-active={status === s} aria-pressed={status === s} onClick={() => setStatus(s)} data-testid={`filter-status-${s}`}>
-                    {statusLabel[s]} <span className="c-mono" style={{ opacity: 0.6 }}>{(state?.tasks ?? []).filter((t) => !t.archivedAt && t.status === s).length}</span>
-                  </button>
-                ))}
-                <button data-active={status === 'archived'} aria-pressed={status === 'archived'} onClick={() => setStatus('archived')}>
-                  Arquivadas <span className="c-mono" style={{ opacity: 0.6 }}>{(state?.tasks ?? []).filter((t) => !!t.archivedAt).length}</span>
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+              <Button
+                type="button"
+                variant={status === 'open_all' ? 'secondary' : 'ghost'}
+                size="sm"
+                className={cn('h-7 px-2.5 text-xs', status === 'open_all' && 'bg-card text-foreground shadow-xs')}
+                data-active={status === 'open_all'}
+                aria-pressed={status === 'open_all'}
+                onClick={() => setStatus('open_all')}
+                data-testid="filter-status-open"
+              >
+                Abertas
+              </Button>
+              {statuses.map((s) => (
+                <Button
+                  key={s}
+                  type="button"
+                  variant={status === s ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className={cn('h-7 gap-1.5 px-2.5 text-xs', status === s && 'bg-card text-foreground shadow-xs')}
+                  data-active={status === s}
+                  aria-pressed={status === s}
+                  onClick={() => setStatus(s)}
+                  data-testid={`filter-status-${s}`}
+                >
+                  {statusLabel[s]}
+                  <span className="font-mono text-[11px] tabular-nums opacity-70">
+                    {(state?.tasks ?? []).filter((t) => !t.archivedAt && t.status === s).length}
+                  </span>
+                </Button>
+              ))}
+              <Button
+                type="button"
+                variant={status === 'archived' ? 'secondary' : 'ghost'}
+                size="sm"
+                className={cn('h-7 gap-1.5 px-2.5 text-xs', status === 'archived' && 'bg-card text-foreground shadow-xs')}
+                data-active={status === 'archived'}
+                aria-pressed={status === 'archived'}
+                onClick={() => setStatus('archived')}
+              >
+                Arquivadas
+                <span className="font-mono text-[11px] tabular-nums opacity-70">
+                  {(state?.tasks ?? []).filter((t) => !!t.archivedAt).length}
+                </span>
+              </Button>
             </div>
           )}
 
@@ -380,12 +548,21 @@ export default function Tasks() {
             <ErrorState error={stateQuery.error} onRetry={() => stateQuery.refetch()} />
           ) : view === 'list' ? (
             list.length === 0 ? (
-              <Empty icon={<ListTodo size={18} />} title="Nenhuma tarefa neste recorte" action={<button className="c-primary" onClick={() => setCreating(true)}><Plus size={13} /> Nova tarefa</button>}>
+              <Empty
+                icon={<ListTodo className="h-4 w-4" />}
+                title="Nenhuma tarefa neste recorte"
+                action={
+                  <Button type="button" size="sm" onClick={() => setCreating(true)}>
+                    <Plus className="h-3.5 w-3.5" />
+                    Nova tarefa
+                  </Button>
+                }
+              >
                 Ajuste os filtros ou crie uma nova tarefa com prazo, planejamento, checklist e recorrência.
               </Empty>
             ) : (
               <>
-                <div className="c-tasklist">
+                <div className="grid gap-2">
                   {pagedList.map((t) => {
                     const done = t.status === 'completed';
                     const chk = checklistCount(t.id);
@@ -393,181 +570,305 @@ export default function Tasks() {
                     const isSel = selectedIds.includes(t.id);
                     const blocked = !done && t.status !== 'cancelled' && isBlocked(t);
                     const recurring = hasRecurrence(t.id);
+                    const when = taskWhen(t);
                     return (
                       <div
-                        className="c-taskrow c-task-list-row"
                         key={t.id}
                         data-done={done}
                         data-selecting={selecting}
                         data-testid={`row-task-${t.id}`}
-                      >
-                        {selecting && (
-                          <button className="c-iconbtn" style={{ width: 22, height: 22 }} onClick={() => toggleSelect(t.id)} aria-label={`Selecionar tarefa ${t.title}`} aria-pressed={isSel}>
-                            {isSel ? <CheckSquare size={15} color="var(--mint)" /> : <Square size={15} />}
-                          </button>
+                        className={cn(
+                          'flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-border/80',
+                          done && 'opacity-65',
+                          isSel && 'border-primary/50 bg-primary/5',
                         )}
-                        <button
-                          className="c-check"
-                          data-done={done}
-                          onClick={() => void run(done ? reopenCmd(scope, t) : completeCmd(scope, t), done ? 'Tarefa reaberta.' : 'Tarefa concluída.')}
-                          aria-label={`${done ? 'Reabrir' : 'Concluir'} tarefa ${t.title}`}
-                          data-testid={`button-toggle-${t.id}`}
-                        >
-                          <Check size={11} />
-                        </button>
-                        <span className="c-tasktime">{taskWhen(t)}</span>
-                        <button
-                          type="button"
-                          className="c-task-open"
-                          style={{ minWidth: 0, textAlign: 'left', background: 'transparent', border: 0, padding: 0 }}
-                          onClick={() => setSelectedTaskId(t.id)}
-                          data-testid={`button-open-task-${t.id}`}
-                        >
-                          <div className="c-tasktitle">
-                            {t.title}
-                            {blocked && <span className="c-tag" data-tone="violet" style={{ marginLeft: 6 }}>Bloqueada</span>}
-                            {recurring && <span className="c-tag" data-tone="sky" style={{ marginLeft: 6 }}>Recorrente</span>}
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          {selecting && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="mt-0.5 h-6 w-6 shrink-0"
+                              onClick={() => toggleSelect(t.id)}
+                              aria-label={`Selecionar tarefa ${t.title}`}
+                              aria-pressed={isSel}
+                            >
+                              {isSel ? (
+                                <CheckSquare className="h-4 w-4 text-primary" />
+                              ) : (
+                                <Square className="h-4 w-4 text-muted-foreground" />
+                              )}
+                            </Button>
+                          )}
+                          <button
+                            type="button"
+                            data-done={done}
+                            onClick={() => void run(done ? reopenCmd(scope, t) : completeCmd(scope, t), done ? 'Tarefa reaberta.' : 'Tarefa concluída.')}
+                            aria-label={`${done ? 'Reabrir' : 'Concluir'} tarefa ${t.title}`}
+                            data-testid={`button-toggle-${t.id}`}
+                            className={cn(
+                              'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors',
+                              done
+                                ? 'border-chart-2 bg-chart-2 text-background'
+                                : 'border-border bg-background text-transparent hover:border-primary',
+                            )}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="min-w-0 flex-1 space-y-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                            onClick={() => setSelectedTaskId(t.id)}
+                            data-testid={`button-open-task-${t.id}`}
+                          >
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={cn(
+                                  'break-words text-sm font-medium leading-snug text-foreground',
+                                  done && 'line-through text-muted-foreground',
+                                )}
+                              >
+                                {t.title}
+                              </span>
+                              {when && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                  {when}
+                                </span>
+                              )}
+                              {blocked && <ToneBadge tone="violet">Bloqueada</ToneBadge>}
+                              {recurring && <ToneBadge tone="sky">Recorrente</ToneBadge>}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                              <span>{projectName(t.projectId)}</span>
+                              {stg && <span>· {stg}</span>}
+                              {t.estimateMinutes && (
+                                <span className="font-mono tabular-nums">· {fmtMinutes(t.estimateMinutes)}</span>
+                              )}
+                              {t.plannedDate && (
+                                <span className="font-mono tabular-nums">
+                                  · plan. {fmtDate(t.plannedDate)}{t.plannedTime ? ` ${t.plannedTime}` : ''}
+                                </span>
+                              )}
+                              {t.dueDate && (
+                                <span className="font-mono tabular-nums">· prazo {fmtDate(t.dueDate)}</span>
+                              )}
+                              {chk && (
+                                <span className="font-mono tabular-nums">· checklist {chk.done}/{chk.total}</span>
+                              )}
+                              {t.status === 'waiting' && t.waitingReason && (
+                                <span>· aguardando: {t.waitingReason}</span>
+                              )}
+                            </div>
+                          </button>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <div className="w-[136px]">
+                            <DarkSelect
+                              compact
+                              value={t.status}
+                              onChange={(v) => setTaskStatus(t, v as TaskStatus)}
+                              options={statusOptions}
+                              ariaLabel="Situação"
+                              testId={`select-status-${t.id}`}
+                            />
                           </div>
-                          <div className="c-taskproject">
-                            {projectName(t.projectId)}
-                            {stg ? ` · ${stg}` : ''}
-                            {t.estimateMinutes ? ` · ${fmtMinutes(t.estimateMinutes)}` : ''}
-                            {t.plannedDate ? ` · plan. ${fmtDate(t.plannedDate)}${t.plannedTime ? ` ${t.plannedTime}` : ''}` : ''}
-                            {t.dueDate ? ` · prazo ${fmtDate(t.dueDate)}` : ''}
-                            {chk ? ` · checklist ${chk.done}/${chk.total}` : ''}
-                            {t.status === 'waiting' && t.waitingReason ? ` · aguardando: ${t.waitingReason}` : ''}
+                          <div className="w-[136px]">
+                            <DarkSelect
+                              compact
+                              value={t.priority}
+                              onChange={(v) => setPriority(t, v as TaskPriority)}
+                              options={priorityOptions}
+                              ariaLabel="Prioridade"
+                              testId={`select-priority-${t.id}`}
+                            />
                           </div>
-                        </button>
-                        <div className="c-item-actions">
-                          <DarkSelect
-                            compact
-                            value={t.status}
-                            onChange={(v) => setTaskStatus(t, v as TaskStatus)}
-                            options={statusOptions}
-                            ariaLabel="Situação"
-                            style={{ width: 132 }}
-                            testId={`select-status-${t.id}`}
-                          />
-                          <DarkSelect
-                            compact
-                            value={t.priority}
-                            onChange={(v) => setPriority(t, v as TaskPriority)}
-                            options={priorityOptions}
-                            ariaLabel="Prioridade"
-                            style={{ width: 132 }}
-                            testId={`select-priority-${t.id}`}
-                          />
                         </div>
                       </div>
                     );
                   })}
                 </div>
                 {totalPages > 1 && (
-                  <div className="c-toolbar" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-                    <span className="c-panel-sub">Mostrando {page * PAGE_SIZE + 1}–{Math.min(list.length, (page + 1) * PAGE_SIZE)} de {list.length}</span>
-                    <button className="c-secondary c-sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button>
-                    <button className="c-secondary c-sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>Próxima</button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      Mostrando {page * PAGE_SIZE + 1}–{Math.min(list.length, (page + 1) * PAGE_SIZE)} de {list.length}
+                    </span>
+                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+                      Anterior
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+                      Próxima
+                    </Button>
                   </div>
                 )}
               </>
             )
           ) : (
             <TaskKanbanDnd tasks={kanbanBase} onMove={setTaskStatus} disabled={pending}>
-            <div className="c-kanban">
-              {(['inbox', 'open', 'in_progress', 'waiting'] as TaskStatus[]).map((s) => {
-                const col = sortQueue(kanbanBase.filter((t) => t.status === s));
-                return (
-                  <KanbanDropColumn status={s} key={s} data-testid={`column-${s}`}>
-                    <div className="c-col-head"><span>{statusLabel[s]}</span><span>{col.length}</span></div>
-                    {col.length === 0 && (
-                      <div className="c-col-empty">
-                        <Inbox size={18} />
-                        <span>Sem tarefas em {statusLabel[s]}</span>
+              <div className="flex items-start gap-4 overflow-x-auto pb-2 xl:grid xl:grid-cols-4">
+                {(['inbox', 'open', 'in_progress', 'waiting'] as TaskStatus[]).map((s) => {
+                  const col = sortQueue(kanbanBase.filter((t) => t.status === s));
+                  return (
+                    <KanbanDropColumn status={s} key={s} data-testid={`column-${s}`}>
+                      <div className="flex items-center justify-between gap-2 px-1 pb-1">
+                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                          {statusLabel[s]}
+                        </span>
+                        <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+                          {col.length}
+                        </span>
                       </div>
-                    )}
-                    {col.map((t) => {
-                      const chk = checklistCount(t.id);
-                      const blocked = isBlocked(t);
-                      const recurring = hasRecurrence(t.id);
-                      return (
-                        <div className="c-kcard" key={t.id} data-testid={`card-task-${t.id}`}>
-                          <KanbanGrip task={t} disabled={pending} />
-                          <button type="button" style={{ textAlign: 'left', background: 'transparent', border: 0, padding: 0, width: '100%' }} onClick={() => setSelectedTaskId(t.id)}>
-                            <div className="c-kcard-title">{t.title}</div>
-                            <div className="c-taskproject" style={{ marginTop: 4 }}>{projectName(t.projectId)}{t.estimateMinutes ? ` · ${fmtMinutes(t.estimateMinutes)}` : ''}</div>
-                          </button>
-                          <div className="c-kcard-meta">
-                            <span className="c-tag" data-priority={t.priority}>{priorityLabel[t.priority]}</span>
-                            {t.plannedDate && <span className="c-tag" data-tone="sky">Plan. {fmtDate(t.plannedDate)}</span>}
-                            {t.dueDate && <span className="c-tag" data-tone="gold">Prazo {fmtDate(t.dueDate)}</span>}
-                            {blocked && <span className="c-tag" data-tone="violet">Bloqueada</span>}
-                            {recurring && <span className="c-tag" data-tone="sky">Recorrente</span>}
-                            {chk && <span className="c-tag" data-tone="sky">{chk.done}/{chk.total}</span>}
-                          </div>
-                          <div className="c-kcard-foot">
-                            <DarkSelect
-                              compact
-                              value={t.status}
-                              onChange={(v) => setTaskStatus(t, v as TaskStatus)}
-                              options={statusOptions}
-                              ariaLabel="Mover situação"
-                              style={{ flex: 1 }}
-                              testId={`select-move-${t.id}`}
-                            />
-                            <button
-                              className="c-kcard-check"
-                              onClick={() => void run(completeCmd(scope, t), 'Tarefa concluída.')}
-                              aria-label="Concluir tarefa"
-                              title="Concluir tarefa"
-                              data-testid={`button-kanban-complete-${t.id}`}
-                            >
-                              <Check size={14} />
-                            </button>
-                          </div>
+                      {col.length === 0 && (
+                        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+                          <Inbox className="h-4 w-4 opacity-70" />
+                          <span>Sem tarefas em {statusLabel[s]}</span>
                         </div>
-                      );
-                    })}
-                  </KanbanDropColumn>
-                );
-              })}
-            </div>
+                      )}
+                      {col.map((t) => {
+                        const chk = checklistCount(t.id);
+                        const blocked = isBlocked(t);
+                        const recurring = hasRecurrence(t.id);
+                        return (
+                          <div
+                            className="grid gap-2.5 rounded-xl border border-border bg-card p-3.5 transition-colors hover:border-border/80"
+                            key={t.id}
+                            data-testid={`card-task-${t.id}`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <KanbanGrip task={t} disabled={pending} />
+                              <button
+                                type="button"
+                                className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                                onClick={() => setSelectedTaskId(t.id)}
+                              >
+                                <div className="break-words text-sm font-medium leading-snug text-foreground">
+                                  {t.title}
+                                </div>
+                                <div className="mt-1 text-xs text-muted-foreground">
+                                  {projectName(t.projectId)}
+                                  {t.estimateMinutes ? ` · ${fmtMinutes(t.estimateMinutes)}` : ''}
+                                </div>
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <PriorityBadge priority={t.priority} />
+                              {t.plannedDate && (
+                                <ToneBadge tone="sky">Plan. {fmtDate(t.plannedDate)}</ToneBadge>
+                              )}
+                              {t.dueDate && (
+                                <ToneBadge tone="gold">Prazo {fmtDate(t.dueDate)}</ToneBadge>
+                              )}
+                              {blocked && <ToneBadge tone="violet">Bloqueada</ToneBadge>}
+                              {recurring && <ToneBadge tone="sky">Recorrente</ToneBadge>}
+                              {chk && <ToneBadge tone="neutral">{chk.done}/{chk.total}</ToneBadge>}
+                            </div>
+                            <div className="flex items-center gap-2 pt-0.5">
+                              <div className="min-w-0 flex-1">
+                                <DarkSelect
+                                  compact
+                                  value={t.status}
+                                  onChange={(v) => setTaskStatus(t, v as TaskStatus)}
+                                  options={statusOptions}
+                                  ariaLabel="Mover situação"
+                                  testId={`select-move-${t.id}`}
+                                />
+                              </div>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                className="h-8 w-8 shrink-0 hover:border-chart-2/50 hover:bg-chart-2/10 hover:text-chart-2"
+                                onClick={() => void run(completeCmd(scope, t), 'Tarefa concluída.')}
+                                aria-label="Concluir tarefa"
+                                title="Concluir tarefa"
+                                data-testid={`button-kanban-complete-${t.id}`}
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </KanbanDropColumn>
+                  );
+                })}
+              </div>
             </TaskKanbanDnd>
           )}
 
           {selecting && selectedIds.length > 0 && (
-            <div className="c-batch-bar" data-testid="bar-batch-actions">
-              <strong style={{ fontSize: 12.5 }}>{selectedIds.length} selecionada(s)</strong>
-              <DarkSelect
-                compact
-                value={batchStatus}
-                onChange={(v) => setBatchStatus(v as typeof batchStatus)}
-                options={[
-                  { value: '', label: 'Situação...' },
-                  { value: 'inbox', label: 'Entrada' },
-                  { value: 'open', label: 'A fazer' },
-                  { value: 'waiting', label: 'Aguardando' },
-                  { value: 'completed', label: 'Concluída' },
-                  { value: 'cancelled', label: 'Cancelada' },
-                ]}
-                style={{ width: 140 }}
-              />
-              <DarkSelect
-                compact
-                value={batchPriority}
-                onChange={(v) => setBatchPriority(v as TaskPriority | '')}
-                options={[{ value: '', label: 'Prioridade...' }, ...priorityOptions]}
-                style={{ width: 145 }}
-              />
-              <DatePicker compact value={batchDate} onChange={setBatchDate} placeholder="Reagendar data" style={{ width: 156 }} />
-              <button className="c-primary c-sm" disabled={pending || (!batchStatus && !batchPriority && !batchDate)} onClick={() => void applyBatch()}>Revisar lote</button>
-              <button className="c-secondary c-sm" onClick={() => setSelectedIds([])}>Limpar</button>
+            <div
+              className="sticky bottom-4 z-20 flex flex-wrap items-center gap-2.5 rounded-xl border border-primary/40 bg-popover/95 px-4 py-3 shadow-xl backdrop-blur"
+              data-testid="bar-batch-actions"
+            >
+              <strong className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                {selectedIds.length} selecionada(s)
+              </strong>
+              <div className="w-[144px]">
+                <DarkSelect
+                  compact
+                  value={batchStatus}
+                  onChange={(v) => setBatchStatus(v as typeof batchStatus)}
+                  options={[
+                    { value: '', label: 'Situação...' },
+                    { value: 'inbox', label: 'Entrada' },
+                    { value: 'open', label: 'A fazer' },
+                    { value: 'waiting', label: 'Aguardando' },
+                    { value: 'completed', label: 'Concluída' },
+                    { value: 'cancelled', label: 'Cancelada' },
+                  ]}
+                />
+              </div>
+              <div className="w-[148px]">
+                <DarkSelect
+                  compact
+                  value={batchPriority}
+                  onChange={(v) => setBatchPriority(v as TaskPriority | '')}
+                  options={[{ value: '', label: 'Prioridade...' }, ...priorityOptions]}
+                />
+              </div>
+              <div className="w-[162px]">
+                <DatePicker compact value={batchDate} onChange={setBatchDate} placeholder="Reagendar data" />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8"
+                disabled={pending || (!batchStatus && !batchPriority && !batchDate)}
+                onClick={() => void applyBatch()}
+              >
+                Revisar lote
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8"
+                onClick={() => setSelectedIds([])}
+              >
+                Limpar
+              </Button>
             </div>
           )}
-        </>
+        </div>
       )}
 
       {selectedTask && <TaskDrawer task={selectedTask} onClose={() => setSelectedTaskId(null)} />}
-      {batchReview && <TaskBatchReview command={batchReview} onClose={() => setBatchReview(null)} onApplied={() => { setBatchReview(null); setSelectedIds([]); setBatchPriority(''); setBatchStatus(''); setBatchDate(''); }} />}
+      {batchReview && (
+        <TaskBatchReview
+          command={batchReview}
+          onClose={() => setBatchReview(null)}
+          onApplied={() => {
+            setBatchReview(null);
+            setSelectedIds([]);
+            setBatchPriority('');
+            setBatchStatus('');
+            setBatchDate('');
+          }}
+        />
+      )}
 
       {/* Modal: Nova tarefa — mesma ordem lógica do painel de Detalhes da tarefa */}
       <Modal
@@ -577,116 +878,219 @@ export default function Tasks() {
         title="Nova tarefa"
         footer={
           <>
-            <button className="c-secondary" disabled={pending} onClick={closeCreate}>Cancelar</button>
-            <button className="c-primary" disabled={!form.title.trim() || pending} onClick={create} data-testid="button-submit-task">Criar tarefa</button>
+            <Button type="button" variant="outline" disabled={pending} onClick={closeCreate}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!form.title.trim() || pending}
+              onClick={create}
+              data-testid="button-submit-task"
+            >
+              Criar tarefa
+            </Button>
           </>
         }
       >
-        <div className="c-tabs" aria-label="Modo de criação"><button disabled={pending} data-active={createMode === 'quick'} aria-pressed={createMode === 'quick'} onClick={() => setCreateMode('quick')}>Captura rápida</button><button disabled={pending} data-active={createMode === 'full'} aria-pressed={createMode === 'full'} onClick={() => setCreateMode('full')}>Editor completo</button></div>
-        <p className="c-note">Alternar preserva todos os campos. A captura sugere Entrada; a situação escolhida no editor completo será respeitada.</p>
-        {createError && <div role="alert" className="c-error" style={{ marginBottom: 12 }}>{createError} Os campos foram preservados.</div>}
-        <div className="c-form-stack">
-        <Field label="Título *">
-          <input className="c-input" autoFocus value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="O que precisa acontecer?" data-testid="input-task-title" />
-        </Field>
-        <div hidden={createMode !== 'full'} className="c-form-stack">
-        <div className="c-row">
-          <Field label="Projeto">
-            <DarkSelect
-              value={form.projectId}
-              onChange={(v) => setForm({ ...form, projectId: v, stageId: '' })}
-              options={projectSelectOptions}
-              testId="select-task-project"
-            />
-          </Field>
-          <Field label="Etapa do projeto">
-            <DarkSelect
-              disabled={!form.projectId || formStages.length === 0}
-              value={form.stageId}
-              onChange={(v) => setForm({ ...form, stageId: v })}
-              options={[{ value: '', label: 'Sem etapa' }, ...formStages.map((s) => ({ value: s.id, label: s.name }))]}
-            />
-          </Field>
+        <div className="inline-flex w-fit items-center rounded-lg border border-border bg-muted/40 p-1" aria-label="Modo de criação">
+          <Button
+            type="button"
+            variant={createMode === 'quick' ? 'secondary' : 'ghost'}
+            size="sm"
+            className={cn('h-7 px-3 text-xs', createMode === 'quick' && 'bg-card text-foreground shadow-xs')}
+            disabled={pending}
+            data-active={createMode === 'quick'}
+            aria-pressed={createMode === 'quick'}
+            onClick={() => setCreateMode('quick')}
+          >
+            Captura rápida
+          </Button>
+          <Button
+            type="button"
+            variant={createMode === 'full' ? 'secondary' : 'ghost'}
+            size="sm"
+            className={cn('h-7 px-3 text-xs', createMode === 'full' && 'bg-card text-foreground shadow-xs')}
+            disabled={pending}
+            data-active={createMode === 'full'}
+            aria-pressed={createMode === 'full'}
+            onClick={() => setCreateMode('full')}
+          >
+            Editor completo
+          </Button>
         </div>
-        <div className="c-row">
-          <Field label="Prioridade">
-            <DarkSelect
-              value={form.priority}
-              onChange={(v) => setForm({ ...form, priority: v as TaskPriority })}
-              options={priorityOptions}
-              testId="select-task-priority"
-            />
-          </Field>
-          <Field label="Estimativa (min)">
-            <input className="c-input" type="number" min={1} value={form.estimate} onChange={(e) => setForm({ ...form, estimate: e.target.value })} placeholder="30" data-testid="input-task-estimate" />
-          </Field>
-        </div>
-        <div className="c-row">
-          <Field label="Data planejada">
-            <DatePicker value={form.plannedDate} onChange={(v) => setForm({ ...form, plannedDate: v })} />
-          </Field>
-          <Field label="Horário planejado">
-            <TimePicker value={form.plannedTime} onChange={(v) => setForm({ ...form, plannedTime: v })} />
-          </Field>
-        </div>
-        <Checkbox checked={form.flexible} onChange={flexible=>setForm({...form,flexible})} label="Planejamento flexível (permite mover no calendário com confirmação)" />
-        <div className="c-row3">
-          <Field label="Prazo">
-            <DatePicker value={form.dueDate} onChange={(v) => setForm({ ...form, dueDate: v })} testId="input-task-due" />
-          </Field>
-          <Field label="Horário do prazo">
-            <TimePicker value={form.dueTime} onChange={(v) => setForm({ ...form, dueTime: v })} />
-          </Field>
-          <Field label="Natureza do prazo">
-            <DarkSelect
-              value={form.dueKind}
-              onChange={(v) => setForm({ ...form, dueKind: v as TaskDueKind })}
-              options={dueKindOptions}
-            />
-          </Field>
-        </div>
-        {form.dueKind === 'external' && (
-          <Field label="Origem do prazo externo">
-            <input className="c-input" value={form.dueSource} onChange={(e) => setForm({ ...form, dueSource: e.target.value })} placeholder="Ex.: Cliente, prova, boleto, contrato" />
-          </Field>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Alternar preserva todos os campos. A captura sugere Entrada; a situação escolhida no editor completo será respeitada.
+        </p>
+        {createError && (
+          <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription className="text-xs text-foreground">
+              {createError} Os campos foram preservados.
+            </AlertDescription>
+          </Alert>
         )}
-        <Checkbox checked={form.inbox} onChange={(v) => setForm({ ...form, inbox: v })} label="Criar na Entrada (Inbox) para processar depois" />
-        <Field label="Tarefa principal (subtarefa de)">
-          <DarkSelect
-            value={form.parentTaskId}
-            onChange={(v) => setForm({ ...form, parentTaskId: v })}
-            options={parentTaskOptions}
-          />
-        </Field>
-        <Field label="Observações de contexto"><textarea className="c-input" rows={3} maxLength={10000} value={form.notes} onChange={e => setForm({...form, notes:e.target.value})} placeholder="Contexto, referências ou critérios..." /></Field>
-        <div className="c-form-group" role="group" aria-label="Pré-requisitos">
-          <div className="c-form-group-title">Pré-requisitos</div>
-          {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).length === 0 ? (
-            <p className="c-note">Nenhuma tarefa disponível neste projeto para marcar como pré-requisito.</p>
-          ) : (
-            <div className="c-check-grid">
-              {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).map(t => <Checkbox key={t.id} label={t.title} checked={form.dependencyIds.includes(t.id)} onChange={yes => setForm({...form,dependencyIds:yes ? [...form.dependencyIds,t.id] : form.dependencyIds.filter(id=>id!==t.id)})} />)}
+        <div className="grid gap-3.5">
+          <Field label="Título *">
+            <Input
+              autoFocus
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="O que precisa acontecer?"
+              data-testid="input-task-title"
+            />
+          </Field>
+          <div hidden={createMode !== 'full'} className={cn(createMode === 'full' && 'grid gap-3.5')}>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Projeto">
+                <DarkSelect
+                  value={form.projectId}
+                  onChange={(v) => setForm({ ...form, projectId: v, stageId: '' })}
+                  options={projectSelectOptions}
+                  testId="select-task-project"
+                />
+              </Field>
+              <Field label="Etapa do projeto">
+                <DarkSelect
+                  disabled={!form.projectId || formStages.length === 0}
+                  value={form.stageId}
+                  onChange={(v) => setForm({ ...form, stageId: v })}
+                  options={[{ value: '', label: 'Sem etapa' }, ...formStages.map((s) => ({ value: s.id, label: s.name }))]}
+                />
+              </Field>
             </div>
-          )}
-        </div>
-        <div className="c-form-group" role="group" aria-label="Checklist inicial">
-          <div className="c-panel-title" style={{ marginBottom: 0 }}>
-            <div className="c-form-group-title">Checklist inicial</div>
-            <button type="button" className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:[...form.checklist,{text:'',required:false}]})}><Plus size={12} /> Adicionar item</button>
-          </div>
-          {form.checklist.length === 0 ? (
-            <p className="c-note">Opcional: adicione etapas verificáveis antes de criar a tarefa.</p>
-          ) : form.checklist.map((item,index) => (
-            <div key={index} className="c-card c-pad" style={{ display: 'grid', gap: 8 }}>
-              <Field label={`Item ${index+1}`}><input className="c-input" value={item.text} onChange={e => setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,text:e.target.value}:it)})} /></Field>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-                <Checkbox label="Obrigatório para concluir" checked={item.required} onChange={required=>setForm({...form,checklist:form.checklist.map((it,i)=>i===index?{...it,required}:it)})}/>
-                <button type="button" className="c-secondary c-sm" onClick={()=>setForm({...form,checklist:form.checklist.filter((_,i)=>i!==index)})}>Remover</button>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Prioridade">
+                <DarkSelect
+                  value={form.priority}
+                  onChange={(v) => setForm({ ...form, priority: v as TaskPriority })}
+                  options={priorityOptions}
+                  testId="select-task-priority"
+                />
+              </Field>
+              <Field label="Estimativa (min)">
+                <Input
+                  type="number"
+                  min={1}
+                  value={form.estimate}
+                  onChange={(e) => setForm({ ...form, estimate: e.target.value })}
+                  placeholder="30"
+                  data-testid="input-task-estimate"
+                />
+              </Field>
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Data planejada">
+                <DatePicker value={form.plannedDate} onChange={(v) => setForm({ ...form, plannedDate: v })} />
+              </Field>
+              <Field label="Horário planejado">
+                <TimePicker value={form.plannedTime} onChange={(v) => setForm({ ...form, plannedTime: v })} />
+              </Field>
+            </div>
+            <Checkbox
+              checked={form.flexible}
+              onChange={(flexible) => setForm({ ...form, flexible })}
+              label="Planejamento flexível (permite mover no calendário com confirmação)"
+            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label="Prazo">
+                <DatePicker value={form.dueDate} onChange={(v) => setForm({ ...form, dueDate: v })} testId="input-task-due" />
+              </Field>
+              <Field label="Horário do prazo">
+                <TimePicker value={form.dueTime} onChange={(v) => setForm({ ...form, dueTime: v })} />
+              </Field>
+              <Field label="Natureza do prazo">
+                <DarkSelect
+                  value={form.dueKind}
+                  onChange={(v) => setForm({ ...form, dueKind: v as TaskDueKind })}
+                  options={dueKindOptions}
+                />
+              </Field>
+            </div>
+            {form.dueKind === 'external' && (
+              <Field label="Origem do prazo externo">
+                <Input value={form.dueSource} onChange={(e) => setForm({ ...form, dueSource: e.target.value })} placeholder="Ex.: Cliente, prova, boleto, contrato" />
+              </Field>
+            )}
+            <Checkbox checked={form.inbox} onChange={(v) => setForm({ ...form, inbox: v })} label="Criar na Entrada (Inbox) para processar depois" />
+            <Field label="Tarefa principal (subtarefa de)">
+              <DarkSelect
+                value={form.parentTaskId}
+                onChange={(v) => setForm({ ...form, parentTaskId: v })}
+                options={parentTaskOptions}
+              />
+            </Field>
+            <Field label="Observações de contexto">
+              <Textarea rows={3} maxLength={10000} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Contexto, referências ou critérios..." />
+            </Field>
+            <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Pré-requisitos">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                Pré-requisitos
               </div>
+              {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Nenhuma tarefa disponível neste projeto para marcar como pré-requisito.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).map(t => (
+                    <Checkbox
+                      key={t.id}
+                      label={t.title}
+                      checked={form.dependencyIds.includes(t.id)}
+                      onChange={yes => setForm({ ...form, dependencyIds: yes ? [...form.dependencyIds, t.id] : form.dependencyIds.filter(id => id !== t.id) })}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
-        </div>
-        </div>
+            <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Checklist inicial">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  Checklist inicial
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setForm({ ...form, checklist: [...form.checklist, { text: '', required: false }] })}
+                >
+                  <Plus className="h-3 w-3" />
+                  Adicionar item
+                </Button>
+              </div>
+              {form.checklist.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Opcional: adicione etapas verificáveis antes de criar a tarefa.
+                </p>
+              ) : form.checklist.map((item, index) => (
+                <div key={index} className="grid gap-2 rounded-lg border border-border bg-card p-3">
+                  <Field label={`Item ${index + 1}`}>
+                    <Input
+                      value={item.text}
+                      onChange={e => setForm({ ...form, checklist: form.checklist.map((it, i) => i === index ? { ...it, text: e.target.value } : it) })}
+                    />
+                  </Field>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Checkbox
+                      label="Obrigatório para concluir"
+                      checked={item.required}
+                      onChange={required => setForm({ ...form, checklist: form.checklist.map((it, i) => i === index ? { ...it, required } : it) })}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-xs text-destructive hover:text-destructive"
+                      onClick={() => setForm({ ...form, checklist: form.checklist.filter((_, i) => i !== index) })}
+                    >
+                      Remover
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </Modal>
 
@@ -697,40 +1101,44 @@ export default function Tasks() {
         title="Salvar filtro atual"
         footer={
           <>
-            <button className="c-secondary" onClick={() => setSavingView(false)}>Cancelar</button>
-            <button className="c-primary" disabled={!viewName.trim() || pending} onClick={async () => {
-              const r = await run({
-                type: 'view.create',
-                scope,
-                name: viewName.trim(),
-                view: view === 'kanban' ? 'kanban' : 'list',
-                filters: {
-                  collection,
-                  status: status === 'open_all' || status === 'archived' ? 'all' : status,
-                  projectId: projectFilter || null,
-                  priority: priorityFilter,
-                  query: q,
-                  records: status === 'archived' ? 'archived' : 'active',
-                },
-              }, 'Visão salva.');
-              if (r) { setSavingView(false); setViewName(''); }
-            }}>Salvar</button>
+            <Button type="button" variant="outline" onClick={() => setSavingView(false)}>Cancelar</Button>
+            <Button
+              type="button"
+              disabled={!viewName.trim() || pending}
+              onClick={async () => {
+                const r = await run({
+                  type: 'view.create',
+                  scope,
+                  name: viewName.trim(),
+                  view: view === 'kanban' ? 'kanban' : 'list',
+                  filters: {
+                    collection,
+                    status: status === 'open_all' || status === 'archived' ? 'all' : status,
+                    projectId: projectFilter || null,
+                    priority: priorityFilter,
+                    query: q,
+                    records: status === 'archived' ? 'archived' : 'active',
+                  },
+                }, 'Visão salva.');
+                if (r) { setSavingView(false); setViewName(''); }
+              }}
+            >
+              Salvar
+            </Button>
           </>
         }
       >
-        <Field label="Nome da visão"><input className="c-input" autoFocus value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Ex.: Urgentes desta semana" /></Field>
+        <Field label="Nome da visão">
+          <Input autoFocus value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder="Ex.: Urgentes desta semana" />
+        </Field>
       </Modal>
-    </>
+    </div>
   );
 }
 
 function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   const { scope, state, stateQuery, run: runCommand, post, pending } = useV1();
   const [baseVersion, setBaseVersion] = useState(task.version);
-  // O servidor só aplica um comando de checklist se a versão enviada for exatamente a atual.
-  // Com o recibo confirmando esta tarefa, a nova versão confirmada é `enviada + 1`: ela é adotada
-  // como base do rascunho somente se a base já era a versão enviada. Qualquer outra mudança
-  // (externa, anterior ou posterior) mantém o aviso de conflito e a verificação do servidor.
   const run: typeof runCommand = async (command, receipt, options) => {
     const sent = task.version;
     const inSync = sent === baseVersion;
@@ -804,7 +1212,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
     setDepIds(task.dependencyIds ?? []);
     setBaseVersion(task.version);
     setDraftError('');
-  }, [task.id, reloadDraft]); // Atualização remota não substitui o rascunho aberto.
+  }, [task.id, reloadDraft]);
 
   const checklist = (state?.checklist ?? []).filter((c) => c.taskId === task.id).sort((a, b) => a.position - b.position);
   const activities = (state?.activities ?? []).filter((a) => a.taskId === task.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -828,13 +1236,23 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   return (
     <DialogPrimitive.Root open onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="c-drawer-scrim" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
           asChild
           aria-modal="true"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
             if (document.querySelector('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+              event.preventDefault();
+            }
+          }}
+          onFocusOutside={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
               event.preventDefault();
             }
           }}
@@ -845,353 +1263,673 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
             }
           }}
         >
-          <aside className="c-drawer c-drawer-wide" data-testid="drawer-task">
-        <div className="c-modal-head">
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <small>TAREFA · {statusLabel[task.status].toUpperCase()} · {priorityLabel[task.priority].toUpperCase()}</small>
-            <DialogPrimitive.Title asChild><h2>{task.title}</h2></DialogPrimitive.Title>
-          </div>
-          <DialogPrimitive.Close asChild>
-            <button className="c-iconbtn" aria-label={`Fechar tarefa ${task.title}`}><X size={15} /></button>
-          </DialogPrimitive.Close>
-        </div>
-
-        <div style={{ padding: '0 20px', borderBottom: '1px solid var(--line)' }}>
-          <div className="c-tabs" style={{ marginBottom: 0, borderBottom: 0 }}>
-            <button data-active={dtab === 'details'} aria-pressed={dtab === 'details'} onClick={() => setDtab('details')}><CalendarClock size={12} style={{ display: 'inline', marginRight: 5 }} />Detalhes</button>
-            <button data-active={dtab === 'checklist'} aria-pressed={dtab === 'checklist'} onClick={() => setDtab('checklist')}><ListChecks size={12} style={{ display: 'inline', marginRight: 5 }} />Checklist ({checklist.length})</button>
-            <button data-active={dtab === 'progress'} aria-pressed={dtab === 'progress'} onClick={() => setDtab('progress')}><MessageSquarePlus size={12} style={{ display: 'inline', marginRight: 5 }} />Progresso ({activities.length})</button>
-            <button data-active={dtab === 'recurrence'} aria-pressed={dtab === 'recurrence'} onClick={() => setDtab('recurrence')}><Repeat size={12} style={{ display: 'inline', marginRight: 5 }} />Recorrência</button>
-          </div>
-        </div>
-
-        <div className="c-modal-body">
-          {draftError && <div role="alert" className="c-sync"><p>{draftError}</p><button className="c-secondary c-sm" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>Consultar versão atual sem apagar rascunho</button></div>}
-          {!pending && task.version !== baseVersion && <div role="status" className="c-sync">Este registro mudou após a abertura. Seu rascunho foi preservado. <button className="c-secondary c-sm" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>Descartar rascunho e carregar versão atual</button></div>}
-          {dtab === 'details' && (
-            <>
-              <div className="c-action-bar">
-                {task.status === 'completed' ? (
-                  <button className="c-secondary" onClick={() => void run(reopenCmd(scope, task), 'Tarefa reaberta.')}><RotateCcw size={13} /> Reabrir</button>
-                ) : (
-                  <button className="c-secondary c-complete" onClick={() => void run(completeCmd(scope, task), 'Tarefa concluída.')} data-testid="button-complete-task-now"><Check size={13} /> Concluir agora</button>
-                )}
-                {task.archivedAt ? (
-                  <button className="c-secondary" onClick={() => void run({ type: 'task.restore', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa restaurada.')}><ArchiveRestore size={13} /> Restaurar</button>
-                ) : (
-                  <button className="c-secondary" onClick={() => void run({ type: 'task.archive', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa arquivada.')}><Archive size={13} /> Arquivar</button>
-                )}
-                <button className="c-secondary c-danger" onClick={async () => { if (await run({ type: 'task.delete', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa excluída.')) onClose(); }}><Trash2 size={13} /> Excluir</button>
-              </div>
-
-              <div className="c-editor-grid" data-testid="task-editor-grid">
-                <div className="c-editor-main c-card c-pad">
-                  <Field label="Título *"><input className="c-input c-title-input" value={title} onChange={(e) => setTitle(e.target.value)} data-testid="input-task-title" /></Field>
-
-                  <Field label="Conteúdo e notas"><textarea className="c-input c-editor-notes" maxLength={10000} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
-
-                  <section className="c-editor-block" aria-label="Resumo do checklist" data-testid="editor-checklist-summary">
-                    <div className="c-editor-block-head">
-                      <h3><ListChecks size={13} /> Checklist</h3>
-                      <span className="c-panel-sub">{checkDone}/{checklist.length} · {checkPct}%</span>
-                    </div>
-                    <div className="c-progress-lg" role="progressbar" aria-label="Progresso do checklist" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkPct}>
-                      <div className="c-progress" data-tone="mint" style={{ width: `${checkPct}%` }} />
-                    </div>
-                    {checklist.slice(0, 4).map((item) => (
-                      <div className="c-editor-check" key={item.id}>
-                        <button
-                          className="c-check"
-                          data-done={item.done}
-                          aria-label={`${item.done ? 'Desmarcar' : 'Marcar'}: ${item.text}`}
-                          aria-pressed={item.done}
-                          disabled={pending}
-                          onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
-                        ><Check size={11} /></button>
-                        <span data-done={item.done}>{item.text}</span>
-                      </div>
-                    ))}
-                    {checklist.length === 0 && <p className="c-editor-empty">Nenhum item. Abra a aba Checklist para adicionar passos.</p>}
-                    {checklist.length > 4 && <button className="c-tertiary" onClick={() => setDtab('checklist')}>Ver todos os {checklist.length} itens</button>}
-                  </section>
-
-                  <details className="c-more" data-testid="editor-more">
-                  <summary>Subtarefas, dependências e histórico</summary>
-                  <section className="c-editor-block" aria-label="Subtarefas" data-testid="editor-subtasks">
-                    <div className="c-editor-block-head"><h3>Subtarefas</h3><span className="c-panel-sub">{subtasks.filter((t) => t.status === 'completed').length}/{subtasks.length}</span></div>
-                    {subtasks.map((t) => (
-                      <div className="c-editor-check" key={t.id}><span data-done={t.status === 'completed'}>{t.title}</span><small>{statusLabel[t.status]}</small></div>
-                    ))}
-                    {subtasks.length === 0 && <p className="c-editor-empty">Nenhuma subtarefa vinculada.</p>}
-                  </section>
-
-                  {otherTasks.length > 0 && (
-                    <Field label="Dependências (depende de)">
-                      {otherTasks.length > 10 && (
-                        <input
-                          className="c-input"
-                          style={{ marginBottom: 6, minHeight: 30, fontSize: 12 }}
-                          value={depQuery}
-                          onChange={(e) => setDepQuery(e.target.value)}
-                          placeholder="Filtrar pré-requisitos..."
-                        />
-                      )}
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                        {otherTasks
-                          .filter((ot) => depIds.includes(ot.id) || !depQuery.trim() || ot.title.toLowerCase().includes(depQuery.trim().toLowerCase()))
-                          .slice(0, 24)
-                          .map((ot) => {
-                            const active = depIds.includes(ot.id);
-                            return (
-                              <button
-                                key={ot.id}
-                                type="button"
-                                className={active ? 'c-primary c-sm' : 'c-secondary c-sm'}
-                                aria-pressed={active}
-                                onClick={() => setDepIds((prev) => (prev.includes(ot.id) ? prev.filter((x) => x !== ot.id) : [...prev, ot.id]))}
-                              >
-                                {active ? <Check size={11} /> : <Plus size={11} />} {ot.title}
-                              </button>
-                            );
-                          })}
-                      </div>
-                    </Field>
-                  )}
-
-                  <section className="c-editor-block" aria-label="Histórico" data-testid="editor-history">
-                    <div className="c-editor-block-head"><h3><MessageSquarePlus size={13} /> Histórico</h3><span className="c-panel-sub">{activities.length}</span></div>
-                    {activities.slice(0, 3).map((a) => (
-                      <div className="c-editor-check" key={a.id}><span>{a.kind === 'complete' ? 'Conclusão' : 'Avanço'} · {a.note || 'Sem observação'}</span><small>{fmtDateTime(a.createdAt)}</small></div>
-                    ))}
-                    {activities.length === 0 && <p className="c-editor-empty">Nenhum registro ainda.</p>}
-                    {activities.length > 3 && <button className="c-tertiary" onClick={() => setDtab('progress')}>Ver histórico completo</button>}
-                  </section>
-                  </details>
+          <aside
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[920px] flex-col border-l border-border bg-background text-foreground shadow-2xl focus:outline-none"
+            data-testid="drawer-task"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                  TAREFA · {statusLabel[task.status].toUpperCase()} · {priorityLabel[task.priority].toUpperCase()}
                 </div>
-
-                <aside className="c-editor-side c-card c-pad" aria-label="Propriedades da tarefa" data-testid="editor-properties">
-                  <Field label="Situação">
-                    <DarkSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} />
-                  </Field>
-                  {status === 'waiting' && (
-                    <Field label="Motivo de aguardando"><input className="c-input" value={waitingReason} onChange={(e) => setWaitingReason(e.target.value)} placeholder="De quem ou do que depende?" /></Field>
-                  )}
-                  <Field label="Projeto">
-                    <DarkSelect
-                      value={projectId}
-                      onChange={(v) => { setProjectId(v); setStageId(''); }}
-                      options={[{ value: '', label: 'Avulsa (sem projeto)' }, ...activeProjects.map((p) => ({ value: p.id, label: p.name }))]}
-                    />
-                  </Field>
-                  <Field label="Etapa do projeto">
-                    <DarkSelect
-                      disabled={!projectId || stages.length === 0}
-                      value={stageId}
-                      onChange={setStageId}
-                      options={[{ value: '', label: 'Sem etapa' }, ...stages.map((s) => ({ value: s.id, label: s.name }))]}
-                    />
-                  </Field>
-                  <div className="c-row">
-                    <Field label="Prioridade">
-                      <DarkSelect value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={priorityOptions} />
-                    </Field>
-                    <Field label="Duração (min)">
-                      <input className="c-input" type="number" min={1} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="30" />
-                    </Field>
-                  </div>
-
-                  <div className="c-editor-group" role="group" aria-label="Planejamento interno">
-                    <small>PLANEJADO (interno)</small>
-                    <div className="c-row">
-                      <Field label="Data planejada"><DatePicker value={plannedDate} onChange={setPlannedDate} /></Field>
-                      <Field label="Horário"><TimePicker value={plannedTime} onChange={setPlannedTime} /></Field>
-                    </div>
-                    <Checkbox checked={flexible} onChange={setFlexible} label="Planejamento flexível" />
-                  </div>
-
-                  <div className="c-editor-group" role="group" aria-label="Prazo">
-                    <small>PRAZO (compromisso externo ou meta)</small>
-                    <div className="c-row">
-                      <Field label="Prazo"><DatePicker value={dueDate} onChange={setDueDate} /></Field>
-                      <Field label="Horário do prazo"><TimePicker value={dueTime} onChange={setDueTime} /></Field>
-                    </div>
-                    <Field label="Natureza do prazo">
-                      <DarkSelect value={dueKind} onChange={(v) => setDueKind(v as TaskDueKind)} options={dueKindOptions} />
-                    </Field>
-                    {dueKind === 'external' && (
-                      <Field label="Origem do prazo externo"><input className="c-input" value={dueSource} onChange={(e) => setDueSource(e.target.value)} placeholder="Ex.: Cliente, prova, boleto, contrato" /></Field>
-                    )}
-                  </div>
-
-                  <Field label="Tarefa principal (subtarefa de)">
-                    <DarkSelect
-                      value={parentTaskId}
-                      onChange={setParentTaskId}
-                      options={[{ value: '', label: 'Nenhuma' }, ...otherTasks.map((t) => ({ value: t.id, label: t.title }))]}
-                    />
-                  </Field>
-                  <p className="c-editor-hint">Recorrência: aba Recorrência.</p>
-                </aside>
+                <DialogPrimitive.Title asChild>
+                  <h2 className="break-words text-lg font-semibold leading-snug tracking-tight text-foreground">
+                    {task.title}
+                  </h2>
+                </DialogPrimitive.Title>
               </div>
+              <DialogPrimitive.Close asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label={`Fechar tarefa ${task.title}`}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </DialogPrimitive.Close>
+            </div>
 
-              <div className="c-editor-savebar">
-                <span className="c-panel-sub" aria-live="polite">{pending ? 'Salvando…' : 'Alterações só são confirmadas após salvar.'}</span>
-                <button className="c-primary" disabled={pending || !title.trim()} onClick={() => void saveAll()} data-testid="button-save-task-details">
-                  <Save size={13} /> Salvar tarefa
-                </button>
-              </div>
-            </>
-          )}
-
-          {dtab === 'checklist' && (
-            <section className="c-card c-pad">
-              <div className="c-panel-title">
-                <div className="c-panel-heading"><ListChecks size={14} color="var(--mint)" /><h3>Checklist da tarefa</h3></div>
-                <span className="c-panel-sub">{checklist.filter((c) => c.done).length}/{checklist.length}</span>
-              </div>
-              <div className="c-list" style={{ marginBottom: 12 }}>
-                {checklist.map((item) => (
-                  <div className="c-item" key={item.id}>
-                    <button
-                      className="c-check"
-                      data-done={item.done}
-                      aria-label={`${item.done ? "Desmarcar" : "Marcar"}: ${item.text}`}
-                      aria-pressed={item.done}
-                      onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
-                    >
-                      <Check size={11} />
-                    </button>
-                    <div className="c-item-main">
-                      <div className="c-item-title" style={{ textDecoration: item.done ? 'line-through' : 'none', opacity: item.done ? 0.6 : 1 }}>{item.text}</div>
-                      {item.required && <div className="c-item-sub">Item obrigatório para concluir</div>}
-                    </div>
-                    <button
-                      className="c-secondary c-sm"
-                      onClick={() => void run({ type: 'checklist.convert', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, dueDate: task.dueDate }, 'Convertido em subtarefa.')}
-                      title="Converter em subtarefa independente"
-                    >
-                      Virar subtarefa
-                    </button>
-                    <button className="c-secondary c-sm c-danger" onClick={() => { setDeleteCheck(item); setDeleteCheckError(''); }} aria-label={`Excluir permanentemente: ${item.text}`}><Trash2 size={11} /></button>
-                  </div>
+            <div className="border-b border-border px-5 py-2.5">
+              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                {(
+                  [
+                    ['details', 'Detalhes', CalendarClock],
+                    ['checklist', `Checklist (${checklist.length})`, ListChecks],
+                    ['progress', `Progresso (${activities.length})`, MessageSquarePlus],
+                    ['recurrence', 'Recorrência', Repeat],
+                  ] as const
+                ).map(([key, label, Icon]) => (
+                  <Button
+                    key={key}
+                    type="button"
+                    variant={dtab === key ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className={cn('h-7 gap-1.5 px-2.5 text-xs', dtab === key && 'bg-card text-foreground shadow-xs')}
+                    data-active={dtab === key}
+                    aria-pressed={dtab === key}
+                    onClick={() => setDtab(key)}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </Button>
                 ))}
-                {checklist.length === 0 && <p style={{ color: 'var(--muted-c)', fontSize: 12.5 }}>Nenhum item no checklist.</p>}
               </div>
-              <div style={{ display: 'grid', gap: 10 }}>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <input className="c-input" aria-label="Novo item do checklist" value={newCheck} onChange={(e) => setNewCheck(e.target.value)} placeholder="Novo passo do checklist..." onKeyDown={(e) => { if (e.key === 'Enter' && newCheck.trim()) void run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.').then((r) => r && setNewCheck('')); }} />
-                  <button className="c-primary" disabled={!newCheck.trim() || pending} onClick={async () => { if (await run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.')) setNewCheck(''); }}><Plus size={13} /> Adicionar</button>
-                </div>
-                <Checkbox checked={newCheckReq} onChange={setNewCheckReq} label="Obrigatório (bloqueia conclusão até ser marcado)" />
-              </div>
-            </section>
-          )}
+            </div>
 
-          {dtab === 'progress' && (
-            <section className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-              <div className="c-panel-heading"><MessageSquarePlus size={14} color="var(--sky)" /><h3>Registrar avanço ou conclusão</h3></div>
-              <textarea className="c-input" aria-label="Progresso, bloqueio ou evidência" value={progNote} onChange={(e) => setProgNote(e.target.value)} placeholder="Descreva o progresso realizado, bloqueios ou evidência de conclusão..." />
-              <div className="c-action-bar">
-                <button className="c-secondary" disabled={!progNote.trim() || pending} onClick={async () => {
-                  if (await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: task.version, kind: 'progress', note: progNote.trim() }, 'Avanço registrado.')) setProgNote('');
-                }}>Registrar avanço</button>
-                {task.status !== 'completed' && (
-                  <button className="c-primary" disabled={pending} onClick={async () => {
-                    if (await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: task.version, kind: 'complete', note: progNote.trim(), resolveChecklist: true }, 'Tarefa concluída com nota.')) setProgNote('');
-                  }}><Check size={13} /> Concluir com nota</button>
-                )}
-              </div>
-              <div className="c-list">
-                {activities.map((a) => (
-                  <div className="c-item" key={a.id}>
-                    <span className="c-tone-dot" data-tone={a.kind === 'complete' ? 'mint' : 'sky'} />
-                    <div className="c-item-main">
-                      <div className="c-item-title">{a.kind === 'complete' ? 'Conclusão' : 'Avanço'}</div>
-                      <div className="c-item-sub">{a.note || 'Sem observação'} · {fmtDateTime(a.createdAt)}</div>
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {draftError && (
+                <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+                  <AlertTriangle className="h-4 w-4" />
+                  <AlertDescription className="grid gap-2 text-xs text-foreground">
+                    <p>{draftError}</p>
+                    <div>
+                      <Button type="button" variant="outline" size="sm" className="h-8" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>
+                        Consultar versão atual sem apagar rascunho
+                      </Button>
                     </div>
-                  </div>
-                ))}
-                {activities.length === 0 && <p style={{ color: 'var(--muted-c)', fontSize: 12.5 }}>Nenhum registro de progresso ainda.</p>}
-              </div>
-            </section>
-          )}
-
-          {dtab === 'recurrence' && (
-            <section className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-              <div className="c-panel-heading"><Repeat size={14} color="var(--violet)" /><h3>Recorrência da tarefa</h3></div>
-              {existingRec ? (
-                <div className="c-item">
-                  <Repeat size={14} color="var(--violet)" />
-                  <div className="c-item-main">
-                    <div className="c-item-title">A cada {existingRec.rule.interval} {existingRec.rule.unit === 'day' ? 'dia(s)' : existingRec.rule.unit === 'week' ? 'semana(s)' : existingRec.rule.unit === 'month' ? 'mês(es)' : 'ano(s)'}</div>
-                    <div className="c-item-sub">Modo: {existingRec.rule.mode === 'calendar' ? 'Por calendário' : 'Após conclusão'} · Estado: {({ active: 'Ativa', paused: 'Pausada', ended: 'Encerrada', completed: 'Concluída', cancelled: 'Cancelada' } as Record<string, string>)[existingRec.status] ?? existingRec.status} · {existingRec.generation} geradas</div>
-                  </div>
-                  {existingRec.status === 'active' ? (
-                    <button className="c-secondary c-sm" onClick={() => void run({ type: 'task.recurrence.pause', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência pausada.')}>Pausar</button>
-                  ) : existingRec.status === 'paused' ? (
-                    <button className="c-primary c-sm" onClick={() => void run({ type: 'task.recurrence.resume', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência retomada.')}>Retomar</button>
-                  ) : null}
-                  <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'task.recurrence.end', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência encerrada.')}>Encerrar</button>
-                </div>
-              ) : (
-                <>
-                  <div className="c-row3">
-                    <Field label="Modo">
-                      <DarkSelect
-                        value={recMode}
-                        onChange={(v) => setRecMode(v as TaskRecurrenceMode)}
-                        options={[
-                          { value: 'calendar', label: 'Por calendário' },
-                          { value: 'after_completion', label: 'Após conclusão' },
-                        ]}
-                      />
-                    </Field>
-                    <Field label="A cada">
-                      <input className="c-input" type="number" min={1} value={recInterval} onChange={(e) => setRecInterval(e.target.value)} />
-                    </Field>
-                    <Field label="Unidade">
-                      <DarkSelect
-                        value={recUnit}
-                        onChange={(v) => setRecUnit(v as TaskRecurrenceUnit)}
-                        options={[
-                          { value: 'day', label: 'Dia(s)' },
-                          { value: 'week', label: 'Semana(s)' },
-                          { value: 'month', label: 'Mês(es)' },
-                          { value: 'year', label: 'Ano(s)' },
-                        ]}
-                      />
-                    </Field>
-                  </div>
-                  <Field label="Repetir até (opcional)">
-                    <DatePicker value={recUntil} onChange={setRecUntil} />
-                  </Field>
-                  <button className="c-primary" disabled={pending} onClick={() => void run({
-                    type: 'task.recurrence.set',
-                    scope,
-                    taskId: task.id,
-                    expectedVersion: task.version,
-                    rule: { mode: recMode, unit: recUnit, interval: Math.max(1, Number(recInterval) || 1), weekdays: [] },
-                    exceptions: [],
-                    untilDate: recUntil || null,
-                    maxOccurrences: null,
-                  }, 'Recorrência configurada.')}>
-                    <Repeat size={13} /> Ativar recorrência
-                  </button>
-                </>
+                  </AlertDescription>
+                </Alert>
               )}
-            </section>
-          )}
-        </div>
+              {!pending && task.version !== baseVersion && (
+                <Alert role="status" className="border-chart-3/40 bg-chart-3/10">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground">
+                    <span>Este registro mudou após a abertura. Seu rascunho foi preservado.</span>
+                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>
+                      Descartar rascunho e carregar versão atual
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )}
+
+              {dtab === 'details' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {task.status === 'completed' ? (
+                      <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void run(reopenCmd(scope, task), 'Tarefa reaberta.')}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Reabrir
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 border-chart-2/40 text-chart-2 hover:bg-chart-2/10 hover:text-chart-2"
+                        onClick={() => void run(completeCmd(scope, task), 'Tarefa concluída.')}
+                        data-testid="button-complete-task-now"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Concluir agora
+                      </Button>
+                    )}
+                    {task.archivedAt ? (
+                      <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void run({ type: 'task.restore', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa restaurada.')}>
+                        <ArchiveRestore className="h-3.5 w-3.5" />
+                        Restaurar
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => void run({ type: 'task.archive', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa arquivada.')}>
+                        <Archive className="h-3.5 w-3.5" />
+                        Arquivar
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 text-destructive hover:text-destructive"
+                      onClick={async () => { if (await run({ type: 'task.delete', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa excluída.')) onClose(); }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Excluir
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]" data-testid="task-editor-grid">
+                    <Card>
+                      <CardContent className="space-y-4 p-4">
+                        <Field label="Título *">
+                          <Input
+                            className="text-base font-medium"
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                            data-testid="input-task-title"
+                          />
+                        </Field>
+
+                        <Field label="Conteúdo e notas">
+                          <Textarea
+                            rows={6}
+                            maxLength={10000}
+                            value={notes}
+                            onChange={event => setNotes(event.target.value)}
+                          />
+                        </Field>
+
+                        <section className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5" aria-label="Resumo do checklist" data-testid="editor-checklist-summary">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                              <ListChecks className="h-3.5 w-3.5 text-chart-2" />
+                              Checklist
+                            </h3>
+                            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                              {checkDone}/{checklist.length} · {checkPct}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Progresso do checklist" aria-valuemin={0} aria-valuemax={100} aria-valuenow={checkPct}>
+                            <div className="h-full rounded-full bg-chart-2 transition-all" style={{ width: `${checkPct}%` }} />
+                          </div>
+                          {checklist.slice(0, 4).map((item) => (
+                            <div className="flex items-center gap-2.5 text-sm" key={item.id}>
+                              <button
+                                type="button"
+                                data-done={item.done}
+                                aria-label={`${item.done ? 'Desmarcar' : 'Marcar'}: ${item.text}`}
+                                aria-pressed={item.done}
+                                disabled={pending}
+                                onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
+                                className={cn(
+                                  'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                                  item.done
+                                    ? 'border-chart-2 bg-chart-2 text-background'
+                                    : 'border-border bg-card text-transparent hover:border-primary',
+                                )}
+                              >
+                                <Check className="h-2.5 w-2.5" />
+                              </button>
+                              <span data-done={item.done} className={cn('min-w-0 flex-1 break-words text-xs', item.done && 'line-through text-muted-foreground')}>
+                                {item.text}
+                              </span>
+                            </div>
+                          ))}
+                          {checklist.length === 0 && (
+                            <p className="text-xs text-muted-foreground">Nenhum item. Abra a aba Checklist para adicionar passos.</p>
+                          )}
+                          {checklist.length > 4 && (
+                            <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setDtab('checklist')}>
+                              Ver todos os {checklist.length} itens
+                            </Button>
+                          )}
+                        </section>
+
+                        <details className="rounded-lg border border-border bg-muted/20 p-3.5" data-testid="editor-more">
+                          <summary className="cursor-pointer text-xs font-semibold text-foreground">
+                            Subtarefas, dependências e histórico
+                          </summary>
+                          <div className="mt-3 space-y-4">
+                            <section className="space-y-1.5" aria-label="Subtarefas" data-testid="editor-subtasks">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-xs font-semibold text-foreground">Subtarefas</h3>
+                                <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                                  {subtasks.filter((t) => t.status === 'completed').length}/{subtasks.length}
+                                </span>
+                              </div>
+                              {subtasks.map((t) => (
+                                <div className="flex items-center justify-between gap-2 text-xs" key={t.id}>
+                                  <span data-done={t.status === 'completed'} className={cn(t.status === 'completed' && 'line-through text-muted-foreground')}>
+                                    {t.title}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-muted-foreground">{statusLabel[t.status]}</span>
+                                </div>
+                              ))}
+                              {subtasks.length === 0 && (
+                                <p className="text-xs text-muted-foreground">Nenhuma subtarefa vinculada.</p>
+                              )}
+                            </section>
+
+                            {otherTasks.length > 0 && (
+                              <Field label="Dependências (depende de)">
+                                {otherTasks.length > 10 && (
+                                  <Input
+                                    className="mb-1.5 h-8 text-xs"
+                                    value={depQuery}
+                                    onChange={(e) => setDepQuery(e.target.value)}
+                                    placeholder="Filtrar pré-requisitos..."
+                                  />
+                                )}
+                                <div className="flex flex-wrap gap-1.5">
+                                  {otherTasks
+                                    .filter((ot) => depIds.includes(ot.id) || !depQuery.trim() || ot.title.toLowerCase().includes(depQuery.trim().toLowerCase()))
+                                    .slice(0, 24)
+                                    .map((ot) => {
+                                      const active = depIds.includes(ot.id);
+                                      return (
+                                        <Button
+                                          key={ot.id}
+                                          type="button"
+                                          variant={active ? 'default' : 'outline'}
+                                          size="sm"
+                                          className="h-7 px-2 text-xs"
+                                          aria-pressed={active}
+                                          onClick={() => setDepIds((prev) => (prev.includes(ot.id) ? prev.filter((x) => x !== ot.id) : [...prev, ot.id]))}
+                                        >
+                                          {active ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                                          {ot.title}
+                                        </Button>
+                                      );
+                                    })}
+                                </div>
+                              </Field>
+                            )}
+
+                            <section className="space-y-1.5" aria-label="Histórico" data-testid="editor-history">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                                  <MessageSquarePlus className="h-3.5 w-3.5 text-chart-4" />
+                                  Histórico
+                                </h3>
+                                <span className="font-mono text-xs tabular-nums text-muted-foreground">{activities.length}</span>
+                              </div>
+                              {activities.slice(0, 3).map((a) => (
+                                <div className="flex items-baseline justify-between gap-2 text-xs" key={a.id}>
+                                  <span className="min-w-0 flex-1 break-words text-foreground/90">
+                                    {a.kind === 'complete' ? 'Conclusão' : 'Avanço'} · {a.note || 'Sem observação'}
+                                  </span>
+                                  <small className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                    {fmtDateTime(a.createdAt)}
+                                  </small>
+                                </div>
+                              ))}
+                              {activities.length === 0 && (
+                                <p className="text-xs text-muted-foreground">Nenhum registro ainda.</p>
+                              )}
+                              {activities.length > 3 && (
+                                <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setDtab('progress')}>
+                                  Ver histórico completo
+                                </Button>
+                              )}
+                            </section>
+                          </div>
+                        </details>
+                      </CardContent>
+                    </Card>
+
+                    <aside className="space-y-3.5 rounded-xl border border-border bg-card p-4" aria-label="Propriedades da tarefa" data-testid="editor-properties">
+                      <Field label="Situação">
+                        <DarkSelect value={status} onChange={(v) => setStatus(v as TaskStatus)} options={statusOptions} />
+                      </Field>
+                      {status === 'waiting' && (
+                        <Field label="Motivo de aguardando">
+                          <Input value={waitingReason} onChange={(e) => setWaitingReason(e.target.value)} placeholder="De quem ou do que depende?" />
+                        </Field>
+                      )}
+                      <Field label="Projeto">
+                        <DarkSelect
+                          value={projectId}
+                          onChange={(v) => { setProjectId(v); setStageId(''); }}
+                          options={[{ value: '', label: 'Avulsa (sem projeto)' }, ...activeProjects.map((p) => ({ value: p.id, label: p.name }))]}
+                        />
+                      </Field>
+                      <Field label="Etapa do projeto">
+                        <DarkSelect
+                          disabled={!projectId || stages.length === 0}
+                          value={stageId}
+                          onChange={setStageId}
+                          options={[{ value: '', label: 'Sem etapa' }, ...stages.map((s) => ({ value: s.id, label: s.name }))]}
+                        />
+                      </Field>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <Field label="Prioridade">
+                          <DarkSelect value={priority} onChange={(v) => setPriority(v as TaskPriority)} options={priorityOptions} />
+                        </Field>
+                        <Field label="Duração (min)">
+                          <Input type="number" min={1} value={estimate} onChange={(e) => setEstimate(e.target.value)} placeholder="30" />
+                        </Field>
+                      </div>
+
+                      <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Planejamento interno">
+                        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          PLANEJADO (interno)
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Field label="Data planejada"><DatePicker value={plannedDate} onChange={setPlannedDate} /></Field>
+                          <Field label="Horário"><TimePicker value={plannedTime} onChange={setPlannedTime} /></Field>
+                        </div>
+                        <Checkbox checked={flexible} onChange={setFlexible} label="Planejamento flexível" />
+                      </div>
+
+                      <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Prazo">
+                        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          PRAZO (compromisso externo ou meta)
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <Field label="Prazo"><DatePicker value={dueDate} onChange={setDueDate} /></Field>
+                          <Field label="Horário do prazo"><TimePicker value={dueTime} onChange={setDueTime} /></Field>
+                        </div>
+                        <Field label="Natureza do prazo">
+                          <DarkSelect value={dueKind} onChange={(v) => setDueKind(v as TaskDueKind)} options={dueKindOptions} />
+                        </Field>
+                        {dueKind === 'external' && (
+                          <Field label="Origem do prazo externo">
+                            <Input value={dueSource} onChange={(e) => setDueSource(e.target.value)} placeholder="Ex.: Cliente, prova, boleto, contrato" />
+                          </Field>
+                        )}
+                      </div>
+
+                      <Field label="Tarefa principal (subtarefa de)">
+                        <DarkSelect
+                          value={parentTaskId}
+                          onChange={setParentTaskId}
+                          options={[{ value: '', label: 'Nenhuma' }, ...otherTasks.map((t) => ({ value: t.id, label: t.title }))]}
+                        />
+                      </Field>
+                      <p className="text-xs text-muted-foreground">Recorrência: aba Recorrência.</p>
+                    </aside>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+                    <span className="text-xs text-muted-foreground" aria-live="polite">
+                      {pending ? 'Salvando…' : 'Alterações só são confirmadas após salvar.'}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-9"
+                      disabled={pending || !title.trim()}
+                      onClick={() => void saveAll()}
+                      data-testid="button-save-task-details"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      Salvar tarefa
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {dtab === 'checklist' && (
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-3">
+                    <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                      <ListChecks className="h-4 w-4 text-chart-2" />
+                      Checklist da tarefa
+                    </CardTitle>
+                    <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                      {checklist.filter((c) => c.done).length}/{checklist.length}
+                    </span>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="grid gap-2">
+                      {checklist.map((item) => (
+                        <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-border bg-muted/20 p-3" key={item.id}>
+                          <button
+                            type="button"
+                            data-done={item.done}
+                            aria-label={`${item.done ? 'Desmarcar' : 'Marcar'}: ${item.text}`}
+                            aria-pressed={item.done}
+                            onClick={() => void run({ type: 'checklist.update', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, text: item.text, done: !item.done, required: item.required })}
+                            className={cn(
+                              'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors',
+                              item.done
+                                ? 'border-chart-2 bg-chart-2 text-background'
+                                : 'border-border bg-card text-transparent hover:border-primary',
+                            )}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className={cn('break-words text-sm text-foreground', item.done && 'line-through opacity-60')}>
+                              {item.text}
+                            </div>
+                            {item.required && (
+                              <div className="text-xs text-muted-foreground">Item obrigatório para concluir</div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 text-xs"
+                              onClick={() => void run({ type: 'checklist.convert', scope, taskId: task.id, expectedVersion: task.version, itemId: item.id, dueDate: task.dueDate }, 'Convertido em subtarefa.')}
+                              title="Converter em subtarefa independente"
+                            >
+                              Virar subtarefa
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => { setDeleteCheck(item); setDeleteCheckError(''); }}
+                              aria-label={`Excluir permanentemente: ${item.text}`}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                      {checklist.length === 0 && (
+                        <p className="text-sm text-muted-foreground">Nenhum item no checklist.</p>
+                      )}
+                    </div>
+                    <div className="grid gap-2.5">
+                      <div className="flex flex-wrap gap-2">
+                        <Input
+                          className="min-w-[200px] flex-1"
+                          aria-label="Novo item do checklist"
+                          value={newCheck}
+                          onChange={(e) => setNewCheck(e.target.value)}
+                          placeholder="Novo passo do checklist..."
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && newCheck.trim())
+                              void run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.').then((r) => r && setNewCheck(''));
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-9"
+                          disabled={!newCheck.trim() || pending}
+                          onClick={async () => {
+                            if (await run({ type: 'checklist.create', scope, taskId: task.id, expectedVersion: task.version, text: newCheck.trim(), required: newCheckReq }, 'Item adicionado.')) setNewCheck('');
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          Adicionar
+                        </Button>
+                      </div>
+                      <Checkbox checked={newCheckReq} onChange={setNewCheckReq} label="Obrigatório (bloqueia conclusão até ser marcado)" />
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {dtab === 'progress' && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                      <MessageSquarePlus className="h-4 w-4 text-chart-4" />
+                      Registrar avanço ou conclusão
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <Textarea
+                      rows={3}
+                      aria-label="Progresso, bloqueio ou evidência"
+                      value={progNote}
+                      onChange={(e) => setProgNote(e.target.value)}
+                      placeholder="Descreva o progresso realizado, bloqueios ou evidência de conclusão..."
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9"
+                        disabled={!progNote.trim() || pending}
+                        onClick={async () => {
+                          if (await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: task.version, kind: 'progress', note: progNote.trim() }, 'Avanço registrado.')) setProgNote('');
+                        }}
+                      >
+                        Registrar avanço
+                      </Button>
+                      {task.status !== 'completed' && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-9"
+                          disabled={pending}
+                          onClick={async () => {
+                            if (await run({ type: 'task.progress', scope, taskId: task.id, expectedVersion: task.version, kind: 'complete', note: progNote.trim(), resolveChecklist: true }, 'Tarefa concluída com nota.')) setProgNote('');
+                          }}
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Concluir com nota
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid gap-2">
+                      {activities.map((a) => (
+                        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/20 p-3" key={a.id}>
+                          <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', a.kind === 'complete' ? 'bg-chart-2' : 'bg-chart-4')} />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-foreground">
+                              {a.kind === 'complete' ? 'Conclusão' : 'Avanço'}
+                            </div>
+                            <div className="mt-0.5 break-words text-xs text-muted-foreground">
+                              {a.note || 'Sem observação'} · <span className="font-mono tabular-nums">{fmtDateTime(a.createdAt)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                      {activities.length === 0 && (
+                        <p className="text-sm text-muted-foreground">Nenhum registro de progresso ainda.</p>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {dtab === 'recurrence' && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                      <Repeat className="h-4 w-4 text-primary" />
+                      Recorrência da tarefa
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {existingRec ? (
+                      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                        <Repeat className="h-4 w-4 shrink-0 text-primary" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm font-medium text-foreground">
+                            A cada {existingRec.rule.interval} {existingRec.rule.unit === 'day' ? 'dia(s)' : existingRec.rule.unit === 'week' ? 'semana(s)' : existingRec.rule.unit === 'month' ? 'mês(es)' : 'ano(s)'}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            Modo: {existingRec.rule.mode === 'calendar' ? 'Por calendário' : 'Após conclusão'} · Estado: {({ active: 'Ativa', paused: 'Pausada', ended: 'Encerrada', completed: 'Concluída', cancelled: 'Cancelada' } as Record<string, string>)[existingRec.status] ?? existingRec.status} · {existingRec.generation} geradas
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          {existingRec.status === 'active' ? (
+                            <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => void run({ type: 'task.recurrence.pause', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência pausada.')}>Pausar</Button>
+                          ) : existingRec.status === 'paused' ? (
+                            <Button type="button" size="sm" className="h-8" onClick={() => void run({ type: 'task.recurrence.resume', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência retomada.')}>Retomar</Button>
+                          ) : null}
+                          <Button type="button" variant="outline" size="sm" className="h-8 text-destructive hover:text-destructive" onClick={() => void run({ type: 'task.recurrence.end', scope, recurrenceId: existingRec.id, expectedVersion: existingRec.version }, 'Recorrência encerrada.')}>Encerrar</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <Field label="Modo">
+                            <DarkSelect
+                              value={recMode}
+                              onChange={(v) => setRecMode(v as TaskRecurrenceMode)}
+                              options={[
+                                { value: 'calendar', label: 'Por calendário' },
+                                { value: 'after_completion', label: 'Após conclusão' },
+                              ]}
+                            />
+                          </Field>
+                          <Field label="A cada">
+                            <Input type="number" min={1} value={recInterval} onChange={(e) => setRecInterval(e.target.value)} />
+                          </Field>
+                          <Field label="Unidade">
+                            <DarkSelect
+                              value={recUnit}
+                              onChange={(v) => setRecUnit(v as TaskRecurrenceUnit)}
+                              options={[
+                                { value: 'day', label: 'Dia(s)' },
+                                { value: 'week', label: 'Semana(s)' },
+                                { value: 'month', label: 'Mês(es)' },
+                                { value: 'year', label: 'Ano(s)' },
+                              ]}
+                            />
+                          </Field>
+                        </div>
+                        <Field label="Repetir até (opcional)">
+                          <DatePicker value={recUntil} onChange={setRecUntil} />
+                        </Field>
+                        <div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-9"
+                            disabled={pending}
+                            onClick={() => void run({
+                              type: 'task.recurrence.set',
+                              scope,
+                              taskId: task.id,
+                              expectedVersion: task.version,
+                              rule: { mode: recMode, unit: recUnit, interval: Math.max(1, Number(recInterval) || 1), weekdays: [] },
+                              exceptions: [],
+                              untilDate: recUntil || null,
+                              maxOccurrences: null,
+                            }, 'Recorrência configurada.')}
+                          >
+                            <Repeat className="h-3.5 w-3.5" />
+                            Ativar recorrência
+                          </Button>
+                        </div>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           </aside>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
-      <Modal open={!!deleteCheck} onClose={() => { if (!pending) setDeleteCheck(null); }} title="Excluir item permanentemente" kicker="Checklist · Sem restauração" footer={<><button className="c-secondary" disabled={pending} onClick={() => setDeleteCheck(null)}>Cancelar</button><button className="c-primary c-danger" disabled={pending} onClick={async () => {
-        if (!deleteCheck) return;
-        setDeleteCheckError('');
-        const result = await run({ type: 'checklist.delete', scope, taskId: task.id, expectedVersion: task.version, itemId: deleteCheck.id }, 'Item excluído permanentemente.', { onError: error => setDeleteCheckError(error instanceof Error ? error.message : 'Não foi possível excluir o item.') });
-        if (result) setDeleteCheck(null);
-      }}>Confirmar exclusão permanente</button></>}><p>O item “{deleteCheck?.text}” será removido permanentemente. Ele não será enviado à lixeira.</p>{deleteCheckError && <p role="alert">{deleteCheckError}</p>}</Modal>
 
+      <Modal
+        open={!!deleteCheck}
+        onClose={() => { if (!pending) setDeleteCheck(null); }}
+        title="Excluir item permanentemente"
+        kicker="Checklist · Sem restauração"
+        footer={
+          <>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => setDeleteCheck(null)}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pending}
+              onClick={async () => {
+                if (!deleteCheck) return;
+                setDeleteCheckError('');
+                const result = await run({ type: 'checklist.delete', scope, taskId: task.id, expectedVersion: task.version, itemId: deleteCheck.id }, 'Item excluído permanentemente.', { onError: error => setDeleteCheckError(error instanceof Error ? error.message : 'Não foi possível excluir o item.') });
+                if (result) setDeleteCheck(null);
+              }}
+            >
+              Confirmar exclusão permanente
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          O item “<strong className="text-foreground">{deleteCheck?.text}</strong>” será removido permanentemente. Ele não será enviado à lixeira.
+        </p>
+        {deleteCheckError && (
+          <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription className="text-xs text-foreground">{deleteCheckError}</AlertDescription>
+          </Alert>
+        )}
+      </Modal>
     </DialogPrimitive.Root>
   );
 }
@@ -1312,61 +2050,152 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
   };
 
   return (
-    <>
-      <div className="c-toolbar">
-        <div className="c-filter">
-          <button data-active={statusFilter === 'open'} onClick={() => setStatusFilter('open')}>Em aberto ({activeCount})</button>
-          <button data-active={statusFilter === 'active'} onClick={() => setStatusFilter('active')}>Ativos</button>
-          <button data-active={statusFilter === 'paused'} onClick={() => setStatusFilter('paused')}>Pausados</button>
-          <button data-active={statusFilter === 'resolved'} onClick={() => setStatusFilter('resolved')}>Resolvidos ({resolvedCount})</button>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="inline-flex flex-wrap items-center rounded-lg border border-border bg-muted/40 p-1">
+          {(
+            [
+              ['open', `Em aberto (${activeCount})`],
+              ['active', 'Ativos'],
+              ['paused', 'Pausados'],
+              ['resolved', `Resolvidos (${resolvedCount})`],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              type="button"
+              variant={statusFilter === key ? 'secondary' : 'ghost'}
+              size="sm"
+              className={cn('h-7 px-2.5 text-xs', statusFilter === key && 'bg-card text-foreground shadow-xs')}
+              data-active={statusFilter === key}
+              onClick={() => setStatusFilter(key)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
-        <div className="c-search c-grow">
-          <Search size={14} />
-          <input aria-label="Buscar acompanhamento por assunto, responsável ou contato" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar assunto, responsável, contato ou próximo passo..." data-testid="input-search-followups" />
+        <div className="relative min-w-[200px] flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            className="h-9 pl-8"
+            aria-label="Buscar acompanhamento por assunto, responsável ou contato"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar assunto, responsável, contato ou próximo passo..."
+            data-testid="input-search-followups"
+          />
         </div>
-        <button className="c-primary" onClick={() => setOpen(true)} data-testid="button-new-followup"><Plus size={14} /> Novo acompanhamento</button>
+        <Button type="button" size="sm" className="h-9" onClick={() => setOpen(true)} data-testid="button-new-followup">
+          <Plus className="h-3.5 w-3.5" />
+          Novo acompanhamento
+        </Button>
       </div>
+
       {paged.length === 0 ? (
-        <Empty icon={<RefreshCcw size={18} />} title="Nada em acompanhamento" action={<button className="c-primary" onClick={() => setOpen(true)} data-testid="button-new-followup-empty"><Plus size={13} /> Novo acompanhamento</button>}>Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.</Empty>
+        <Empty
+          icon={<RefreshCcw className="h-4 w-4" />}
+          title="Nada em acompanhamento"
+          action={
+            <Button type="button" size="sm" onClick={() => setOpen(true)} data-testid="button-new-followup-empty">
+              <Plus className="h-3.5 w-3.5" />
+              Novo acompanhamento
+            </Button>
+          }
+        >
+          Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.
+        </Empty>
       ) : (
         <>
-          <div className="c-list">
+          <div className="grid gap-2.5">
             {paged.map((x) => (
-              <div className="c-item" key={x.id} data-testid={`row-followup-${x.id}`}>
-                <RefreshCcw size={14} color={x.status === 'resolved' ? 'var(--mint)' : x.nextCheckDate <= today ? 'var(--gold)' : 'var(--sky)'} />
+              <div
+                className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3"
+                key={x.id}
+                data-testid={`row-followup-${x.id}`}
+              >
+                <RefreshCcw
+                  className={cn(
+                    'h-4 w-4 shrink-0',
+                    x.status === 'resolved'
+                      ? 'text-chart-2'
+                      : x.nextCheckDate <= today
+                        ? 'text-chart-3'
+                        : 'text-chart-4',
+                  )}
+                />
                 <button
                   type="button"
-                  className="c-item-main"
-                  style={{ textAlign: 'left', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' }}
+                  className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                   onClick={() => setSelectedId(x.id)}
                   data-testid={`button-open-followup-${x.id}`}
                 >
-                  <div className="c-item-title">{x.title}</div>
-                  <div className="c-item-sub">
-                    Próxima checagem {fmtDate(x.nextCheckDate)}{x.nextCheckTime ? ` ${x.nextCheckTime}` : ''} · a cada {x.intervalValue ?? x.intervalDays} {followupUnitLabel[x.intervalUnit ?? 'days']}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="break-words text-sm font-medium leading-snug text-foreground">
+                      {x.title}
+                    </span>
+                    {x.status === 'active' && x.nextCheckDate <= today && (
+                      <ToneBadge tone="gold">Hoje</ToneBadge>
+                    )}
+                    {x.status === 'paused' && <ToneBadge tone="neutral">Pausado</ToneBadge>}
+                    {x.status === 'resolved' && <ToneBadge tone="mint">Resolvido</ToneBadge>}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">
+                    Próxima checagem{' '}
+                    <span className="font-mono tabular-nums">
+                      {fmtDate(x.nextCheckDate)}{x.nextCheckTime ? ` ${x.nextCheckTime}` : ''}
+                    </span>{' '}
+                    · a cada {x.intervalValue ?? x.intervalDays} {followupUnitLabel[x.intervalUnit ?? 'days']}
                     {x.responsible ? ` · resp.: ${x.responsible}` : ''}
                     {x.contact ? ` (${x.contact})` : ''}
                     {x.nextStep ? ` · próximo: ${x.nextStep}` : ''}
                     {x.externalDueDate ? ` · prazo externo ${fmtDate(x.externalDueDate)}` : ''}
-                    {x.status === 'paused' ? ' · pausado' : x.status === 'resolved' ? ' · resolvido' : ''}
                   </div>
                 </button>
-                {x.status === 'active' && x.nextCheckDate <= today && <span className="c-tag" data-tone="gold">Hoje</span>}
-                <div className="c-item-actions">
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                   {x.status === 'active' && (
-                    <button className="c-primary c-sm" onClick={() => void run({ type: 'followup.check', scope, followupId: x.id, expectedVersion: x.version, action: 'verified', note: '', until: null, untilTime: null }, 'Check-in registrado.')} data-testid={`button-checkin-${x.id}`}><Check size={11} /> Check-in</button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8"
+                      onClick={() => void run({ type: 'followup.check', scope, followupId: x.id, expectedVersion: x.version, action: 'verified', note: '', until: null, untilTime: null }, 'Check-in registrado.')}
+                      data-testid={`button-checkin-${x.id}`}
+                    >
+                      <Check className="h-3 w-3" />
+                      Check-in
+                    </Button>
                   )}
-                  <button className="c-secondary c-sm" onClick={() => setSelectedId(x.id)} data-testid={`button-detail-followup-${x.id}`}>Detalhes</button>
-                  <button className="c-secondary c-sm c-danger" onClick={() => void run({ type: 'followup.delete', scope, followupId: x.id, expectedVersion: x.version }, 'Acompanhamento removido.')} aria-label="Remover" data-testid={`button-delete-followup-${x.id}`}><Trash2 size={11} /></button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8"
+                    onClick={() => setSelectedId(x.id)}
+                    data-testid={`button-detail-followup-${x.id}`}
+                  >
+                    Detalhes
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    onClick={() => void run({ type: 'followup.delete', scope, followupId: x.id, expectedVersion: x.version }, 'Acompanhamento removido.')}
+                    aria-label="Remover"
+                    data-testid={`button-delete-followup-${x.id}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
             ))}
           </div>
           {totalPages > 1 && (
-            <div className="c-toolbar" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-              <span className="c-panel-sub">Mostrando {page * PAGE_SIZE + 1}–{Math.min(filtered.length, (page + 1) * PAGE_SIZE)} de {filtered.length}</span>
-              <button className="c-secondary c-sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button>
-              <button className="c-secondary c-sm" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>Próxima</button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                Mostrando {page * PAGE_SIZE + 1}–{Math.min(filtered.length, (page + 1) * PAGE_SIZE)} de {filtered.length}
+              </span>
+              <Button type="button" variant="outline" size="sm" className="h-8" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</Button>
+              <Button type="button" variant="outline" size="sm" className="h-8" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>Próxima</Button>
             </div>
           )}
         </>
@@ -1379,14 +2208,27 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
         onClose={() => setOpen(false)}
         kicker="Acompanhamento"
         title="Novo acompanhamento"
-        footer={<><button className="c-secondary" onClick={() => setOpen(false)}>Cancelar</button><button className="c-primary" disabled={!f.title.trim() || pending} onClick={create} data-testid="button-submit-followup">Criar</button></>}
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="button" disabled={!f.title.trim() || pending} onClick={create} data-testid="button-submit-followup">Criar</Button>
+          </>
+        }
       >
-        <Field label="O que acompanhar *"><input className="c-input" autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Retorno do fornecedor" data-testid="input-followup-title" /></Field>
-        <div className="c-row">
-          <Field label="Responsável"><input className="c-input" value={f.responsible} onChange={(e) => setF({ ...f, responsible: e.target.value })} placeholder="Nome ou equipe" data-testid="input-followup-responsible" /></Field>
-          <Field label="Contato"><input className="c-input" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} placeholder="Email, WhatsApp, canal..." data-testid="input-followup-contact" /></Field>
+        <Field label="O que acompanhar *">
+          <Input autoFocus value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Retorno do fornecedor" data-testid="input-followup-title" />
+        </Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Responsável">
+            <Input value={f.responsible} onChange={(e) => setF({ ...f, responsible: e.target.value })} placeholder="Nome ou equipe" data-testid="input-followup-responsible" />
+          </Field>
+          <Field label="Contato">
+            <Input value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} placeholder="Email, WhatsApp, canal..." data-testid="input-followup-contact" />
+          </Field>
         </div>
-        <Field label="Próximo passo esperado"><input className="c-input" value={f.nextStep} onChange={(e) => setF({ ...f, nextStep: e.target.value })} placeholder="Ex.: Validar orçamento atualizado e aprovar envio" data-testid="input-followup-next-step" /></Field>
+        <Field label="Próximo passo esperado">
+          <Input value={f.nextStep} onChange={(e) => setF({ ...f, nextStep: e.target.value })} placeholder="Ex.: Validar orçamento atualizado e aprovar envio" data-testid="input-followup-next-step" />
+        </Field>
         <Field label="Projeto">
           <DarkSelect
             value={f.projectId}
@@ -1395,8 +2237,10 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
             testId="select-followup-project"
           />
         </Field>
-        <div className="c-row3">
-          <Field label="A cada"><input className="c-input" type="number" min={1} value={f.intervalValue} onChange={(e) => setF({ ...f, intervalValue: e.target.value })} data-testid="input-followup-interval" /></Field>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="A cada">
+            <Input type="number" min={1} value={f.intervalValue} onChange={(e) => setF({ ...f, intervalValue: e.target.value })} data-testid="input-followup-interval" />
+          </Field>
           <Field label="Unidade">
             <DarkSelect
               value={f.intervalUnit}
@@ -1421,13 +2265,13 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
             />
           </Field>
         </div>
-        <div className="c-row3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Primeira checagem"><DatePicker value={f.next} onChange={(v) => setF({ ...f, next: v })} clearable={false} testId="input-followup-next" /></Field>
           <Field label="Horário (opcional)"><TimePicker value={f.nextTime} onChange={(v) => setF({ ...f, nextTime: v })} /></Field>
           <Field label="Prazo externo final"><DatePicker value={f.externalDue} onChange={(v) => setF({ ...f, externalDue: v })} /></Field>
         </div>
       </Modal>
-    </>
+    </div>
   );
 }
 
@@ -1520,140 +2364,196 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
   return (
     <DialogPrimitive.Root open onOpenChange={(nextOpen) => !nextOpen && onClose()}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="c-drawer-scrim" />
-        <DialogPrimitive.Content asChild aria-modal="true" aria-describedby={undefined}>
-          <aside className="c-drawer" data-testid="drawer-followup">
-            <div className="c-modal-head">
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <small>ACOMPANHAMENTO · {({ active: 'ATIVO', paused: 'PAUSADO', resolved: 'RESOLVIDO' } as Record<string, string>)[followup.status] ?? followup.status.toUpperCase()}</small>
-                <DialogPrimitive.Title asChild><h2>{followup.title}</h2></DialogPrimitive.Title>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]" />
+        <DialogPrimitive.Content
+          asChild
+          aria-modal="true"
+          aria-describedby={undefined}
+          onEscapeKeyDown={(event) => {
+            if (document.querySelector('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+              event.preventDefault();
+            }
+          }}
+          onFocusOutside={(event) => {
+            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <aside
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[680px] flex-col border-l border-border bg-background text-foreground shadow-2xl focus:outline-none"
+            data-testid="drawer-followup"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                  ACOMPANHAMENTO · {({ active: 'ATIVO', paused: 'PAUSADO', resolved: 'RESOLVIDO' } as Record<string, string>)[followup.status] ?? followup.status.toUpperCase()} · {followupModeLabel[followup.recurrenceMode ?? 'after_contact']}
+                </div>
+                <DialogPrimitive.Title asChild>
+                  <h2 className="break-words text-lg font-semibold leading-snug tracking-tight text-foreground">
+                    {followup.title}
+                  </h2>
+                </DialogPrimitive.Title>
               </div>
               <DialogPrimitive.Close asChild>
-                <button className="c-iconbtn" aria-label={`Fechar acompanhamento ${followup.title}`}><X size={15} /></button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                  aria-label={`Fechar acompanhamento ${followup.title}`}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </DialogPrimitive.Close>
             </div>
-            <div className="c-modal-body" style={{ display: 'grid', gap: 14 }}>
+
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
               {followup.status !== 'resolved' && (
-                <section className="c-card c-pad" style={{ display: 'grid', gap: 10 }}>
-                  <div className="c-panel-heading"><RefreshCcw size={14} color="var(--gold)" /><h3>Registrar decisão na checagem</h3></div>
-                  <div className="c-row">
-                    <Field label="Ação">
-                      <DarkSelect
-                        value={checkAction}
-                        onChange={(v) => setCheckAction(v as FollowupCheckAction)}
-                        options={(Object.keys(followupActionLabel) as FollowupCheckAction[]).map((k) => ({ value: k, label: followupActionLabel[k] }))}
-                      />
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                      <RefreshCcw className="h-4 w-4 text-chart-3" />
+                      Registrar decisão na checagem
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label="Ação">
+                        <DarkSelect
+                          value={checkAction}
+                          onChange={(v) => setCheckAction(v as FollowupCheckAction)}
+                          options={(Object.keys(followupActionLabel) as FollowupCheckAction[]).map((k) => ({ value: k, label: followupActionLabel[k] }))}
+                        />
+                      </Field>
+                      <Field label="Nova data (opcional / adiar)">
+                        <DatePicker value={checkUntil} onChange={setCheckUntil} />
+                      </Field>
+                    </div>
+                    {checkUntil && (
+                      <Field label="Horário da nova checagem">
+                        <TimePicker value={checkUntilTime} onChange={setCheckUntilTime} />
+                      </Field>
+                    )}
+                    <Field label="Observação">
+                      <Input value={checkNote} onChange={(e) => setCheckNote(e.target.value)} placeholder="Resumo do contato ou retorno obtido..." />
                     </Field>
-                    <Field label="Nova data (opcional / adiar)">
-                      <DatePicker value={checkUntil} onChange={setCheckUntil} />
-                    </Field>
-                  </div>
-                  {checkUntil && (
-                    <Field label="Horário da nova checagem">
-                      <TimePicker value={checkUntilTime} onChange={setCheckUntilTime} />
-                    </Field>
-                  )}
-                  <Field label="Observação">
-                    <input className="c-input" value={checkNote} onChange={(e) => setCheckNote(e.target.value)} placeholder="Resumo do contato ou retorno obtido..." />
-                  </Field>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                    <button className="c-primary" disabled={pending} onClick={() => void applyCheck()} data-testid="button-apply-followup-check">
-                      <Check size={13} /> Aplicar decisão
-                    </button>
-                  </div>
-                </section>
+                    <div className="flex justify-end">
+                      <Button type="button" size="sm" className="h-9" disabled={pending} onClick={() => void applyCheck()} data-testid="button-apply-followup-check">
+                        <Check className="h-3.5 w-3.5" />
+                        Aplicar decisão
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
               )}
 
-              <section className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-                <div className="c-panel-heading"><h3>Detalhes, responsável e próximo passo</h3></div>
-                <Field label="Assunto *"><input className="c-input" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-                <div className="c-row">
-                  <Field label="Responsável"><input className="c-input" value={responsible} onChange={(e) => setResponsible(e.target.value)} /></Field>
-                  <Field label="Contato"><input className="c-input" value={contact} onChange={(e) => setContact(e.target.value)} /></Field>
-                </div>
-                <Field label="Próximo passo"><textarea className="c-input" value={nextStep} onChange={(e) => setNextStep(e.target.value)} /></Field>
-                <div className="c-row">
-                  <Field label="Projeto">
-                    <DarkSelect
-                      value={projectId}
-                      onChange={setProjectId}
-                      options={[{ value: '', label: 'Sem projeto' }, ...(state?.projects ?? []).filter((p) => !p.archivedAt).map((p) => ({ value: p.id, label: p.name }))]}
-                    />
-                  </Field>
-                  <Field label="Situação">
-                    <DarkSelect
-                      value={status}
-                      onChange={(v) => setStatus(v as FollowupStatus)}
-                      options={[
-                        { value: 'active', label: 'Ativo' },
-                        { value: 'paused', label: 'Pausado' },
-                        { value: 'resolved', label: 'Resolvido' },
-                      ]}
-                    />
-                  </Field>
-                </div>
-                <div className="c-row3">
-                  <Field label="A cada"><input className="c-input" type="number" min={1} value={intervalValue} onChange={(e) => setIntervalValue(e.target.value)} /></Field>
-                  <Field label="Unidade">
-                    <DarkSelect
-                      value={intervalUnit}
-                      onChange={(v) => setIntervalUnit(v as FollowupUnit)}
-                      options={[
-                        { value: 'hours', label: 'Hora(s)' },
-                        { value: 'days', label: 'Dia(s)' },
-                        { value: 'weeks', label: 'Semana(s)' },
-                        { value: 'months', label: 'Mês(es)' },
-                      ]}
-                    />
-                  </Field>
-                  <Field label="Modo">
-                    <DarkSelect
-                      value={recurrenceMode}
-                      onChange={(v) => setRecurrenceMode(v as FollowupMode)}
-                      options={[
-                        { value: 'after_contact', label: 'Após contato' },
-                        { value: 'fixed', label: 'Calendário fixo' },
-                        { value: 'date', label: 'Data única' },
-                      ]}
-                    />
-                  </Field>
-                </div>
-                <div className="c-row3">
-                  <Field label="Próxima checagem"><DatePicker value={nextCheckDate} onChange={setNextCheckDate} clearable={false} /></Field>
-                  <Field label="Horário"><TimePicker value={nextCheckTime} onChange={setNextCheckTime} /></Field>
-                  <Field label="Prazo externo"><DatePicker value={externalDueDate} onChange={setExternalDueDate} /></Field>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button className="c-primary" disabled={pending || !title.trim()} onClick={() => void save()} data-testid="button-save-followup">
-                    <Save size={13} /> Salvar acompanhamento
-                  </button>
-                </div>
-              </section>
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold">Detalhes, responsável e próximo passo</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <Field label="Assunto *"><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Responsável"><Input value={responsible} onChange={(e) => setResponsible(e.target.value)} /></Field>
+                    <Field label="Contato"><Input value={contact} onChange={(e) => setContact(e.target.value)} /></Field>
+                  </div>
+                  <Field label="Próximo passo"><Textarea rows={2} value={nextStep} onChange={(e) => setNextStep(e.target.value)} /></Field>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <Field label="Projeto">
+                      <DarkSelect
+                        value={projectId}
+                        onChange={setProjectId}
+                        options={[{ value: '', label: 'Sem projeto' }, ...(state?.projects ?? []).filter((p) => !p.archivedAt).map((p) => ({ value: p.id, label: p.name }))]}
+                      />
+                    </Field>
+                    <Field label="Situação">
+                      <DarkSelect
+                        value={status}
+                        onChange={(v) => setStatus(v as FollowupStatus)}
+                        options={[
+                          { value: 'active', label: 'Ativo' },
+                          { value: 'paused', label: 'Pausado' },
+                          { value: 'resolved', label: 'Resolvido' },
+                        ]}
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Field label="A cada"><Input type="number" min={1} value={intervalValue} onChange={(e) => setIntervalValue(e.target.value)} /></Field>
+                    <Field label="Unidade">
+                      <DarkSelect
+                        value={intervalUnit}
+                        onChange={(v) => setIntervalUnit(v as FollowupUnit)}
+                        options={[
+                          { value: 'hours', label: 'Hora(s)' },
+                          { value: 'days', label: 'Dia(s)' },
+                          { value: 'weeks', label: 'Semana(s)' },
+                          { value: 'months', label: 'Mês(es)' },
+                        ]}
+                      />
+                    </Field>
+                    <Field label="Modo">
+                      <DarkSelect
+                        value={recurrenceMode}
+                        onChange={(v) => setRecurrenceMode(v as FollowupMode)}
+                        options={[
+                          { value: 'after_contact', label: 'Após contato' },
+                          { value: 'fixed', label: 'Calendário fixo' },
+                          { value: 'date', label: 'Data única' },
+                        ]}
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <Field label="Próxima checagem"><DatePicker value={nextCheckDate} onChange={setNextCheckDate} clearable={false} /></Field>
+                    <Field label="Horário"><TimePicker value={nextCheckTime} onChange={setNextCheckTime} /></Field>
+                    <Field label="Prazo externo"><DatePicker value={externalDueDate} onChange={setExternalDueDate} /></Field>
+                  </div>
+                  <div className="flex justify-end pt-1">
+                    <Button type="button" size="sm" className="h-9" disabled={pending || !title.trim()} onClick={() => void save()} data-testid="button-save-followup">
+                      <Save className="h-3.5 w-3.5" />
+                      Salvar acompanhamento
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
 
-              <section className="c-card c-pad" style={{ display: 'grid', gap: 8 }}>
-                <div className="c-panel-heading"><h3>Histórico de checagens</h3></div>
-                {checks.isLoading ? (
-                  <Skeleton rows={2} h={28} />
-                ) : (checks.data?.items ?? []).length === 0 ? (
-                  <p style={{ color: 'var(--muted-c)', fontSize: 12.5, margin: 0 }}>Nenhuma checagem registrada ainda.</p>
-                ) : (
-                  <div className="c-list">
-                    {(checks.data?.items ?? []).map((c) => (
-                      <div className="c-item" key={c.id}>
-                        <span className="c-tone-dot" data-tone={c.action === 'resolve' || c.action === 'verified' ? 'mint' : 'gold'} />
-                        <div className="c-item-main">
-                          <div className="c-item-title">{followupActionLabel[c.action]} · {fmtDate(c.actualDate)}</div>
-                          <div className="c-item-sub">
-                            {c.scheduledDate ? `Previsto ${fmtDate(c.scheduledDate)} · ` : ''}
-                            {c.note || 'Sem observação'}
-                            {c.untilDate ? ` · próximo em ${fmtDate(c.untilDate)}` : ''}
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-sm font-semibold">Histórico de checagens</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {checks.isLoading ? (
+                    <Skeleton rows={2} h={28} />
+                  ) : (checks.data?.items ?? []).length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Nenhuma checagem registrada ainda.</p>
+                  ) : (
+                    <div className="grid gap-2">
+                      {(checks.data?.items ?? []).map((c) => (
+                        <div className="flex items-start gap-2.5 rounded-lg border border-border bg-muted/20 p-3" key={c.id}>
+                          <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', c.action === 'resolve' || c.action === 'verified' ? 'bg-chart-2' : 'bg-chart-3')} />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-semibold text-foreground">
+                              {followupActionLabel[c.action]} · <span className="font-mono tabular-nums">{fmtDate(c.actualDate)}</span>
+                            </div>
+                            <div className="mt-0.5 text-xs text-muted-foreground">
+                              {c.scheduledDate ? `Previsto ${fmtDate(c.scheduledDate)} · ` : ''}
+                              {c.note || 'Sem observação'}
+                              {c.untilDate ? ` · próximo em ${fmtDate(c.untilDate)}` : ''}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </section>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
           </aside>
         </DialogPrimitive.Content>
