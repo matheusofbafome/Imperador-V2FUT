@@ -544,9 +544,9 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 </div>
                 <div className="c-progress-lg"><div className="c-progress" style={{ width: `${pr.pct}%` }} /></div>
                 <div className="c-action-bar" style={{ marginTop: 12 }}>
-                  <Link className="c-secondary" href={`/projetos/${project.id}/desenvolvimento`}>Desenvolvimento do projeto</Link>
+                  <Link className="c-primary" href={`/projetos/${project.id}/desenvolvimento`}>Abrir execução do projeto</Link>
                   {!project.archivedAt && project.lifecycle !== 'completed' && (
-                    <button className="c-primary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
+                    <button className="c-secondary" onClick={() => setCompleteModal(true)} data-testid="button-open-complete-project">
                       <CheckCircle2 size={13} /> Concluir projeto
                     </button>
                   )}
@@ -574,8 +574,8 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
               </div>
 
               {completions.length > 0 && (
-                <div className="c-card c-pad" style={{ display: 'grid', gap: 6 }} data-testid="card-project-completions">
-                  <div className="c-panel-heading"><CheckCircle2 size={13} color="var(--mint)" /><h3>Registro de conclusão e evidência</h3></div>
+                <details className="c-card c-pad c-more-card" style={{ display: 'grid', gap: 6 }} data-testid="card-project-completions">
+                  <summary><CheckCircle2 size={13} color="var(--mint)" /> Registro de conclusão e evidência <span className="c-panel-sub">{completions.length}</span></summary>
                   {completions.slice(0, 3).map((c) => (
                     <div key={c.id} className="c-item" style={{ padding: '8px 10px' }}>
                       <div className="c-item-main">
@@ -587,11 +587,11 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       </div>
                     </div>
                   ))}
-                </div>
+                </details>
               )}
 
-              <div className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-                <div className="c-panel-heading"><Pencil size={13} color="var(--mint)" /><h3>Definição e planejamento</h3></div>
+              <details className="c-card c-pad c-more-card" data-testid="project-registry">
+                <summary><Pencil size={13} color="var(--mint)" /> Cadastro do projeto <span className="c-panel-sub">nome, resultado, prazo e critérios</span></summary>
                 <Field label="Nome">
                   <input className="c-input" value={name} onChange={(e) => setName(e.target.value)} />
                 </Field>
@@ -648,7 +648,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     <Save size={13} /> Salvar alterações
                   </button>
                 </div>
-              </div>
+              </details>
             </>
           )}
 

@@ -720,28 +720,18 @@ export default function Tasks() {
 function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   const { scope, state, stateQuery, run: runCommand, post, pending } = useV1();
   const [baseVersion, setBaseVersion] = useState(task.version);
-  // A checklist command confirmed from this drawer advances the task version by exactly one.
-  // Only that single own step is adopted as the new baseline; any larger jump is a real
-  // concurrent change and keeps the conflict warning and the server-side version check.
-  const ownStep = useRef<number | null>(null);
-  const [ownTick, setOwnTick] = useState(0);
+  // O servidor só aplica um comando de checklist se a versão enviada for exatamente a atual.
+  // Com o recibo confirmando esta tarefa, a nova versão confirmada é `enviada + 1`: ela é adotada
+  // como base do rascunho somente se a base já era a versão enviada. Qualquer outra mudança
+  // (externa, anterior ou posterior) mantém o aviso de conflito e a verificação do servidor.
   const run: typeof runCommand = async (command, receipt, options) => {
-    const before = task.version;
-    const inSync = before === baseVersion;
+    const sent = task.version;
+    const inSync = sent === baseVersion;
     const result = await runCommand(command, receipt, options);
-    if (result && inSync && command.type.startsWith('checklist.')) {
-      ownStep.current = before;
-      setOwnTick((n) => n + 1);
-    }
+    if (result && inSync && command.type.startsWith('checklist.') && result.receipt.entityId === task.id)
+      setBaseVersion(sent + 1);
     return result;
   };
-  useEffect(() => {
-    if (ownStep.current === null) return;
-    if (task.version === ownStep.current + 1) {
-      setBaseVersion(task.version);
-      ownStep.current = null;
-    } else if (task.version > ownStep.current + 1) ownStep.current = null;
-  }, [task.version, ownTick]);
   const [draftError, setDraftError] = useState('');
   const [reloadDraft, setReloadDraft] = useState(0);
   const editAttempt = useRef<{ payload: string; id: string } | null>(null);
@@ -918,6 +908,8 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                     {checklist.length > 4 && <button className="c-tertiary" onClick={() => setDtab('checklist')}>Ver todos os {checklist.length} itens</button>}
                   </section>
 
+                  <details className="c-more" data-testid="editor-more">
+                  <summary>Subtarefas, dependências e histórico</summary>
                   <section className="c-editor-block" aria-label="Subtarefas" data-testid="editor-subtasks">
                     <div className="c-editor-block-head"><h3>Subtarefas</h3><span className="c-panel-sub">{subtasks.filter((t) => t.status === 'completed').length}/{subtasks.length}</span></div>
                     {subtasks.map((t) => (
@@ -967,6 +959,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                     {activities.length === 0 && <p className="c-editor-empty">Nenhum registro ainda.</p>}
                     {activities.length > 3 && <button className="c-tertiary" onClick={() => setDtab('progress')}>Ver histórico completo</button>}
                   </section>
+                  </details>
                 </div>
 
                 <aside className="c-editor-side c-card c-pad" aria-label="Propriedades da tarefa" data-testid="editor-properties">

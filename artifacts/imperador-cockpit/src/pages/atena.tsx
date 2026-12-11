@@ -89,7 +89,8 @@ export default function Atena() {
                 {!u.generative.available && (
                   <div role="status" className="c-sync" data-testid="atena-unavailable">
                     <p style={{ margin: 0 }}>A IA generativa não está configurada neste ambiente. A Atena responde apenas em modo local, com resumos do que já existe. Nenhuma credencial é pedida aqui.</p>
-                    <Link href="/configuracoes" className="c-secondary c-sm">Ajustar disponibilidade e pausas</Link>
+                    <p style={{ margin: 0 }}>Isso é independente da agenda: o planejamento do dia usa a política de programação (janelas e pausas), que você ajusta separadamente.</p>
+                    <Link href="/configuracoes" className="c-secondary c-sm">Abrir política de programação</Link>
                   </div>
                 )}
               </>

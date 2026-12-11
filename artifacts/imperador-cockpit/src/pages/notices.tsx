@@ -129,11 +129,11 @@ export default function Notices() {
           : n.link
             ? [{ label: "Abrir origem", href: n.link }]
             : []
-        ).map((action) => (
+        ).map((action, index) => (
           <Link
             key={action.href}
             href={action.href}
-            className="c-secondary c-sm"
+            className={index === 0 ? "c-primary c-sm" : "c-secondary c-sm"}
           >
             {action.label}
           </Link>
@@ -162,7 +162,7 @@ export default function Notices() {
               <Clock3 size={11} /> Amanhã às 08h
             </button>
             <button
-              className="c-primary c-sm"
+              className="c-secondary c-sm"
               disabled={pending}
               onClick={() => {
                 setError("");

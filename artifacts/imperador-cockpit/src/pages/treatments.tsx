@@ -311,7 +311,7 @@ export default function Treatments() {
     }
   };
 
-  const save = async (status: TreatmentStatus) => {
+  const save = async (status: TreatmentStatus, override: Partial<TreatmentNotes> = {}) => {
     if (!item || !base) return;
     setError("");
     const result = await run(
@@ -323,7 +323,7 @@ export default function Treatments() {
         expectedVersion: base.version,
         taskVersion: base.taskVersion,
         status,
-        notes,
+        notes: { ...notes, ...override },
         confirmed: status === "treated" && confirmed,
       },
       status === "treated"
@@ -1094,7 +1094,7 @@ export default function Treatments() {
                   <div className="c-next-bottom">
                     <button
                       type="button"
-                      className="c-primary"
+                      className="c-secondary"
                       disabled={pending || item.blockedBy.length > 0}
                       onClick={() => {
                         setActionError("");
@@ -1719,9 +1719,18 @@ export default function Treatments() {
                       <button
                         className="c-primary"
                         disabled={pending || stale || !confirmed}
-                        onClick={() => void save("treated")}
+                        onClick={() =>
+                          void save(
+                            "treated",
+                            notes.decision.trim() ? {} : { decision: "Manter plano atual" },
+                          )
+                        }
+                        data-testid="button-treatment-keep-and-advance"
                       >
-                        <Check size={14} /> Finalizar tratamento
+                        <Check size={14} />{" "}
+                        {notes.decision.trim() && notes.decision !== "Manter plano atual"
+                          ? "Registrar decisão e avançar"
+                          : "Manter plano e avançar"}
                       </button>
                     </div>
                   </div>

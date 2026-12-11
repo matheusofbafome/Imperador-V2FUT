@@ -12,7 +12,9 @@ const sourceIcon = { user: User, atena: Sparkles, dot: Bot };
 function describe(type: string) {
   const [entity, verb] = type.split('.');
   const verbs: Record<string, string> = { created: 'criado', updated: 'atualizado', deleted: 'removido', completed: 'concluída', reopened: 'reaberta', progress_recorded: 'avanço registrado', started: 'iniciado', finished: 'encerrado', discarded: 'descartado', saved: 'salvo', dismissed: 'dispensado', snoozed: 'adiado', archived: 'arquivado', restored: 'restaurado', checked: 'checado', transitioned: 'transição', recorded: 'registrado' };
-  return `${entity} · ${verbs[verb ?? ''] ?? verb ?? ''}`;
+  const entities: Record<string, string> = { task: 'Tarefa', project: 'Projeto', stage: 'Etapa', milestone: 'Marco', checklist: 'Checklist', followup: 'Acompanhamento', subject: 'Matéria', curriculum: 'Cronograma', studyProgram: 'Programa', treatment: 'Tratamento', calendar: 'Calendário', finance: 'Financeiro', notice: 'Aviso', focus: 'Foco', settings: 'Configurações' };
+  const name = entities[entity ?? ''] ?? (entity ?? '');
+  return `${name} · ${verbs[verb ?? ''] ?? verb ?? ''}`;
 }
 
 export default function ActivityPageView() {

@@ -100,6 +100,8 @@ export default function Settings() {
         </section>
       </div>
 
+      <details className="c-more c-section" data-testid="settings-admin">
+        <summary>Administração, agentes, dados e conexões</summary>
       <AccountsAdminPanel />
       <AgentGovernancePanel />
       <PortabilityPanel />
@@ -151,6 +153,7 @@ export default function Settings() {
           </div>
         </div>
       </section>
+      </details>
     </>
   );
 }

@@ -805,3 +805,18 @@ html::-webkit-scrollbar-thumb:hover,body::-webkit-scrollbar-thumb:hover,.cockpit
 .c-stage-card .c-tasktitle{overflow-wrap:anywhere;white-space:normal}
 .c-stage-card select,.c-stage-card button{max-width:100%}
 .c-stage-filters>*{min-width:0}
+.c-stage-groups[data-view=kanban] .c-stage-card{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:start}
+.c-stage-groups[data-view=kanban] .c-stage-card>:last-child:not(.c-stage-card-main){grid-column:1/-1;width:100%!important}
+.c-stage-groups[data-view=kanban] .c-stage-card .c-tasktitle{word-break:break-word}
+
+/* Seções sob demanda (detalhes recolhíveis) */
+.c-more{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:12px}
+.c-more>summary{cursor:pointer;color:var(--muted-c);font-size:13px;font-weight:500;list-style:none;min-height:32px;display:flex;align-items:center}
+.c-more>summary::-webkit-details-marker{display:none}
+.c-more>summary::before{content:"▸";margin-right:8px;color:var(--quiet)}
+.c-more[open]>summary::before{content:"▾"}
+.c-more>summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px;border-radius:6px}
+.c-more-card[open]{display:grid;gap:12px}
+.c-more-card>summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px;list-style:none;min-height:32px}
+.c-more-card>summary::-webkit-details-marker{display:none}
+.c-more-card>summary:focus-visible{outline:2px solid var(--mint);outline-offset:2px;border-radius:6px}

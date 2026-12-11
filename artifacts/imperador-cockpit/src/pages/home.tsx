@@ -72,9 +72,10 @@ export default function Home() {
 
   const projectName = (id: string | null) => state?.projects.find((p) => p.id === id)?.name ?? 'Avulsa';
   const openTasks = useMemo(() => sortQueue((state?.tasks ?? []).filter(isOpen)), [state]);
-  const queue = openTasks.filter((t) => filter === 'all' || t.priority === 'high' || t.priority === 'urgent');
   const nextTask =
     (day.data?.nextAction && state?.tasks.find((t) => t.id === day.data!.nextAction!.taskId)) || openTasks[0] || null;
+  // A próxima ação já está em destaque; a fila lista apenas as demais (os dados continuam em Tarefas).
+  const queue = openTasks.filter((t) => t.id !== nextTask?.id && (filter === 'all' || t.priority === 'high' || t.priority === 'urgent'));
   const projects = (state?.projects ?? []).filter((p) => !p.archivedAt);
   const completedToday = (state?.tasks ?? []).filter((t) => t.status === 'completed' && t.updatedAt.slice(0, 10) === today).length;
   const todayReport = report.data?.days.find((d) => d.date === today);
