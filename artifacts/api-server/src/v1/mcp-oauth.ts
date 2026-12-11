@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { grantAuthorized, type AgentAction, type AgentModule } from './agent-authz';
 import { AGENT_PERMISSION_PROFILES, issueDotCredentialScoped, revokeDotCredentialScoped } from './agent-credentials';
 import type { Store } from './store';
 
@@ -19,6 +20,34 @@ const OAUTH_GRANTS = [
 ];
 const DEFAULT_PERMISSION_PROFILE = 'leitor_operacional';
 const DEFAULT_CONSENT_SCOPES = ['pessoal'];
+const CONSENT_MODULES: ReadonlyArray<{ id: AgentModule; label: string }> = [
+  { id: 'identity', label: 'Identidade' },
+  { id: 'planning', label: 'Planejamento' },
+  { id: 'projects', label: 'Projetos' },
+  { id: 'tasks', label: 'Tarefas' },
+  { id: 'followups', label: 'Acompanhamentos' },
+  { id: 'calendar', label: 'Calendário' },
+  { id: 'studies', label: 'Estudos' },
+  { id: 'focus', label: 'Foco' },
+  { id: 'notices', label: 'Avisos' },
+  { id: 'finance', label: 'Finanças' },
+  { id: 'settings', label: 'Configurações' },
+  { id: 'export', label: 'Exportação' },
+  { id: 'routine', label: 'Rotina' },
+  { id: 'health', label: 'Saúde' },
+  { id: 'library', label: 'Biblioteca' },
+];
+const CONSENT_ACTIONS: ReadonlyArray<{ id: AgentAction; label: string }> = [
+  { id: 'read', label: 'Consultar' },
+  { id: 'preview', label: 'Pré-visualizar' },
+  { id: 'create', label: 'Criar' },
+  { id: 'update', label: 'Atualizar' },
+  { id: 'delete', label: 'Excluir' },
+  { id: 'archive', label: 'Arquivar' },
+  { id: 'restore', label: 'Restaurar' },
+  { id: 'execute', label: 'Executar' },
+  { id: 'export', label: 'Exportar' },
+];
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const b64urlSha256 = (value: string) => createHash('sha256').update(value).digest('base64url');
 
@@ -249,12 +278,32 @@ function htmlConsent(
   csrf: string,
   clientName: string,
   scope: string,
+  scriptNonce: string,
 ): string {
   const label = escapeHtml(clientName);
   const scopeLabel = escapeHtml(scope);
   const profiles = AGENT_PERMISSION_PROFILES.map((profile) =>
     `<option value="${escapeHtml(profile.id)}"${profile.id === DEFAULT_PERMISSION_PROFILE ? ' selected' : ''}>${escapeHtml(profile.name)} — ${escapeHtml(profile.description)}</option>`,
   ).join('');
+  const profileSummaries = AGENT_PERMISSION_PROFILES.map((profile) => ({
+    id: profile.id,
+    grants: profile.grants,
+    modules: CONSENT_MODULES.flatMap((module) => {
+      const actions = CONSENT_ACTIONS.filter((action) =>
+        grantAuthorized(profile.grants, ['pessoal', 'profissional'], 'pessoal', module.id, action.id),
+      ).map(({ id, label: actionLabel }) => ({ id, label: actionLabel }));
+      return actions.length
+        ? [{ id: module.id, label: module.label, actions, sensitive: profile.grants.includes(`${module.id}:sensitive`) }]
+        : [];
+    }),
+    operations: profile.grants.filter((grant) => grant.includes('op:')),
+  }));
+  const profileSummariesJson = JSON.stringify(profileSummaries).replace(/</g, '\\u003c');
+  const defaultProfile = profileSummaries.find((profile) => profile.id === DEFAULT_PERMISSION_PROFILE)!;
+  const defaultModules = defaultProfile.modules.map((module) =>
+    `<article class="summary-module"><strong>${escapeHtml(module.label)}</strong><div class="action-list">${module.actions.map((action) => `<span class="action-tag">${escapeHtml(action.label)}</span>`).join('')}</div></article>`,
+  ).join('');
+  const defaultGrants = defaultProfile.grants.map((grant) => `<code>${escapeHtml(grant)}</code>`).join('');
   const personalChecked = DEFAULT_CONSENT_SCOPES.includes('pessoal') ? ' checked' : '';
   const professionalChecked = DEFAULT_CONSENT_SCOPES.includes('profissional') ? ' checked' : '';
   return `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autorizar conector · Imperador</title><style>
@@ -272,20 +321,65 @@ function htmlConsent(
   select{box-sizing:border-box;width:100%;border:1px solid #354751;border-radius:9px;background:#111c23;color:#e5edf4;padding:12px;font:inherit}
   fieldset{border:0;padding:0;margin:16px 0 8px}legend{color:#dce7ed;font-weight:600;padding:0;margin-bottom:8px}
   .scope-options{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px}.scope-options label{display:flex;align-items:center;gap:8px;margin:0;font-weight:500}
+  .effective-summary{border:1px solid #273640;border-radius:12px;padding:16px;margin:16px 0;background:#0c1319}
+  .effective-summary h2{font-size:15px;margin:0 0 5px}.summary-copy{font-size:13px;margin:0 0 12px}
+  .scope-list,.action-list,.grant-list{display:flex;gap:6px;flex-wrap:wrap}
+  .scope-tag,.action-tag{border:1px solid #31443d;border-radius:999px;padding:4px 8px;color:#b8f0d3;font-size:11px}
+  .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;margin-top:14px}
+  .summary-module{border:1px solid #26343d;border-radius:9px;padding:10px}.summary-module strong{display:block;font-size:12px;margin-bottom:8px}
+  .action-tag{border-color:#354751;color:#c3d0d9}.grant-details{margin-top:14px}.grant-details summary{cursor:pointer;color:#9cabb5;font-size:12px}
+  .sensitive-tag{display:inline-block;margin:0 0 8px;border:1px solid #755d37;border-radius:999px;padding:3px 7px;color:#f1c579;font-size:10px}
+  .grant-list{margin-top:8px}.grant-list code{background:#17232b;border-radius:5px;padding:4px 6px;color:#bdd0da;font-size:11px}
+  .no-access{color:#f1c579;font-size:13px}.buttons button.allow:disabled{opacity:.45;cursor:not-allowed}
+  noscript{display:block;color:#f1c579;font-size:12px;margin-top:12px}
   </style><main><div class="eyebrow">Imperador · autorização OAuth</div><h1>Conectar ${label}?</h1><p>O conector poderá acessar e alterar dados do seu Imperador depois que você autorizar.</p>
   <div class="permissions"><strong>Acesso solicitado</strong><p>Escolha o nível de permissão e os âmbitos que este conector poderá acessar. Você pode alterar ou revogar o acesso nas configurações.</p><div class="foot">ESCOPO OAUTH: ${scopeLabel}</div></div>
   <form method="post" action="${escapeHtml(actionUrl)}"><input type="hidden" name="request_id" value="${escapeHtml(requestId)}"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
   <label for="permission-profile">Perfil de permissão</label><select id="permission-profile" name="permission_profile" required>${profiles}</select>
   <fieldset><legend>Âmbitos de dados</legend><div class="scope-options"><label><input type="checkbox" name="scope_pessoal" value="on"${personalChecked}> Pessoal</label><label><input type="checkbox" name="scope_profissional" value="on"${professionalChecked}> Profissional</label></div></fieldset>
-  <div class="buttons"><button name="decision" value="deny">Cancelar</button><button class="allow" name="decision" value="allow">Autorizar acesso</button></div></form>
+  <section class="effective-summary" aria-live="polite" aria-labelledby="effective-summary-title"><h2 id="effective-summary-title">Permissões efetivas</h2><p class="summary-copy">O resumo considera os acessos que o perfil realmente permite nos âmbitos selecionados.</p>
+  <div id="effective-scopes" class="scope-list">${DEFAULT_CONSENT_SCOPES.map((selectedScope) => `<span class="scope-tag">${selectedScope === 'pessoal' ? 'Pessoal' : 'Profissional'}</span>`).join('')}</div>
+  <div id="effective-modules" class="summary-grid">${defaultModules}</div>
+  <p id="effective-empty" class="no-access" hidden>Nenhum âmbito selecionado. O conector não terá acesso a módulos até selecionar Pessoal ou Profissional.</p>
+  <details class="grant-details"><summary>Grants exatos que serão emitidos</summary><div id="effective-grants" class="grant-list">${defaultGrants}</div></details></section>
+  <div class="buttons"><button name="decision" value="deny">Cancelar</button><button class="allow" name="decision" value="allow" disabled>Autorizar acesso</button></div><noscript>Ative o JavaScript para atualizar e confirmar as permissões efetivas antes de autorizar.</noscript></form>
+  <script nonce="${escapeHtml(scriptNonce)}">const profiles=${profileSummariesJson};
+  const form=document.querySelector('form');const profileSelect=document.getElementById('permission-profile');
+  const scopeInputs=Array.from(form.querySelectorAll('input[name^="scope_"]'));
+  const scopeSummary=document.getElementById('effective-scopes');const moduleSummary=document.getElementById('effective-modules');
+  const grantSummary=document.getElementById('effective-grants');const noAccess=document.getElementById('effective-empty');
+  const allowButton=form.querySelector('button.allow');
+  function node(tag,className,text){const item=document.createElement(tag);if(className)item.className=className;if(text!==undefined)item.textContent=text;return item;}
+  function updateEffectivePermissions(){
+    const profile=profiles.find(function(candidate){return candidate.id===profileSelect.value;});
+    const selected=scopeInputs.filter(function(input){return input.checked;}).map(function(input){return input.name==='scope_pessoal'?'pessoal':'profissional';});
+    scopeSummary.replaceChildren();moduleSummary.replaceChildren();grantSummary.replaceChildren();
+    selected.forEach(function(scope){scopeSummary.append(node('span','scope-tag',scope==='pessoal'?'Pessoal':'Profissional'));});
+    allowButton.disabled=!profile||selected.length===0;
+    noAccess.hidden=selected.length>0;
+    if(profile&&selected.length){
+      profile.modules.forEach(function(module){
+        const card=node('article','summary-module');card.append(node('strong','',module.label));
+        if(module.sensitive)card.append(node('span','sensitive-tag','Inclui acesso a dados sensíveis'));
+        const actions=node('div','action-list');
+        module.actions.forEach(function(action){actions.append(node('span','action-tag',action.label));});
+        card.append(actions);moduleSummary.append(card);
+      });
+      profile.grants.forEach(function(grant){grantSummary.append(node('code','',grant));});
+      profile.operations.forEach(function(operation){const card=node('article','summary-module');card.append(node('strong','','Operação específica'));card.append(node('code','',operation));moduleSummary.append(card);});
+    }
+  }
+  profileSelect.addEventListener('change',updateEffectivePermissions);
+  scopeInputs.forEach(function(input){input.addEventListener('change',updateEffectivePermissions);});
+  updateEffectivePermissions();</script>
   <div class="foot">${escapeHtml(origin)} · O acesso pode ser revogado nas configurações do conector.</div></main></html>`;
 }
 
-function setConsentCsp(res: ServerResponse, redirectUri: string) {
+function setConsentCsp(res: ServerResponse, redirectUri: string, scriptNonce?: string) {
   const redirectOrigin = new URL(redirectUri).origin;
   res.setHeader(
     'Content-Security-Policy',
-    `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' ${redirectOrigin}; base-uri 'none'; frame-ancestors 'none'`,
+    `default-src 'none'; style-src 'unsafe-inline';${scriptNonce ? ` script-src 'nonce-${scriptNonce}';` : ''} form-action 'self' ${redirectOrigin}; base-uri 'none'; frame-ancestors 'none'`,
   );
 }
 
@@ -395,8 +489,9 @@ async function authorizeGet(
     );
   });
   const actionUrl = `${origin}/api/oauth/authorize${bypassQuery(url)}`;
-  setConsentCsp(res, redirectUri);
-  writeHtml(res, 200, htmlConsent(origin, actionUrl, requestId, csrf, client.client_name, scope));
+  const scriptNonce = randomBytes(18).toString('base64url');
+  setConsentCsp(res, redirectUri, scriptNonce);
+  writeHtml(res, 200, htmlConsent(origin, actionUrl, requestId, csrf, client.client_name, scope, scriptNonce));
 }
 
 async function authorizePost(

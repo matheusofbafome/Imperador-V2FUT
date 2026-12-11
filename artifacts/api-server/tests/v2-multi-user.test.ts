@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
+import { grantAuthorized, type AgentAction, type AgentModule } from '../src/v1/agent-authz';
 import { AGENT_PERMISSION_PROFILES } from '../src/v1/agent-credentials';
 import { createApp } from '../src/v1/app';
 import { createMultiUserManager } from '../src/v1/multi-user';
@@ -69,8 +70,51 @@ test('OAuth consent applies the selected profile and scopes through refresh-toke
     const consentHtml = await consentResponse.text();
     assert.match(consentHtml, /name="permission_profile"/);
     assert.match(consentHtml, /value="leitor_operacional" selected/);
-    for (const profile of AGENT_PERMISSION_PROFILES)
+    assert.match(consentHtml, /Permissões efetivas/);
+    assert.match(consentHtml, /Grants exatos que serão emitidos/);
+    assert.match(consentHtml, /profileSelect\.addEventListener\('change',updateEffectivePermissions\)/);
+    assert.match(consentHtml, /input\.addEventListener\('change',updateEffectivePermissions\)/);
+    const scriptNonce = consentResponse.headers.get('content-security-policy')?.match(/script-src 'nonce-([^']+)'/)?.[1];
+    assert.ok(scriptNonce);
+    assert.ok(consentHtml.includes(`<script nonce="${scriptNonce}">`));
+    const summaryPayload = consentHtml.match(/const profiles=(\[.*?\]);\s*const form/s)?.[1];
+    assert.ok(summaryPayload);
+    const summaries = JSON.parse(summaryPayload) as Array<{
+      id: string;
+      grants: string[];
+      modules: Array<{ id: AgentModule; actions: Array<{ id: AgentAction }>; sensitive: boolean }>;
+    }>;
+    const modules: AgentModule[] = [
+      'identity', 'planning', 'projects', 'tasks', 'followups', 'calendar', 'studies',
+      'focus', 'notices', 'finance', 'settings', 'export', 'routine', 'health', 'library',
+    ];
+    const actions: AgentAction[] = [
+      'read', 'preview', 'create', 'update', 'delete', 'archive', 'restore', 'execute', 'export',
+    ];
+    for (const profile of AGENT_PERMISSION_PROFILES) {
       assert.match(consentHtml, new RegExp(`value="${profile.id}"`));
+      const summary = summaries.find((entry) => entry.id === profile.id);
+      assert.ok(summary);
+      assert.deepEqual(summary.grants, [...profile.grants]);
+      assert.deepEqual(
+        summary.modules.filter((module) => module.sensitive).map((module) => module.id),
+        profile.grants
+          .filter((grant) => grant.endsWith(':sensitive'))
+          .map((grant) => grant.slice(0, grant.indexOf(':'))),
+      );
+      assert.deepEqual(
+        summary.modules.map((module) => ({
+          id: module.id,
+          actions: module.actions.map((action) => action.id),
+        })),
+        modules.flatMap((module) => {
+          const allowed = actions.filter((action) =>
+            grantAuthorized(profile.grants, ['pessoal', 'profissional'], 'pessoal', module, action),
+          );
+          return allowed.length ? [{ id: module, actions: allowed }] : [];
+        }),
+      );
+    }
     assert.match(consentHtml, /name="scope_pessoal"/);
     assert.match(consentHtml, /name="scope_profissional"/);
     const requestId = consentHtml.match(/name="request_id" value="([^"]+)"/)?.[1];
