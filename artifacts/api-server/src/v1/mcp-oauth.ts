@@ -1,6 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { issueDotCredentialScoped, revokeDotCredentialScoped } from './agent-credentials';
+import { AGENT_PERMISSION_PROFILES, issueDotCredentialScoped, revokeDotCredentialScoped } from './agent-credentials';
 import type { Store } from './store';
 
 const MCP_RESOURCE_PATH = '/api/mcp';
@@ -15,15 +15,7 @@ const DEFAULT_CHATGPT_REDIRECT_URIS = [
   'https://chatgpt.com/connector_platform_oauth_redirect',
 ];
 const OAUTH_GRANTS = [
-  'projects:read', 'projects:create', 'projects:update', 'projects:delete',
-  'tasks:read', 'tasks:create', 'tasks:update', 'tasks:delete',
-  'followups:read', 'followups:create', 'followups:update', 'followups:delete',
-  'studies:read', 'studies:create', 'studies:update',
-  'calendar:read', 'calendar:create', 'calendar:update', 'calendar:delete',
-  'focus:read', 'focus:create', 'focus:update',
-  'planning:read', 'planning:update',
-  'finance:sensitive', 'notices:read', 'notices:update',
-  'settings:sensitive', 'identity:read',
+  ...AGENT_PERMISSION_PROFILES.find((p) => p.id === 'operador_completo')!.grants,
 ];
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const b64urlSha256 = (value: string) => createHash('sha256').update(value).digest('base64url');
@@ -458,9 +450,10 @@ async function issueOAuthTokens(
   scope: string,
   grants: string[] = OAUTH_GRANTS,
   canRefresh = true,
+  scopes: string[] = ['pessoal', 'profissional'],
 ) {
   const issued = await issueDotCredentialScoped(store, {
-    scopes: ['pessoal', 'profissional'],
+    scopes,
     grants,
     expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
   });
@@ -487,7 +480,7 @@ async function issueOAuthTokens(
       if (refreshToken) {
         await tx.query(
           'INSERT INTO mcp_oauth_refresh_tokens(token_hash, owner_id, client_id, credential_id, scopes, grants, oauth_scope, created_at, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-          [sha256(refreshToken), store.owner.id, clientId, issued.credential.id, ['pessoal', 'profissional'], grants, scope, now.toISOString(), new Date(now.getTime() + REFRESH_TOKEN_TTL_MS).toISOString()],
+          [sha256(refreshToken), store.owner.id, clientId, issued.credential.id, scopes, grants, scope, now.toISOString(), new Date(now.getTime() + REFRESH_TOKEN_TTL_MS).toISOString()],
         );
       }
     });
@@ -556,7 +549,7 @@ async function refreshOAuthTokens(
     [consumed.credential_id],
   ));
   await revokeDotCredentialScoped(store, consumed.credential_id, 'OAuth access token rotated');
-  return issueOAuthTokens(store, client.client_id, consumed.oauth_scope, consumed.grants, true);
+  return issueOAuthTokens(store, client.client_id, consumed.oauth_scope, consumed.grants, true, consumed.scopes);
 }
 
 async function revokeOAuthToken(

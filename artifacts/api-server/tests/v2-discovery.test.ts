@@ -70,6 +70,18 @@ it("V2 descoberta distingue operações humanas, grants compostos, âmbito e aus
   }
   assert.equal(
     wide.modules.find((m) => m.id === "export")!.availableToCaller.pessoal,
+    true,
+  );
+  assert.equal(
+    operation(wide, "export.read").allowedByScope.pessoal,
+    false,
+  );
+  assert.equal(
+    operation(wide, "export.import.apply").allowedByScope.pessoal,
+    false,
+  );
+  assert.equal(
+    operation(wide, "export.restore.apply").allowedByScope.pessoal,
     false,
   );
   assert.equal(
@@ -221,6 +233,10 @@ it("V2 estado agregado exige todos os grants em REST e MCP; descoberta e sessão
     assert.deepEqual(mcp.operations, rest.operations);
     const session = await read("/api/session");
     const cookie = session.headers.get("set-cookie")!.split(";")[0];
+    const minimalReader = await issueDotCredentialScoped(store, {
+      scopes: ["pessoal"],
+      grants: ["projects:read"],
+    });
     for (const route of [
       "/goals",
       "/weekly-review",
@@ -229,7 +245,17 @@ it("V2 estado agregado exige todos os grants em REST e MCP; descoberta e sessão
       "/portability/trash",
     ]) {
       assert.equal(
+        (await read(`/api/v1${route}?scope=pessoal`, minimalReader.token)).status,
+        403,
+        route,
+      );
+      assert.equal(
         (await read(`/api/v1${route}?scope=pessoal`, wide.token)).status,
+        200,
+        route,
+      );
+      assert.equal(
+        (await read(`/api/v1${route}?scope=profissional`, wide.token)).status,
         403,
         route,
       );
@@ -243,6 +269,10 @@ it("V2 estado agregado exige todos os grants em REST e MCP; descoberta e sessão
         route,
       );
     }
+    assert.equal(
+      (await read("/api/v1/export?scope=pessoal", wide.token)).status,
+      403,
+    );
     const human = (await (
       await fetch(base + "/api/v1/identity", { headers: { cookie } })
     ).json()) as ApiIdentity;

@@ -64,6 +64,14 @@ export function postJson<T>(csrfToken: string, url: string, body?: unknown) {
   });
 }
 
+export function patchJson<T>(csrfToken: string, url: string, body?: unknown) {
+  return request<T>(url, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify(body ?? {}),
+  });
+}
+
 /** Coleções podem vir como array puro ou envelopadas em { items }. */
 export function itemsOf<T>(data: unknown): T[] {
   if (Array.isArray(data)) return data as T[];

@@ -117,7 +117,7 @@ export async function semanticRoute({
     const result=await store.execute(store.owner.id,{operationId,command:{type:'project.prepare',scope,draft:body.draft,review:body.review},...(body.guideRunId===undefined?{}:{guideRunId:body.guideRunId})},actor);
     return {status:result.receipt.replayed?200:201,body:result};
   }
-  const ownerData = await settingsRoute({ request, url, store, actor, readJson }, scope);
+  const ownerData = await settingsRoute({ request, url, store, actor, agentGrants, readJson }, scope);
   if (ownerData) return ownerData;
   const health = await healthRoute({ request, url, store, actor, readJson }, scope);
   if (health) return health;

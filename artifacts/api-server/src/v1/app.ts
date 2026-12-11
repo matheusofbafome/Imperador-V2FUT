@@ -11,7 +11,12 @@ import type { ObjectStorage } from './object-storage';
 import type { RequestLogger } from './logger';
 import { isLibraryFileRoute, libraryFileRoute } from './library-files';
 import { assertRouteAuthorized, loadAgentGrantsStore, routeRequirement, type AgentGrants } from './agent-authz';
-import { issueDotCredentialScoped, listDotCredentialsDetailed, revokeDotCredentialScoped } from './agent-credentials';
+import {
+  issueDotCredentialScoped,
+  listDotCredentialsDetailed,
+  revokeDotCredentialScoped,
+  updateDotCredentialGrants,
+} from './agent-credentials';
 import { readAgentGovernance } from './agent-governance';
 import { handleMcpOAuthRequest } from './mcp-oauth';
 import { formatHttpError } from './error-format';
@@ -508,7 +513,7 @@ export function createRequestHandler(
       // Âmbito ausente/inválido segue para a validação (parseScope) e responde 400; aqui só se autoriza âmbito válido.
       if (scope !== 'pessoal' && scope !== 'profissional') return;
       for (const requirement of req.requires ?? [req])
-        assertRouteAuthorized(agentGrants, scope, requirement.module, requirement.action);
+        assertRouteAuthorized(agentGrants, scope, requirement.module, requirement.action, requirement.operationId);
     };
     // G3: `binary` só para o upload de arquivo da Biblioteca (application/octet-stream, teto próprio).
     const verifyWrite = (binary = false) => {
@@ -826,6 +831,18 @@ export function createRequestHandler(
         await multiUser.registerMcpToken(issued.token, accountSession.account.id);
       }
       return { status: 201, body: issued };
+    }
+    const updateGrants = /^\/api\/agents\/dot\/credentials\/([^/]+)\/grants$/.exec(path);
+    if (updateGrants) {
+      method('PATCH');
+      params([]);
+      const body = record(await readBody(request, true), ['scopes', 'grants'], ['note']);
+      const credential = await updateDotCredentialGrants(activeStore, updateGrants[1], {
+        scopes: body.scopes,
+        grants: body.grants,
+        note: typeof body.note === 'string' ? body.note : null,
+      });
+      return { status: 200, body: credential };
     }
     const revoke = /^\/api\/agents\/dot\/credentials\/([^/]+)\/revoke$/.exec(path);
     if (revoke) {

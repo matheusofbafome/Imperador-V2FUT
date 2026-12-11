@@ -3,6 +3,7 @@
 // Exportação: corpo JSON montado em memória e devolvido com Content-Disposition; nada vai ao disco do servidor.
 import type { ExportFile, Scope } from '@imperador/contracts';
 import { DomainError, integer, parseId } from '@imperador/domain';
+import { assertRouteAuthorized, type AgentAction, type AgentModule } from './agent-authz';
 import { RouteError, version, type Context, type RouteResponse } from './semantic-api';
 import { exportFileName } from './export';
 
@@ -24,35 +25,46 @@ function versionOrZero(context: Context) {
 }
 
 export async function settingsRoute(context: Context, scope: Scope): Promise<RouteResponse | null> {
-  const { request, url, store, actor, readJson } = context;
+  const { request, url, store, actor, agentGrants, readJson } = context;
   const path = url.pathname;
   const owner = store.owner.id;
   const param = (key: string) => url.searchParams.get(key) ?? undefined;
+  const requireAgentGrant = (module: AgentModule, action: AgentAction, operationId: string) => {
+    if (actor.source === 'user') return;
+    if (actor.source !== 'dot' || !agentGrants)
+      throw new DomainError('FORBIDDEN_ACTION', 'Esta operação exige credencial autorizada.');
+    assertRouteAuthorized(agentGrants, scope, module, action, operationId);
+  };
   if (path === '/api/v1/goals' || path === '/api/v1/weekly-review') {
-    if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION', 'A revisão completa exige uma sessão do proprietário.');
     method(context, 'GET');
     only(url, path === '/api/v1/goals' ? ['scope'] : ['scope','from']);
+    requireAgentGrant(
+      path === '/api/v1/goals' ? 'planning' : 'tasks',
+      'read',
+      path === '/api/v1/goals' ? 'planning.goals.read' : 'activity.weekly_review',
+    );
     return { status: 200, body: await store.queryOwnerData(owner, scope, path === '/api/v1/goals' ? { view: 'goals' } : { view: 'weeklyReview', ...(param('from') ? { from: param('from') } : {}) }) };
   }
   if (path === '/api/v1/treatments' || path === '/api/v1/treatments/history') {
-    if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Somente o proprietário consulta o tratamento diário.');
     method(context,'GET');only(url,path.endsWith('/history')?['scope','taskId']:['scope']);
+    requireAgentGrant('tasks', 'read', path.endsWith('/history') ? 'tasks.treatment.history' : 'tasks.treatment.queue');
     return {status:200,body:await store.queryOwnerData(owner,scope,{view:path.endsWith('/history')?'treatmentHistory':'treatmentQueue',taskId:param('taskId')})};
   }
   if (path === '/api/v1/automations' || /^\/api\/v1\/automations\/[^/]+\/preview$/.test(path)) {
-    if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION', 'Somente o proprietário administra automações.');
     only(url, ['scope']);
     if (path === '/api/v1/automations') {
       method(context, 'GET');
+      requireAgentGrant('settings', 'read', 'settings.automations.read');
       return { status: 200, body: await store.queryOwnerData(owner, scope, { view: 'automations' }) };
     }
     method(context, 'POST');
+    requireAgentGrant('settings', 'preview', 'settings.automations.preview');
     return { status: 200, body: await store.queryOwnerData(owner, scope, { view: 'automationPreview', id: parseId(path.split('/')[4], 'Regra') }) };
   }
   if (path.startsWith('/api/v1/portability/')) {
-    if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Portabilidade e lixeira exigem uma sessão humana.');
     if (path === '/api/v1/portability/trash') {
       method(context,'GET');only(url,['scope','offset','limit']);
+      requireAgentGrant('export', 'read', 'export.trash');
       return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityTrash',offset:param('offset'),limit:param('limit')})};
     }
     only(url,['scope']);method(context,'POST');
@@ -61,12 +73,15 @@ export async function settingsRoute(context: Context, scope: Scope): Promise<Rou
     const body=raw as Record<string,unknown>;
     const fields=(allowed:string[])=>{if(Object.keys(body).some(k=>!allowed.includes(k)))throw new DomainError('VALIDATION_ERROR','Campo não permitido.');};
     if(path==='/api/v1/portability/import/preview') {
+      requireAgentGrant('export', 'preview', 'export.import.preview');
       fields(['file']);return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityPreview',file:body.file})};
     }
     if(path==='/api/v1/portability/restore/preview') {
+      requireAgentGrant('export', 'preview', 'export.restore.preview');
       fields(['table','id']);return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityRestorePreview',table:body.table,id:body.id})};
     }
     if(path==='/api/v1/portability/import' || path==='/api/v1/portability/restore') {
+      if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Aplicar importação ou restauração exige uma sessão do proprietário.');
       const importing=path.endsWith('/import');fields(importing?['file','previewToken']:['table','id','previewToken']);
       const result=await store.execute(owner,{operationId:parseId(request.headers['idempotency-key'],'Idempotency-Key'),command:{...body,type:importing?'portability.import':'portability.restore',scope,...(importing?{}:{expectedVersion:version(request)})}},actor);
       return {status:result.receipt.replayed?200:201,body:result};

@@ -374,10 +374,10 @@ export async function executeAutomation(
   now: string,
   source: OperationSource,
 ) {
-  if (source !== "user")
+  if (source !== "user" && source !== "dot")
     throw new DomainError(
       "FORBIDDEN_ACTION",
-      "Somente o proprietário configura ou confirma automações.",
+      "Somente o proprietário ou operador autorizado configura ou confirma automações.",
     );
   const before = command.id
     ? await load(tx, owner, command.scope, command.id)

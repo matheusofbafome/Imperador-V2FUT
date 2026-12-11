@@ -144,10 +144,10 @@ export async function executeTreatment(
   now: string,
   source: OperationSource,
 ) {
-  if (source !== "user")
+  if (source !== "user" && source !== "dot")
     throw new DomainError(
       "FORBIDDEN_ACTION",
-      "Somente o proprietário confirma a revisão de uma tarefa.",
+      "Somente o proprietário ou operador autorizado confirma a revisão de uma tarefa.",
     );
   const date = civilDay(new Date(now), await effectiveTimeZoneName(tx, owner));
   if (c.date !== date)

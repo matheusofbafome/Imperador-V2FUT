@@ -162,16 +162,16 @@ it("V2 #35 fila inclui todas as ativas, retoma rascunho e revisão idempotente n
       view: "treatmentQueue",
     })) as TreatmentQueue;
     assert.equal(other.total, 1);
-    const issued = await issueDotCredentialScoped(store, {
+    const readOnly = await issueDotCredentialScoped(store, {
       scopes: ["pessoal"],
-      grants: ["*:*"],
+      grants: ["tasks:read"],
     });
-    const actor = (await store.authenticateAgent(issued.token))!;
+    const readOnlyActor = (await store.authenticateAgent(readOnly.token))!;
     await assert.rejects(
       store.execute(
         store.owner.id,
         { operationId: randomUUID(), command: { ...command, taskId: past } },
-        actor,
+        readOnlyActor,
       ),
       { code: "FORBIDDEN_ACTION" },
     );

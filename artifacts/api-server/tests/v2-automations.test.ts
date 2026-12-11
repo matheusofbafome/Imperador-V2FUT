@@ -167,11 +167,11 @@ it("V2 #21 simulação não grava; consentimento, limite, idempotência e pausa 
     );
     assert.equal(report.history.length, 2);
     assert.equal(report.rules[0].enabled, false);
-    const issued = await issueDotCredentialScoped(store, {
+    const readOnly = await issueDotCredentialScoped(store, {
       scopes: ["pessoal"],
-      grants: ["*:*"],
+      grants: ["settings:read"],
     });
-    const actor = (await store.authenticateAgent(issued.token))!;
+    const actor = (await store.authenticateAgent(readOnly.token))!;
     await assert.rejects(
       store.execute(
         store.owner.id,

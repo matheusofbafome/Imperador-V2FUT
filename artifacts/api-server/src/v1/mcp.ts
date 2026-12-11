@@ -18,8 +18,11 @@ import type { TrustedActor } from './executor';
 import { derivedOperationId } from './task-subcommand';
 import { readState } from './read-model';
 import { previewTaskBatch, applyTaskBatchPreview } from './task-batch-preview';
+import { previewCalendarInteraction, applyCalendarInteraction } from './calendar-interaction';
+import { readAgentGovernance } from './agent-governance';
 import {
   assertRouteAuthorized,
+  commandRequirement,
   grantAuthorized,
   loadAgentGrantsStore,
   WORKSPACE_READ_REQUIREMENTS,
@@ -27,7 +30,7 @@ import {
   type AgentGrants,
   type AgentModule,
 } from './agent-authz';
-import { buildApiIdentity } from './discovery';
+import { ACTIVE_OPERATION_DEFINITIONS, buildApiIdentity } from './discovery';
 import { formatMcpToolError } from './error-format';
 
 const SUPPORTED_PROTOCOL_VERSIONS = SUPPORTED_MCP_PROTOCOL_VERSIONS;
@@ -698,8 +701,318 @@ const MCP_TOOLS: McpToolDef[] = [
     },
   },
   {
+    name: 'imperador_list_commands',
+    description: 'Lista o catálogo tipado de comandos aceitos por imperador_execute_command com módulo, permissão exigida, âmbitos, efeitos, reversibilidade, necessidade de confirmação e campos esperados.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        module: { type: 'string', description: 'Opcional: filtrar por módulo (ex: tasks, projects, planning, studies, settings, finance, calendar, focus, notices, followups).' },
+      },
+    },
+  },
+  {
+    name: 'imperador_get_treatment_queue',
+    description: 'Lê a fila de tratamento diário de tarefas pendentes/atrasadas em um âmbito (somente leitura).',
+    inputSchema: { type: 'object', properties: { scope: SCOPE_PROP }, required: ['scope'] },
+  },
+  {
+    name: 'imperador_get_treatment_history',
+    description: 'Lê o histórico de tratamento diário de tarefas de um âmbito, opcionalmente filtrado por taskId.',
+    inputSchema: {
+      type: 'object',
+      properties: { scope: SCOPE_PROP, taskId: { type: 'string', description: 'Opcional: UUID da tarefa.' } },
+      required: ['scope'],
+    },
+  },
+  {
+    name: 'imperador_save_treatment',
+    description: 'Salva ou confirma o tratamento diário de uma tarefa do dia corrente (status, notas de revisão, expectedVersion, taskVersion e confirmed).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        taskId: { type: 'string' },
+        date: { type: 'string', description: 'Data civil YYYY-MM-DD do dia corrente (opcional; assume hoje no fuso efetivo).' },
+        expectedVersion: { type: 'integer', minimum: 0, default: 0 },
+        taskVersion: { type: 'integer', minimum: 1 },
+        status: { type: 'string', enum: ['draft', 'skipped', 'treated'] },
+        notes: {
+          type: 'object',
+          description: 'Notas estruturadas do tratamento: observation, blockers, decision, evidence, nextStep e result.',
+          properties: {
+            observation: { type: 'string' },
+            blockers: { type: 'string' },
+            decision: { type: 'string' },
+            evidence: { type: 'string' },
+            nextStep: { type: 'string' },
+            result: { type: 'string' },
+          },
+          required: ['observation', 'blockers', 'decision', 'evidence', 'nextStep', 'result'],
+        },
+        confirmed: { type: 'boolean', default: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'taskId', 'taskVersion', 'status', 'notes', 'confirmed'],
+    },
+  },
+  {
+    name: 'imperador_get_goals',
+    description: 'Lê metas, progresso e medidas vinculadas de um âmbito (somente leitura).',
+    inputSchema: { type: 'object', properties: { scope: SCOPE_PROP }, required: ['scope'] },
+  },
+  {
+    name: 'imperador_manage_goal',
+    description: 'Cria, atualiza, arquiva ou restaura uma meta em um âmbito usando o comando canônico de metas.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        action: { type: 'string', enum: ['save', 'archive', 'restore'] },
+        id: { type: ['string', 'null'], description: 'UUID da meta existente ou null ao criar.' },
+        expectedVersion: { type: 'integer', minimum: 0 },
+        definition: { type: 'object', description: 'Definição completa da meta (obrigatório em action=save).', additionalProperties: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'action', 'expectedVersion'],
+    },
+  },
+  {
+    name: 'imperador_get_weekly_review',
+    description: 'Lê o resumo da revisão semanal (concluídas, atrasadas, foco, metas e carga) de um âmbito.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        from: { type: 'string', description: 'Opcional: data inicial YYYY-MM-DD.' },
+      },
+      required: ['scope'],
+    },
+  },
+  {
+    name: 'imperador_get_automations',
+    description: 'Lista regras de automação internas, histórico e falhas de um âmbito (somente leitura).',
+    inputSchema: { type: 'object', properties: { scope: SCOPE_PROP }, required: ['scope'] },
+  },
+  {
+    name: 'imperador_preview_automation',
+    description: 'Simula uma regra de automação interna sem gerar efeitos persistidos.',
+    inputSchema: {
+      type: 'object',
+      properties: { scope: SCOPE_PROP, ruleId: { type: 'string' } },
+      required: ['scope', 'ruleId'],
+    },
+  },
+  {
+    name: 'imperador_manage_automation',
+    description: 'Cria, atualiza, ativa/desativa (setEnabled) ou executa (run, com fingerprint e confirmed) uma regra de automação interna do Imperador.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        action: { type: 'string', enum: ['save', 'setEnabled', 'run'] },
+        id: { type: ['string', 'null'] },
+        expectedVersion: { type: 'integer', minimum: 0 },
+        enabled: { type: 'boolean' },
+        fingerprint: { type: 'string', description: 'Obrigatório em action=run (obtido via imperador_preview_automation).' },
+        confirmed: { type: 'boolean', description: 'Obrigatório true em setEnabled/run.' },
+        definition: { type: 'object', additionalProperties: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'action', 'expectedVersion'],
+    },
+  },
+  {
+    name: 'imperador_get_agent_governance',
+    description: 'Lê o painel sanitizado de governança de agentes (metadados de credenciais sem segredos, operações recentes, falhas, perfis e consentimentos por projeto nos âmbitos autorizados). Nunca retorna tokens ou hashes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+      },
+    },
+  },
+  {
+    name: 'imperador_get_trash',
+    description: 'Lista itens excluídos na lixeira de um âmbito (somente leitura). A restauração efetiva continua exclusiva do proprietário.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+      },
+      required: ['scope'],
+    },
+  },
+  {
+    name: 'imperador_preview_restore',
+    description: 'Simula o impacto da restauração de um item da lixeira sem alterar dados. A aplicação efetiva exige sessão do proprietário.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        table: { type: 'string', description: 'Tabela de origem do item na lixeira.' },
+        id: { type: 'string', description: 'UUID do item na lixeira.' },
+      },
+      required: ['scope', 'table', 'id'],
+    },
+  },
+  {
+    name: 'imperador_preview_import',
+    description: 'Simula uma importação de arquivo de portabilidade sem gravar dados. A aplicação efetiva exige sessão do proprietário.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        file: { type: 'object', description: 'Objeto de arquivo de exportação/portabilidade.', additionalProperties: true },
+      },
+      required: ['scope', 'file'],
+    },
+  },
+  {
+    name: 'imperador_get_day_plan_proposal',
+    description: 'Lê a proposta determinística de planejamento diário em um intervalo de datas.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        from: { type: 'string', description: 'Opcional: data inicial YYYY-MM-DD.' },
+        to: { type: 'string', description: 'Opcional: data final YYYY-MM-DD.' },
+      },
+      required: ['scope'],
+    },
+  },
+  {
+    name: 'imperador_preview_day_replan',
+    description: 'Simula um replanejamento diário (day-plan preview) retornando fingerprint e movimentos sem persistir.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        request: { type: 'object', description: 'Parâmetros de simulação de replanejamento.', additionalProperties: true },
+      },
+      required: ['scope', 'request'],
+    },
+  },
+  {
+    name: 'imperador_apply_day_plan',
+    description: 'Aplica agendamento do dia (dayPlan.schedule) ou replanejamento confirmado com fingerprint (dayPlan.replan).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        mode: { type: 'string', enum: ['schedule', 'replan'] },
+        payload: { type: 'object', description: 'Campos do comando dayPlan.schedule ou dayPlan.replan.', additionalProperties: true },
+        confirmed: { type: 'boolean', description: 'Obrigatório true quando mode=replan.' },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'mode', 'payload'],
+    },
+  },
+  {
+    name: 'imperador_get_day_replan_history',
+    description: 'Lê o histórico recuperável de replanejamentos diários de um âmbito.',
+    inputSchema: { type: 'object', properties: { scope: SCOPE_PROP }, required: ['scope'] },
+  },
+  {
+    name: 'imperador_get_project_templates',
+    description: 'Lista templates de projetos de um âmbito (ativos, arquivados ou todos).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        status: { type: 'string', enum: ['active', 'archived', 'all'], default: 'active' },
+      },
+      required: ['scope'],
+    },
+  },
+  {
+    name: 'imperador_manage_project_template',
+    description: 'Cria, atualiza, arquiva, restaura ou gera rascunho de preparação a partir de um template de projeto.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        action: { type: 'string', enum: ['create', 'update', 'archive', 'restore', 'draft'] },
+        templateId: { type: 'string' },
+        expectedVersion: { type: 'integer', minimum: 0 },
+        payload: { type: 'object', additionalProperties: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'action'],
+    },
+  },
+  {
+    name: 'imperador_preview_project_preparation',
+    description: 'Simula a preparação completa de um projeto (etapas, marcos, tarefas e avisos) sem gravar.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        draft: { type: 'object', description: 'Rascunho de preparação do projeto.', additionalProperties: true },
+      },
+      required: ['scope', 'draft'],
+    },
+  },
+  {
+    name: 'imperador_get_advanced_studies',
+    description: 'Lê estudos avançados (trilhas, avaliações e panorama) no âmbito pessoal.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        view: { type: 'string', enum: ['advanced', 'paths', 'evaluations'], default: 'advanced' },
+      },
+    },
+  },
+  {
+    name: 'imperador_manage_study_path',
+    description: 'Cria, atualiza, arquiva ou restaura uma trilha de estudos no âmbito pessoal.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'update', 'archive', 'restore'] },
+        id: { type: 'string' },
+        expectedVersion: { type: 'integer', minimum: 0 },
+        payload: { type: 'object', additionalProperties: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'imperador_manage_study_evaluation',
+    description: 'Cria ou atualiza uma avaliação de estudos no âmbito pessoal.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'update'] },
+        id: { type: 'string' },
+        expectedVersion: { type: 'integer', minimum: 0 },
+        payload: { type: 'object', additionalProperties: true },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['action'],
+    },
+  },
+  {
+    name: 'imperador_calendar_interaction',
+    description: 'Simula (step=preview) ou aplica após confirmação (step=apply) interações de calendário em tarefas ou eventos.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        scope: SCOPE_PROP,
+        step: { type: 'string', enum: ['preview', 'apply'] },
+        change: { type: 'object', description: 'Objeto de alteração de calendário (target: task|event, action, campos).', additionalProperties: true },
+        fingerprint: { type: 'string', description: 'Obrigatório em step=apply.' },
+        confirmed: { type: 'boolean', description: 'Obrigatório true em step=apply.' },
+        operationId: OPERATION_ID_PROP,
+      },
+      required: ['scope', 'step', 'change'],
+    },
+  },
+  {
     name: 'imperador_execute_command',
-    description: 'Porta universal para executar qualquer comando suportado pela API V1 do Imperador diretamente no motor transacional com auditoria.',
+    description: 'Porta universal para executar qualquer comando suportado pela API V2 do Imperador diretamente no motor transacional com as mesmas validações, autorização granular por operação/âmbito e auditoria. Use imperador_list_commands para consultar o catálogo tipado antes de chamar.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -817,99 +1130,192 @@ async function authorizeMcp(req: IncomingMessage, _url: URL, store: Store): Prom
   return { actor: agent, grants };
 }
 
-const TOOL_ACCESS: Record<string, Array<{ module: AgentModule; action: AgentAction }>> = {
-  imperador_get_project_context:[{module:'projects',action:'read'}],
-  imperador_save_project_context:[{module:'projects',action:'update'}],
-  imperador_preview_task_batch: [{ module: 'tasks', action: 'read' }, { module: 'tasks', action: 'update' }],
-  imperador_apply_task_batch: [{ module: 'tasks', action: 'update' }],
-  imperador_get_identity: [{ module: 'identity', action: 'read' }],
+const TOOL_ACCESS: Record<string, Array<{ module: AgentModule; action: AgentAction; operationId?: string }>> = {
+  imperador_get_project_context:[{module:'projects',action:'read',operationId:'projects.context.read'}],
+  imperador_save_project_context:[{module:'projects',action:'update',operationId:'projects.context.save'}],
+  imperador_preview_task_batch: [{ module: 'tasks', action: 'read' }, { module: 'tasks', action: 'update', operationId: 'tasks.batch.preview' }],
+  imperador_apply_task_batch: [{ module: 'tasks', action: 'update', operationId: 'tasks.batch.apply-preview' }],
+  imperador_get_identity: [{ module: 'identity', action: 'read', operationId: 'identity.read' }],
+  imperador_list_commands: [{ module: 'identity', action: 'read', operationId: 'identity.commands' }],
   imperador_get_workspace: [...WORKSPACE_READ_REQUIREMENTS],
-  imperador_get_day_overview: [{ module: 'planning', action: 'read' }],
-  imperador_search: [{ module: 'planning', action: 'read' }],
-  imperador_create_project: [{ module: 'projects', action: 'create' }],
-  imperador_update_project: [{ module: 'projects', action: 'update' }],
-  imperador_complete_project: [{ module: 'projects', action: 'update' }],
-  imperador_archive_project: [{ module: 'projects', action: 'delete' }],
+  imperador_get_day_overview: [{ module: 'planning', action: 'read', operationId: 'planning.day_overview' }],
+  imperador_search: [{ module: 'planning', action: 'read', operationId: 'search.query' }],
+  imperador_create_project: [{ module: 'projects', action: 'create', operationId: 'projects.create' }],
+  imperador_update_project: [{ module: 'projects', action: 'update', operationId: 'projects.update' }],
+  imperador_complete_project: [{ module: 'projects', action: 'update', operationId: 'projects.complete' }],
+  imperador_archive_project: [{ module: 'projects', action: 'archive', operationId: 'projects.archive' }],
   imperador_manage_stage: [{ module: 'projects', action: 'update' }],
   imperador_manage_milestone: [{ module: 'projects', action: 'update' }],
-  imperador_create_task: [{ module: 'tasks', action: 'create' }],
-  imperador_update_task: [{ module: 'tasks', action: 'update' }],
-  imperador_complete_task: [{ module: 'tasks', action: 'update' }],
-  imperador_delete_or_archive_task: [{ module: 'tasks', action: 'delete' }],
+  imperador_create_task: [{ module: 'tasks', action: 'create', operationId: 'tasks.create' }],
+  imperador_update_task: [{ module: 'tasks', action: 'update', operationId: 'tasks.update' }],
+  imperador_complete_task: [{ module: 'tasks', action: 'update', operationId: 'tasks.complete' }],
+  imperador_delete_or_archive_task: [{ module: 'tasks', action: 'delete', operationId: 'tasks.delete' }],
   imperador_manage_checklist: [{ module: 'tasks', action: 'update' }],
-  imperador_set_task_recurrence: [{ module: 'tasks', action: 'update' }],
-  imperador_manage_followup: [{ module: 'followups', action: 'update' }],
-  imperador_get_calendar: [{ module: 'calendar', action: 'read' }],
-  imperador_create_calendar_event: [{ module: 'calendar', action: 'create' }],
-  imperador_delete_calendar_event: [{ module: 'calendar', action: 'delete' }],
-  imperador_get_studies: [{ module: 'studies', action: 'read' }],
-  imperador_create_study_subject: [{ module: 'studies', action: 'create' }],
-  imperador_create_study_curriculum: [{ module: 'studies', action: 'create' }],
-  imperador_schedule_study_lesson: [{ module: 'studies', action: 'create' }],
-  imperador_report_study_activity: [{ module: 'studies', action: 'update' }],
-  imperador_record_study_session: [{ module: 'studies', action: 'create' }],
+  imperador_set_task_recurrence: [{ module: 'tasks', action: 'update', operationId: 'tasks.recurrence' }],
+  imperador_manage_followup: [{ module: 'followups', action: 'update', operationId: 'followups.manage' }],
+  imperador_get_calendar: [{ module: 'calendar', action: 'read', operationId: 'calendar.read' }],
+  imperador_create_calendar_event: [{ module: 'calendar', action: 'create', operationId: 'calendar.create' }],
+  imperador_delete_calendar_event: [{ module: 'calendar', action: 'delete', operationId: 'calendar.delete' }],
+  imperador_get_studies: [{ module: 'studies', action: 'read', operationId: 'studies.read' }],
+  imperador_create_study_subject: [{ module: 'studies', action: 'create', operationId: 'studies.write' }],
+  imperador_create_study_curriculum: [{ module: 'studies', action: 'create', operationId: 'studies.curricula.create' }],
+  imperador_schedule_study_lesson: [{ module: 'studies', action: 'create', operationId: 'studies.activities.schedule' }],
+  imperador_report_study_activity: [{ module: 'studies', action: 'update', operationId: 'studies.activities.report' }],
+  imperador_record_study_session: [{ module: 'studies', action: 'create', operationId: 'studies.sessions.record' }],
   imperador_manage_fsrs_review: [{ module: 'studies', action: 'update' }],
-  imperador_get_finance: [{ module: 'finance', action: 'sensitive' }],
-  imperador_finance_action: [{ module: 'finance', action: 'sensitive' }],
-  imperador_get_focus: [{ module: 'focus', action: 'read' }],
-  imperador_focus_action: [{ module: 'focus', action: 'update' }],
-  imperador_get_notices: [{ module: 'notices', action: 'read' }],
-  imperador_manage_notice: [{ module: 'notices', action: 'update' }],
-  imperador_get_activity: [{ module: 'tasks', action: 'read' }],
-  imperador_get_mutation_audit: [{ module: 'tasks', action: 'read' }],
-  imperador_get_owner_settings: [{ module: 'settings', action: 'sensitive' }],
-  imperador_update_owner_settings: [{ module: 'settings', action: 'sensitive' }],
-  imperador_get_scheduling_policy: [{ module: 'planning', action: 'read' }],
-  imperador_save_scheduling_policy: [{ module: 'planning', action: 'update' }],
+  imperador_get_finance: [{ module: 'finance', action: 'sensitive', operationId: 'finance.read' }],
+  imperador_finance_action: [{ module: 'finance', action: 'sensitive', operationId: 'finance.write' }],
+  imperador_get_focus: [{ module: 'focus', action: 'read', operationId: 'focus.read' }],
+  imperador_focus_action: [{ module: 'focus', action: 'update', operationId: 'focus.write' }],
+  imperador_get_notices: [{ module: 'notices', action: 'read', operationId: 'notices.read' }],
+  imperador_manage_notice: [{ module: 'notices', action: 'update', operationId: 'notices.write' }],
+  imperador_get_activity: [{ module: 'tasks', action: 'read', operationId: 'activity.read' }],
+  imperador_get_mutation_audit: [{ module: 'tasks', action: 'read', operationId: 'activity.audit' }],
+  imperador_get_owner_settings: [{ module: 'settings', action: 'sensitive', operationId: 'settings.read' }],
+  imperador_update_owner_settings: [{ module: 'settings', action: 'sensitive', operationId: 'settings.update' }],
+  imperador_get_scheduling_policy: [{ module: 'planning', action: 'read', operationId: 'planning.policy_read' }],
+  imperador_save_scheduling_policy: [{ module: 'planning', action: 'update', operationId: 'planning.policy_save' }],
+  imperador_get_treatment_queue: [{ module: 'tasks', action: 'read', operationId: 'tasks.treatment.queue' }],
+  imperador_get_treatment_history: [{ module: 'tasks', action: 'read', operationId: 'tasks.treatment.history' }],
+  imperador_save_treatment: [{ module: 'tasks', action: 'update', operationId: 'tasks.treatment.save' }],
+  imperador_get_goals: [{ module: 'planning', action: 'read', operationId: 'planning.goals.read' }],
+  imperador_manage_goal: [{ module: 'planning', action: 'update', operationId: 'planning.goals.manage' }],
+  imperador_get_weekly_review: [{ module: 'tasks', action: 'read', operationId: 'activity.weekly_review' }],
+  imperador_get_automations: [{ module: 'settings', action: 'read', operationId: 'settings.automations.read' }],
+  imperador_preview_automation: [{ module: 'settings', action: 'preview', operationId: 'settings.automations.preview' }],
+  imperador_manage_automation: [{ module: 'settings', action: 'update', operationId: 'settings.automations.manage' }],
+  imperador_get_agent_governance: [{ module: 'settings', action: 'read', operationId: 'settings.agents.governance' }],
+  imperador_get_trash: [{ module: 'export', action: 'read', operationId: 'export.trash' }],
+  imperador_preview_restore: [{ module: 'export', action: 'preview', operationId: 'export.restore.preview' }],
+  imperador_preview_import: [{ module: 'export', action: 'preview', operationId: 'export.import.preview' }],
+  imperador_get_day_plan_proposal: [{ module: 'planning', action: 'read', operationId: 'planning.proposal' }],
+  imperador_preview_day_replan: [{ module: 'planning', action: 'preview', operationId: 'planning.replan.preview' }],
+  imperador_apply_day_plan: [{ module: 'planning', action: 'update', operationId: 'planning.replan.apply' }],
+  imperador_get_day_replan_history: [{ module: 'planning', action: 'read', operationId: 'planning.replan.history' }],
+  imperador_get_project_templates: [{ module: 'projects', action: 'read', operationId: 'projects.templates.read' }],
+  imperador_manage_project_template: [{ module: 'projects', action: 'update' }],
+  imperador_preview_project_preparation: [{ module: 'projects', action: 'preview', operationId: 'projects.prepare.preview' }],
+  imperador_get_advanced_studies: [{ module: 'studies', action: 'read', operationId: 'studies.advanced.read' }],
+  imperador_manage_study_path: [{ module: 'studies', action: 'update' }],
+  imperador_manage_study_evaluation: [{ module: 'studies', action: 'update' }],
+  imperador_calendar_interaction: [{ module: 'calendar', action: 'update' }],
 };
 
 function resolveToolRequirements(
   toolName: string,
   args: Record<string, unknown>,
-): Array<{ module: AgentModule; action: AgentAction }> | null {
+): Array<{ module: AgentModule; action: AgentAction; operationId?: string }> | null {
   const action = typeof args.action === 'string' ? args.action : '';
   if (toolName === 'imperador_manage_stage' || toolName === 'imperador_manage_milestone') {
     const mapped: AgentAction = action === 'create' ? 'create' : action === 'delete' ? 'delete' : 'update';
-    return [{ module: 'projects', action: mapped }];
+    const prefix = toolName === 'imperador_manage_stage' ? 'projects.stages' : 'projects.milestones';
+    return [{ module: 'projects', action: mapped, operationId: `${prefix}.${mapped}` }];
   }
   if (toolName === 'imperador_archive_project') {
-    return [{ module: 'projects', action: args.restore ? 'update' : 'delete' }];
+    return [{ module: 'projects', action: args.restore ? 'restore' : 'archive', operationId: 'projects.archive' }];
   }
   if (toolName === 'imperador_delete_or_archive_task') {
-    return [{ module: 'tasks', action: action === 'restore' ? 'update' : 'delete' }];
+    const mapped: AgentAction = action === 'restore' ? 'restore' : action === 'archive' ? 'archive' : 'delete';
+    return [{ module: 'tasks', action: mapped, operationId: 'tasks.delete' }];
   }
   if (toolName === 'imperador_manage_checklist') {
     const mapped: AgentAction = action === 'create' ? 'create' : action === 'delete' ? 'delete' : 'update';
-    return [{ module: 'tasks', action: mapped }];
+    return [{ module: 'tasks', action: mapped, operationId: `tasks.checklist.${mapped}` }];
   }
   if (toolName === 'imperador_manage_followup') {
     const mapped: AgentAction = action === 'create' ? 'create' : action === 'delete' ? 'delete' : 'update';
-    return [{ module: 'followups', action: mapped }];
+    return [{ module: 'followups', action: mapped, operationId: 'followups.manage' }];
   }
   if (toolName === 'imperador_manage_fsrs_review') {
-    return [{ module: 'studies', action: action === 'create' ? 'create' : 'update' }];
+    return [
+      {
+        module: 'studies',
+        action: action === 'create' ? 'create' : 'update',
+        operationId: action === 'create' ? 'studies.reviews.create' : 'studies.reviews.manage',
+      },
+    ];
+  }
+  if (toolName === 'imperador_manage_goal') {
+    const mapped: AgentAction = action === 'archive' ? 'archive' : action === 'restore' ? 'restore' : 'update';
+    return [{ module: 'planning', action: mapped, operationId: 'planning.goals.manage' }];
+  }
+  if (toolName === 'imperador_manage_automation') {
+    const mapped: AgentAction = action === 'run' ? 'execute' : action === 'delete' ? 'delete' : 'update';
+    return [{ module: 'settings', action: mapped, operationId: 'settings.automations.manage' }];
+  }
+  if (toolName === 'imperador_apply_day_plan') {
+    const opId = args.mode === 'schedule' ? 'planning.schedule' : 'planning.replan.apply';
+    return [{ module: 'planning', action: 'update', operationId: opId }];
+  }
+  if (toolName === 'imperador_manage_project_template') {
+    const mapped: AgentAction =
+      action === 'create'
+        ? 'create'
+        : action === 'archive'
+          ? 'archive'
+          : action === 'restore'
+            ? 'restore'
+            : action === 'draft'
+              ? 'preview'
+              : 'update';
+    return [{ module: 'projects', action: mapped, operationId: `projects.templates.${action || 'update'}` }];
+  }
+  if (toolName === 'imperador_manage_study_path') {
+    const mapped: AgentAction =
+      action === 'create'
+        ? 'create'
+        : action === 'archive'
+          ? 'archive'
+          : action === 'restore'
+            ? 'restore'
+            : 'update';
+    return [{ module: 'studies', action: mapped, operationId: `studies.paths.${action || 'update'}` }];
+  }
+  if (toolName === 'imperador_manage_study_evaluation') {
+    const mapped: AgentAction = action === 'create' ? 'create' : 'update';
+    return [{ module: 'studies', action: mapped, operationId: `studies.evaluations.${mapped}` }];
+  }
+  if (toolName === 'imperador_calendar_interaction') {
+    const change = (args.change && typeof args.change === 'object' ? args.change : {}) as Record<string, unknown>;
+    const step = args.step === 'apply' ? 'apply' : 'preview';
+    if (change.target === 'task' || typeof change.taskId === 'string') {
+      return [
+        { module: 'tasks', action: 'read' },
+        { module: 'calendar', action: 'read' },
+        { module: 'tasks', action: 'update', operationId: `calendar.task.${step}` },
+      ];
+    }
+    const evAct: AgentAction = change.action === 'create' ? 'create' : 'update';
+    return [
+      { module: 'calendar', action: 'read' },
+      { module: 'calendar', action: evAct, operationId: `calendar.event.${evAct}.${step}` },
+    ];
   }
   return TOOL_ACCESS[toolName] ?? null;
 }
 
 const AUDIT_TARGET_AUTHZ: Record<string, { module: AgentModule; action: AgentAction }> = {
   project: { module: 'projects', action: 'read' },
+  projectNote: { module: 'projects', action: 'read' },
   stage: { module: 'projects', action: 'read' },
   milestone: { module: 'projects', action: 'read' },
   view: { module: 'projects', action: 'read' },
   task: { module: 'tasks', action: 'read' },
   activity: { module: 'tasks', action: 'read' },
   batch: { module: 'tasks', action: 'read' },
+  treatment: { module: 'tasks', action: 'read' },
   followup: { module: 'followups', action: 'read' },
   subject: { module: 'studies', action: 'read' },
   studyProgram: { module: 'studies', action: 'read' },
   studies: { module: 'studies', action: 'read' },
   planning: { module: 'planning', action: 'read' },
+  goal: { module: 'planning', action: 'read' },
   calendarEvent: { module: 'calendar', action: 'read' },
   notice: { module: 'notices', action: 'read' },
   focus: { module: 'focus', action: 'read' },
   finance: { module: 'finance', action: 'sensitive' },
-  settings: { module: 'settings', action: 'sensitive' },
+  settings: { module: 'settings', action: 'read' },
+  automation: { module: 'settings', action: 'read' },
 };
 
 function assertToolAccess(
@@ -918,18 +1324,26 @@ function assertToolAccess(
   args: Record<string, unknown>,
 ) {
   if (!authorization.grants) return;
-  if (toolName === 'imperador_get_identity') return; // Qualquer cliente autenticado pode consultar sua identidade e permissões efetivas.
+  if (toolName === 'imperador_get_identity' || toolName === 'imperador_list_commands') return; // Qualquer cliente autenticado pode consultar sua identidade, capacidades e catálogo de comandos.
   if (toolName === 'imperador_execute_command') return; // The executor checks the exact command grant.
   const requirements = resolveToolRequirements(toolName, args);
   if (!requirements) throw new DomainError('FORBIDDEN_ACTION', 'Ferramenta MCP não autorizada.');
-  const scope = (toolName.startsWith('imperador_') && toolName.includes('stud')) ||
+  if (toolName === 'imperador_get_agent_governance' && args.scope === undefined) {
+    const allowedScopes = (['pessoal', 'profissional'] as const).filter((s) =>
+      grantAuthorized(authorization.grants!.grants, authorization.grants!.scopes, s, 'settings', 'read', 'settings.agents.governance'),
+    );
+    if (!allowedScopes.length)
+      throw new DomainError('FORBIDDEN_ACTION', 'A credencial do operador não tem permissão para settings:read (governança).');
+    return;
+  }
+  const scope = (toolName.startsWith('imperador_') && (toolName.includes('stud') || toolName.includes('fsrs'))) ||
     toolName === 'imperador_get_owner_settings' ||
     toolName === 'imperador_get_scheduling_policy' ||
     toolName === 'imperador_save_scheduling_policy'
     ? 'pessoal'
     : asScope(args.scope);
   for (const requirement of requirements)
-    assertRouteAuthorized(authorization.grants, scope, requirement.module, requirement.action);
+    assertRouteAuthorized(authorization.grants, scope, requirement.module, requirement.action, requirement.operationId);
 }
 
 function optionalOperationId(args: Record<string, unknown>): string {
@@ -2072,6 +2486,397 @@ async function callTool(
         MCP_ACTOR,
       );
 
+    case 'imperador_list_commands': {
+      const filterModule = typeof args.module === 'string' && args.module.trim() ? args.module.trim() : null;
+      const grants = authorization?.grants ?? null;
+      const catalog: Array<{
+        type: string;
+        module: string;
+        scopes: Scope[];
+        reversible: boolean;
+        requiresConfirmation: boolean;
+        requiredFields: string[];
+        description: string;
+        humanOnly?: boolean;
+      }> = [
+        { type: 'project.create', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'name'], description: 'Cria um projeto.' },
+        { type: 'project.update', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Atualiza campos de um projeto.' },
+        { type: 'project.archive', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Arquiva um projeto.' },
+        { type: 'project.restore', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Restaura um projeto arquivado.' },
+        { type: 'projectTemplate.save', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion', 'definition'], description: 'Cria ou atualiza template de projeto.' },
+        { type: 'projectTemplate.archive', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Arquiva template de projeto.' },
+        { type: 'projectTemplate.restore', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Restaura template de projeto.' },
+        { type: 'projectNote.save', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'projectId', 'id', 'expectedVersion', 'definition'], description: 'Salva nota técnica MCP em projeto com consentimento ativo.' },
+        { type: 'projectDevelopment.access', module: 'projects', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: true, requiredFields: ['scope', 'projectId', 'expectedVersion', 'read', 'write', 'confirmed'], description: 'Exclusivo do proprietário: define consentimento MCP do projeto.', humanOnly: true },
+        { type: 'task.create', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'title'], description: 'Cria tarefa.' },
+        { type: 'task.update', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Atualiza tarefa.' },
+        { type: 'task.complete', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Conclui tarefa.' },
+        { type: 'task.reopen', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Reabre tarefa.' },
+        { type: 'task.archive', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Arquiva tarefa.' },
+        { type: 'task.restore', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Restaura tarefa.' },
+        { type: 'task.delete', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'taskId', 'expectedVersion'], description: 'Remove tarefa para lixeira.' },
+        { type: 'task.batch', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: true, requiredFields: ['scope', 'items', 'patch'], description: 'Aplica lote de tarefas (use imperador_preview_task_batch antes).' },
+        { type: 'treatment.save', module: 'tasks', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: true, requiredFields: ['scope', 'taskId', 'date', 'expectedVersion', 'taskVersion', 'status', 'notes', 'confirmed'], description: 'Salva decisão de tratamento diário.' },
+        { type: 'followup.create', module: 'followups', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'title', 'nextCheckDate'], description: 'Cria acompanhamento.' },
+        { type: 'followup.check', module: 'followups', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: false, requiredFields: ['scope', 'followupId', 'expectedVersion'], description: 'Registra check-in de acompanhamento.' },
+        { type: 'followup.delete', module: 'followups', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Remove acompanhamento.' },
+        { type: 'dayPlan.schedule', module: 'planning', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'items'], description: 'Aplica proposta de agendamento do dia.' },
+        { type: 'dayPlan.replan', module: 'planning', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: true, requiredFields: ['scope', 'day', 'fingerprint', 'moves'], description: 'Aplica replanejamento diário após prévia.' },
+        { type: 'schedulingPolicy.save', module: 'planning', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'expectedVersion', 'policy'], description: 'Salva política de programação pessoal.' },
+        { type: 'goal.save', module: 'planning', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion', 'definition'], description: 'Cria ou atualiza meta.' },
+        { type: 'goal.archive', module: 'planning', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Arquiva meta.' },
+        { type: 'goal.restore', module: 'planning', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Restaura meta.' },
+        { type: 'calendarEvent.create', module: 'calendar', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'title', 'date'], description: 'Cria evento no calendário.' },
+        { type: 'calendarEvent.update', module: 'calendar', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Atualiza evento no calendário.' },
+        { type: 'calendarEvent.delete', module: 'calendar', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Remove evento do calendário.' },
+        { type: 'studyPath.create', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'title'], description: 'Cria trilha de estudos (pessoal).' },
+        { type: 'studyPath.update', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Atualiza trilha de estudos (pessoal).' },
+        { type: 'studyPath.archive', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Arquiva trilha de estudos (pessoal).' },
+        { type: 'studyPath.restore', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Restaura trilha de estudos (pessoal).' },
+        { type: 'studyEvaluation.create', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'title'], description: 'Cria avaliação de estudos (pessoal).' },
+        { type: 'studyEvaluation.update', module: 'studies', scopes: ['pessoal'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Atualiza avaliação de estudos (pessoal).' },
+        { type: 'focus.start', module: 'focus', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'activity'], description: 'Inicia sessão de foco/lazer.' },
+        { type: 'focus.finish', module: 'focus', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: false, requiredFields: ['scope'], description: 'Encerra sessão de foco/lazer.' },
+        { type: 'notice.snooze', module: 'notices', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion', 'until'], description: 'Adia aviso.' },
+        { type: 'notice.dismiss', module: 'notices', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion'], description: 'Dispensa aviso.' },
+        { type: 'automation.save', module: 'settings', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'id', 'expectedVersion', 'definition'], description: 'Cria ou atualiza regra de automação interna.' },
+        { type: 'automation.setEnabled', module: 'settings', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: true, requiredFields: ['scope', 'id', 'expectedVersion', 'enabled', 'confirmed'], description: 'Ativa ou desativa regra de automação interna.' },
+        { type: 'automation.run', module: 'settings', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'id', 'expectedVersion', 'fingerprint', 'confirmed'], description: 'Executa regra de automação interna após prévia.' },
+        { type: 'settings.update', module: 'settings', scopes: ['pessoal', 'profissional'], reversible: true, requiresConfirmation: false, requiredFields: ['scope', 'expectedVersion', 'displayName', 'timeZone', 'hideFinanceValues'], description: 'Atualiza preferências do proprietário.' },
+        { type: 'portability.import', module: 'export', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'file', 'previewToken'], description: 'Exclusivo do proprietário: aplica importação.', humanOnly: true },
+        { type: 'portability.restore', module: 'export', scopes: ['pessoal', 'profissional'], reversible: false, requiresConfirmation: true, requiredFields: ['scope', 'table', 'id', 'previewToken', 'expectedVersion'], description: 'Exclusivo do proprietário: aplica restauração da lixeira.', humanOnly: true },
+      ];
+      const filtered = filterModule ? catalog.filter((c) => c.module === filterModule) : catalog;
+      return {
+        contractVersion: CONTRACT_VERSION,
+        totalOperations: ACTIVE_OPERATION_DEFINITIONS.length,
+        commands: filtered.map((entry) => {
+          const req = commandRequirement(entry.type);
+          const allowed = (scope: Scope) =>
+            !entry.humanOnly &&
+            entry.scopes.includes(scope) &&
+            (grants === null
+              ? true
+              : Boolean(req && grantAuthorized(grants.grants, grants.scopes, scope, req.module, req.action, req.operationId)));
+          return {
+            ...entry,
+            requiredGrant: req ? `${req.module}:${req.action}` : null,
+            allowedByScope: {
+              pessoal: allowed('pessoal'),
+              profissional: allowed('profissional'),
+            },
+          };
+        }),
+      };
+    }
+
+    case 'imperador_get_treatment_queue':
+      return store.queryOwnerData(ownerId, asScope(args.scope), { view: 'treatmentQueue' });
+
+    case 'imperador_get_treatment_history':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'treatmentHistory',
+        taskId: args.taskId ? parseId(args.taskId, 'Tarefa') : undefined,
+      });
+
+    case 'imperador_save_treatment': {
+      const scope = asScope(args.scope);
+      const date = typeof args.date === 'string' && args.date.trim() ? args.date.trim() : await ownerToday(store, ownerId);
+      const actor = authorization?.actor ?? MCP_ACTOR;
+      return store.execute(
+        ownerId,
+        {
+          operationId: optionalOperationId(args),
+          command: {
+            type: 'treatment.save',
+            scope,
+            taskId: parseId(args.taskId, 'Tarefa'),
+            date,
+            expectedVersion: integer(args.expectedVersion ?? 0, 'Versão', 0),
+            taskVersion: integer(args.taskVersion, 'Versão da tarefa', 1),
+            status: args.status,
+            notes: args.notes,
+            confirmed: Boolean(args.confirmed),
+          } as unknown as Command,
+        },
+        actor,
+      );
+    }
+
+    case 'imperador_get_goals':
+      return store.queryOwnerData(ownerId, asScope(args.scope), { view: 'goals' });
+
+    case 'imperador_manage_goal': {
+      const scope = asScope(args.scope);
+      const action = String(args.action ?? '');
+      if (!['save', 'archive', 'restore'].includes(action))
+        throw new DomainError('VALIDATION_ERROR', 'Ação de meta inválida. Use save, archive ou restore.');
+      const command =
+        action === 'save'
+          ? {
+              type: 'goal.save',
+              scope,
+              id: args.id ? parseId(args.id, 'Meta') : null,
+              expectedVersion: integer(args.expectedVersion, 'Versão', 0),
+              definition: args.definition,
+            }
+          : {
+              type: action === 'archive' ? 'goal.archive' : 'goal.restore',
+              scope,
+              id: parseId(args.id, 'Meta'),
+              expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+            };
+      return store.execute(
+        ownerId,
+        { operationId: optionalOperationId(args), command: command as Command },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_get_weekly_review':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'weeklyReview',
+        ...(typeof args.from === 'string' && args.from.trim() ? { from: args.from.trim() } : {}),
+      });
+
+    case 'imperador_get_automations':
+      return store.queryOwnerData(ownerId, asScope(args.scope), { view: 'automations' });
+
+    case 'imperador_preview_automation':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'automationPreview',
+        id: parseId(args.ruleId, 'Regra'),
+      });
+
+    case 'imperador_manage_automation': {
+      const scope = asScope(args.scope);
+      const action = String(args.action ?? '');
+      if (!['save', 'setEnabled', 'run'].includes(action))
+        throw new DomainError('VALIDATION_ERROR', 'Ação de automação inválida. Use save, setEnabled ou run.');
+      const command =
+        action === 'save'
+          ? {
+              type: 'automation.save',
+              scope,
+              id: args.id ? parseId(args.id, 'Regra') : null,
+              expectedVersion: integer(args.expectedVersion, 'Versão', 0),
+              definition: args.definition,
+            }
+          : action === 'setEnabled'
+            ? {
+                type: 'automation.setEnabled',
+                scope,
+                id: parseId(args.id, 'Regra'),
+                expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+                enabled: Boolean(args.enabled),
+                confirmed: Boolean(args.confirmed),
+              }
+            : {
+                type: 'automation.run',
+                scope,
+                id: parseId(args.id, 'Regra'),
+                expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+                fingerprint: String(args.fingerprint ?? ''),
+                confirmed: Boolean(args.confirmed),
+              };
+      return store.execute(
+        ownerId,
+        { operationId: optionalOperationId(args), command: command as Command },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_get_agent_governance': {
+      const grants = authorization?.grants ?? null;
+      const requestedScopes: Scope[] =
+        args.scope !== undefined
+          ? [asScope(args.scope)]
+          : grants
+            ? (['pessoal', 'profissional'] as Scope[]).filter((s) =>
+                grantAuthorized(grants.grants, grants.scopes, s, 'settings', 'read', 'settings.agents.governance'),
+              )
+            : ['pessoal', 'profissional'];
+      const gov = await readAgentGovernance(store, requestedScopes);
+      return {
+        sanitized: true,
+        scopes: requestedScopes,
+        ...gov,
+      };
+    }
+
+    case 'imperador_get_trash':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'portabilityTrash',
+        offset: args.offset !== undefined ? String(args.offset) : undefined,
+        limit: args.limit !== undefined ? String(args.limit) : undefined,
+      });
+
+    case 'imperador_preview_restore':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'portabilityRestorePreview',
+        table: args.table,
+        id: parseId(args.id, 'Registro'),
+      });
+
+    case 'imperador_preview_import':
+      return store.queryOwnerData(ownerId, asScope(args.scope), {
+        view: 'portabilityPreview',
+        file: args.file,
+      });
+
+    case 'imperador_get_day_plan_proposal': {
+      const today = await ownerToday(store, ownerId);
+      const from = typeof args.from === 'string' && args.from.trim() ? args.from.trim() : today;
+      const to = typeof args.to === 'string' && args.to.trim() ? args.to.trim() : from;
+      return store.queryPlanning(ownerId, asScope(args.scope), {
+        kind: 'proposal',
+        from,
+        to,
+      });
+    }
+
+    case 'imperador_preview_day_replan':
+      return store.previewReplan(ownerId, asScope(args.scope), args.request);
+
+    case 'imperador_apply_day_plan': {
+      const scope = asScope(args.scope);
+      const mode = String(args.mode ?? '');
+      if (mode !== 'schedule' && mode !== 'replan')
+        throw new DomainError('VALIDATION_ERROR', 'Informe mode="schedule" ou mode="replan".');
+      if (mode === 'replan' && args.confirmed !== true)
+        throw new DomainError('VALIDATION_ERROR', 'Confirme explicitamente a prévia (confirmed: true) antes de aplicar o replanejamento.');
+      const payload = (args.payload && typeof args.payload === 'object' ? args.payload : {}) as Record<string, unknown>;
+      return store.execute(
+        ownerId,
+        {
+          operationId: optionalOperationId(args),
+          command: {
+            ...payload,
+            type: mode === 'schedule' ? 'dayPlan.schedule' : 'dayPlan.replan',
+            scope,
+          } as Command,
+        },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_get_day_replan_history':
+      return { items: await store.queryPlanning(ownerId, asScope(args.scope), { kind: 'replans' }) };
+
+    case 'imperador_get_project_templates':
+      return store.queryProjectTemplates(ownerId, asScope(args.scope), {
+        view: 'templates',
+        status: typeof args.status === 'string' ? args.status : 'active',
+      });
+
+    case 'imperador_manage_project_template': {
+      const scope = asScope(args.scope);
+      const action = String(args.action ?? '');
+      const payload = (args.payload && typeof args.payload === 'object' ? args.payload : {}) as Record<string, unknown>;
+      if (action === 'draft') {
+        return store.queryProjectTemplates(ownerId, scope, {
+          view: 'templateDraft',
+          id: parseId(args.templateId, 'Template'),
+          draft: payload,
+        });
+      }
+      if (!['create', 'update', 'archive', 'restore'].includes(action))
+        throw new DomainError('VALIDATION_ERROR', 'Ação de template inválida.');
+      const command =
+        action === 'create'
+          ? { type: 'projectTemplate.save', scope, id: null, expectedVersion: 0, ...payload }
+          : action === 'update'
+            ? {
+                type: 'projectTemplate.save',
+                scope,
+                id: parseId(args.templateId, 'Template'),
+                expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+                ...payload,
+              }
+            : {
+                type: action === 'archive' ? 'projectTemplate.archive' : 'projectTemplate.restore',
+                scope,
+                id: parseId(args.templateId, 'Template'),
+                expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+              };
+      return store.execute(
+        ownerId,
+        { operationId: optionalOperationId(args), command: command as Command },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_preview_project_preparation':
+      return store.previewProjectPreparation(ownerId, asScope(args.scope), args.draft);
+
+    case 'imperador_get_advanced_studies': {
+      const view = typeof args.view === 'string' && ['advanced', 'paths', 'evaluations'].includes(args.view)
+        ? args.view
+        : 'advanced';
+      return store.queryStudies(ownerId, 'pessoal', { collection: view });
+    }
+
+    case 'imperador_manage_study_path': {
+      const action = String(args.action ?? '');
+      if (!['create', 'update', 'archive', 'restore'].includes(action))
+        throw new DomainError('VALIDATION_ERROR', 'Ação de trilha inválida.');
+      const payload = (args.payload && typeof args.payload === 'object' ? args.payload : {}) as Record<string, unknown>;
+      const command =
+        action === 'create'
+          ? { type: 'studyPath.create', scope: 'pessoal', ...payload }
+          : {
+              type: `studyPath.${action}`,
+              scope: 'pessoal',
+              id: parseId(args.id, 'Trilha'),
+              expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+              ...payload,
+            };
+      return store.execute(
+        ownerId,
+        { operationId: optionalOperationId(args), command: command as Command },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_manage_study_evaluation': {
+      const action = String(args.action ?? '');
+      if (action !== 'create' && action !== 'update')
+        throw new DomainError('VALIDATION_ERROR', 'Ação de avaliação inválida.');
+      const payload = (args.payload && typeof args.payload === 'object' ? args.payload : {}) as Record<string, unknown>;
+      const command =
+        action === 'create'
+          ? { type: 'studyEvaluation.create', scope: 'pessoal', ...payload }
+          : {
+              type: 'studyEvaluation.update',
+              scope: 'pessoal',
+              id: parseId(args.id, 'Avaliação'),
+              expectedVersion: integer(args.expectedVersion, 'Versão', 1),
+              ...payload,
+            };
+      return store.execute(
+        ownerId,
+        { operationId: optionalOperationId(args), command: command as Command },
+        authorization?.actor ?? MCP_ACTOR,
+      );
+    }
+
+    case 'imperador_calendar_interaction': {
+      const scope = asScope(args.scope);
+      const actor = authorization?.actor ?? MCP_ACTOR;
+      if (args.step === 'preview') {
+        return previewCalendarInteraction(store, actor, scope, args.change);
+      }
+      if (args.step === 'apply') {
+        return applyCalendarInteraction(store, actor, scope, {
+          operationId: optionalOperationId(args),
+          change: args.change,
+          fingerprint: args.fingerprint,
+          confirmed: args.confirmed,
+        });
+      }
+      throw new DomainError('VALIDATION_ERROR', 'Informe step="preview" ou step="apply".');
+    }
+
     case 'imperador_execute_command': {
       assertV11Command(args.command);
       const opId = args.operationId !== undefined ? parseId(args.operationId, 'Operação', 'operationId') : undefined;
@@ -2079,7 +2884,7 @@ async function callTool(
         opId && args.command && typeof args.command === 'object' && !('operationId' in (args.command as Record<string, unknown>))
           ? { operationId: opId, command: args.command }
           : args.command;
-      return store.execute(ownerId, payload as Command, MCP_ACTOR);
+      return store.execute(ownerId, payload as Command, authorization?.actor ?? MCP_ACTOR);
     }
 
     default:

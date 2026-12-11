@@ -439,7 +439,7 @@ describe("V2 portabilidade e recuperação", () => {
       await h.close();
     }
   });
-  it("does not expose import or trash reads to an agent, including unrestricted grants", async () => {
+  it("does not expose import or trash reads to an agent without explicit export grants", async () => {
     const h = await fixture();
     try {
       for (const path of [
@@ -451,10 +451,13 @@ describe("V2 portabilidade e recuperação", () => {
             settingsRoute(
               {
                 url: new URL(`http://localhost${path}`),
-                request: { method: "GET", headers: {} } as never,
+                request: {
+                  method: path.endsWith("/trash") ? "GET" : "POST",
+                  headers: {},
+                } as never,
                 store: h.store,
                 actor: { source: "dot", actorId: "agent:dot" },
-                readJson: async () => ({}),
+                readJson: async () => ({ file: {} }),
               },
               "pessoal",
             ),
@@ -697,13 +700,13 @@ describe("V2 portabilidade e recuperação", () => {
           .replayed,
         true,
       );
-      const all = await issueDotCredentialScoped(target.store, {
+      const noExport = await issueDotCredentialScoped(target.store, {
         scopes: ["pessoal", "profissional"],
-        grants: ["*:*"],
+        grants: ["tasks:read"],
       });
       const denied = await fetch(
         `${base}/api/v1/portability/trash?scope=pessoal`,
-        { headers: { authorization: `Bearer ${all.token}` } },
+        { headers: { authorization: `Bearer ${noExport.token}` } },
       );
       assert.equal(denied.status, 403);
       const deniedImport = await fetch(
@@ -712,12 +715,29 @@ describe("V2 portabilidade e recuperação", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            authorization: `Bearer ${all.token}`,
+            authorization: `Bearer ${noExport.token}`,
           },
           body: JSON.stringify({ file }),
         },
       );
       assert.equal(deniedImport.status, 403);
+      const all = await issueDotCredentialScoped(target.store, {
+        scopes: ["pessoal", "profissional"],
+        grants: ["*:*"],
+      });
+      const deniedApply = await fetch(
+        `${base}/api/v1/portability/import?scope=pessoal`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${all.token}`,
+            "idempotency-key": randomUUID(),
+          },
+          body: JSON.stringify({ file, previewToken: "fake" }),
+        },
+      );
+      assert.equal(deniedApply.status, 403);
       const csrf = await fetch(
         `${base}/api/v1/portability/import/preview?scope=pessoal`,
         {

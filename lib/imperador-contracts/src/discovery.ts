@@ -24,7 +24,19 @@ export type ActiveModuleId =
   | 'settings'
   | 'export';
 
-export type PermissionAction = 'read' | 'create' | 'update' | 'delete' | 'export' | 'sensitive' | 'admin' | 'write';
+export type PermissionAction =
+  | 'read'
+  | 'preview'
+  | 'create'
+  | 'update'
+  | 'delete'
+  | 'archive'
+  | 'restore'
+  | 'execute'
+  | 'export'
+  | 'sensitive'
+  | 'admin'
+  | 'write';
 
 export const ACTIVE_MODULE_IDS: readonly ActiveModuleId[] = [
   'identity',
@@ -97,7 +109,21 @@ export interface OperationCapability {
   scopes: readonly Scope[];
   rest?: { method: string; path: string };
   mcpTool?: string;
+  humanOnly?: boolean;
+  readOnly?: boolean;
+  requiresConfirmation?: boolean;
+  reversible?: boolean;
+  requiredGrants?: string[];
+  deniedReasonByScope?: Record<Scope, string | null>;
   allowedByScope: Record<Scope, boolean>;
+}
+
+export interface AgentPermissionProfile {
+  id: 'leitor_operacional' | 'assistente_tatico' | 'operador_completo';
+  name: string;
+  description: string;
+  scopes: Scope[];
+  grants: string[];
 }
 
 export interface MissingPermission {

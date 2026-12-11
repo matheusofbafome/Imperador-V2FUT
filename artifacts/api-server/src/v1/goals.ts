@@ -84,10 +84,10 @@ export async function executeGoal(
   now: string,
   source: OperationSource,
 ) {
-  if (source !== "user")
+  if (source !== "user" && source !== "dot")
     throw new DomainError(
       "FORBIDDEN_ACTION",
-      "Somente o proprietário altera metas.",
+      "Somente o proprietário ou operador autorizado altera metas.",
     );
   const before = command.id
     ? await loadGoal(tx, owner, command.scope, command.id)

@@ -4,15 +4,131 @@
 // antiga (sem permissões) continua válida quando a migração 053 ainda não foi aplicada, mas passa a gravar
 // escopos/grants/expiração assim que as colunas existirem.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { AgentPermissionProfile } from '@imperador/contracts';
 import { DomainError, parseId } from '@imperador/domain';
 import { DOT_FULL_GRANT, grantsColumnsReady, type Queryable } from './agent-authz';
 import type { Store } from './store';
 
 export const DOT_SCOPES = ['pessoal', 'profissional'] as const;
 const GRANT_PATTERN =
-  /^(?:\*|identity|tasks|projects|followups|studies|library|finance|routine|focus|health|calendar|notices|planning|settings|export)(?::(?:\*|read|create|update|delete|export|sensitive|admin|write))?$/;
+  /^(?:!?(?:\*|identity|tasks|projects|followups|studies|library|finance|routine|focus|health|calendar|notices|planning|settings|export)(?::(?:\*|read|preview|create|update|delete|archive|restore|execute|export|sensitive|admin|write))?|!?op:[a-z][a-z0-9._-]{1,80})$/;
 const tokenPattern = /^iv1_dot_[A-Za-z0-9_-]{64}$/;
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+export const AGENT_PERMISSION_PROFILES: readonly AgentPermissionProfile[] = [
+  {
+    id: 'leitor_operacional',
+    name: 'Leitor operacional',
+    description:
+      'Consulta projetos, tarefas, tratamento, metas, revisão semanal, calendário, estudos, foco, avisos, atividade e governança sanitizada, sem alterações ou finanças.',
+    scopes: ['pessoal', 'profissional'],
+    grants: [
+      'identity:read',
+      'planning:read',
+      'projects:read',
+      'tasks:read',
+      'followups:read',
+      'calendar:read',
+      'studies:read',
+      'focus:read',
+      'notices:read',
+      'settings:read',
+    ],
+  },
+  {
+    id: 'assistente_tatico',
+    name: 'Assistente tático',
+    description:
+      'Opera rotina diária (projetos, tarefas, tratamento, metas, planejamento, acompanhamentos, calendário, estudos, foco e avisos) sem exclusões definitivas, finanças ou configurações.',
+    scopes: ['pessoal', 'profissional'],
+    grants: [
+      'identity:read',
+      'planning:read',
+      'planning:preview',
+      'planning:create',
+      'planning:update',
+      'projects:read',
+      'projects:preview',
+      'projects:create',
+      'projects:update',
+      'projects:restore',
+      'tasks:read',
+      'tasks:preview',
+      'tasks:create',
+      'tasks:update',
+      'tasks:archive',
+      'tasks:restore',
+      'followups:read',
+      'followups:create',
+      'followups:update',
+      'calendar:read',
+      'calendar:preview',
+      'calendar:create',
+      'calendar:update',
+      'studies:read',
+      'studies:preview',
+      'studies:create',
+      'studies:update',
+      'focus:read',
+      'focus:update',
+      'notices:read',
+      'notices:update',
+      'settings:read',
+    ],
+  },
+  {
+    id: 'operador_completo',
+    name: 'Operador completo',
+    description:
+      'Acesso amplo aos módulos operacionais, automações, finanças, preferências e prévias de recuperação; mantém credenciais, consentimentos de projeto e importação/exportação sob controle exclusivo do proprietário.',
+    scopes: ['pessoal', 'profissional'],
+    grants: [
+      'identity:read',
+      'planning:read',
+      'planning:preview',
+      'planning:create',
+      'planning:update',
+      'planning:delete',
+      'projects:read',
+      'projects:preview',
+      'projects:create',
+      'projects:update',
+      'projects:archive',
+      'projects:restore',
+      'projects:delete',
+      'tasks:read',
+      'tasks:preview',
+      'tasks:create',
+      'tasks:update',
+      'tasks:archive',
+      'tasks:restore',
+      'tasks:delete',
+      'followups:read',
+      'followups:create',
+      'followups:update',
+      'followups:delete',
+      'calendar:read',
+      'calendar:preview',
+      'calendar:create',
+      'calendar:update',
+      'calendar:delete',
+      'studies:read',
+      'studies:preview',
+      'studies:create',
+      'studies:update',
+      'studies:archive',
+      'studies:restore',
+      'focus:read',
+      'focus:update',
+      'notices:read',
+      'notices:update',
+      'finance:sensitive',
+      'settings:sensitive',
+      'export:read',
+      'export:preview',
+    ],
+  },
+];
 
 export interface DotCredentialDetail {
   id: string;
@@ -48,12 +164,12 @@ function normalizeScopes(scopes: unknown): string[] {
 }
 
 function normalizeGrants(grants: unknown): string[] {
-  if (!Array.isArray(grants) || grants.length === 0 || grants.length > 40)
-    throw new DomainError('VALIDATION_ERROR', 'Permissões devem ser uma lista não vazia de "módulo" ou "módulo:ação".');
+  if (!Array.isArray(grants) || grants.length === 0 || grants.length > 200)
+    throw new DomainError('VALIDATION_ERROR', 'Permissões devem ser uma lista não vazia de "módulo", "módulo:ação" ou "op:operação".');
   const unique = [...new Set(grants.map((g) => String(g)))];
   for (const grant of unique)
     if (!GRANT_PATTERN.test(grant))
-      throw new DomainError('VALIDATION_ERROR', `Permissão inválida: "${grant}". Use "módulo" ou "módulo:ação".`);
+      throw new DomainError('VALIDATION_ERROR', `Permissão inválida: "${grant}". Use "módulo", "módulo:ação" ou "op:operação".`);
   return unique;
 }
 
@@ -207,6 +323,89 @@ export async function revokeDotCredentialScoped(
     if (changed.affectedRows !== 1) throw new DomainError('NOT_FOUND', 'Credencial não encontrada.');
     await insertHistory(tx, store.owner.id, credentialId, 'revoked', 'user:local', reason, now);
     return readDetail(tx, store.owner.id, credentialId);
+  });
+}
+
+/** Atualiza escopos e permissões de uma credencial ativa (somente proprietário) sem expor segredos. */
+export async function updateDotCredentialGrants(
+  store: Store,
+  id: string,
+  input: { scopes: unknown; grants: unknown; note?: string | null },
+): Promise<DotCredentialDetail> {
+  const credentialId = parseId(id, 'Credencial');
+  const scopes = normalizeScopes(input.scopes);
+  const grants = normalizeGrants(input.grants);
+  const note =
+    typeof input.note === 'string' && input.note.trim()
+      ? input.note.trim().slice(0, 300)
+      : `Permissões atualizadas (${scopes.join(', ')}; ${grants.length} grant(s))`;
+  return store.runHostedAuth(async (tx) => {
+    const ready = await grantsColumnsReady(tx);
+    if (!ready)
+      throw new DomainError('INVALID_STATE', 'O esquema de permissões granulares ainda não está ativo.');
+    const now = new Date().toISOString();
+    const updated = await tx.query(
+      'UPDATE agent_credentials SET scopes=$3, grants=$4 WHERE owner_id=$1 AND id=$2 AND revoked_at IS NULL',
+      [store.owner.id, credentialId, scopes, grants],
+    );
+    if (updated.affectedRows !== 1)
+      throw new DomainError('NOT_FOUND', 'Credencial ativa não encontrada para atualização.');
+    // Keep any active OAuth refresh token tied to this credential in sync with owner's updated grants/scopes.
+    const hasRefresh = (
+      await tx.query(
+        "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.mcp_oauth_refresh_tokens') AND attname = 'credential_id' AND NOT attisdropped",
+      )
+    ).rows.length > 0;
+    if (hasRefresh) {
+      await tx.query(
+        'UPDATE mcp_oauth_refresh_tokens SET scopes=$3, grants=$4 WHERE owner_id=$1 AND credential_id=$2 AND revoked_at IS NULL',
+        [store.owner.id, credentialId, scopes, grants],
+      );
+    }
+    await insertHistory(tx, store.owner.id, credentialId, 'rotated', 'user:local', note, now);
+    return readDetail(tx, store.owner.id, credentialId);
+  });
+}
+
+export interface DotCredentialHistoryEntry {
+  id: number;
+  credentialId: string;
+  action: 'issued' | 'rotated' | 'revoked' | 'expired';
+  actorId: string;
+  note: string | null;
+  createdAt: string;
+}
+
+/** Histórico sanitizado de emissão, atualização e revogação de credenciais (sem segredos). */
+export async function listDotCredentialHistory(store: Store): Promise<DotCredentialHistoryEntry[]> {
+  return store.runHostedAuth(async (tx) => {
+    const ready = await grantsColumnsReady(tx);
+    if (!ready) return [];
+    const table = (
+      await tx.query(
+        "SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.agent_credential_history') AND attname = 'credential_id' AND NOT attisdropped",
+      )
+    ).rows;
+    if (!table.length) return [];
+    const { rows } = await tx.query<{
+      id: number;
+      credential_id: string;
+      action: 'issued' | 'rotated' | 'revoked' | 'expired';
+      actor_id: string;
+      note: string | null;
+      created_at: string | Date;
+    }>(
+      'SELECT id, credential_id, action, actor_id, note, created_at FROM agent_credential_history WHERE owner_id=$1 ORDER BY created_at DESC, id DESC LIMIT 50',
+      [store.owner.id],
+    );
+    return rows.map((r) => ({
+      id: Number(r.id),
+      credentialId: r.credential_id,
+      action: r.action,
+      actorId: r.actor_id,
+      note: r.note,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
   });
 }
 
