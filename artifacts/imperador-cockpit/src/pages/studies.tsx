@@ -720,7 +720,7 @@ function StudiesInner() {
         <>
           <div className="c-toolbar">
             <span className="c-panel-sub c-grow">{reviews.isSuccess ? `${reviews.data.length} cartões de revisão` : 'Carregando cartões'} · limites aplicados por matéria e configuração</span>
-            <button className="c-primary c-sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}><Plus size={13} /> Novo cartão FSRS</button>
+            <button className="c-primary c-sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}><Plus size={13} /> Novo cartão de revisão</button>
           </div>
           {reviews.isLoading ? <Skeleton rows={4} /> : reviews.isError ? <ErrorState error={reviews.error} onRetry={() => reviews.refetch()} /> : itemsOf<StudyReview>(reviews.data).length === 0 ? (
             <Empty icon={<Brain size={18} />} title="Nenhum cartão de revisão">Crie cartões para revisar assuntos com algoritmo de repetição espaçada FSRS.</Empty>

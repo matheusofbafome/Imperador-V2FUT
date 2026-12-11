@@ -414,6 +414,7 @@ export function AdaptivePlanning({
                   href={`/tarefas?id=${item.taskId}`}
                   onClick={onClose}
                   className="c-secondary c-sm"
+                  aria-label={`Abrir tarefa: ${item.title ?? item.taskId}`}
                 >
                   Abrir
                 </Link>

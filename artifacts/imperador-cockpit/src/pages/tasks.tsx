@@ -269,7 +269,7 @@ export default function Tasks() {
         <button className="c-secondary" aria-pressed={selecting} onClick={() => { setSelecting((s) => !s); setSelectedIds([]); }} data-testid="button-toggle-batch">
           <CheckSquare size={13} /> {selecting ? 'Sair da seleção' : 'Selecionar em lote'}
         </button>
-        <button className="c-primary" onClick={() => setCreating(true)} data-testid="button-new-task">
+        <button className={view === 'followups' ? 'c-secondary' : 'c-primary'} onClick={() => setCreating(true)} data-testid="button-new-task">
           <Plus size={14} /> Nova tarefa
         </button>
       </PageHead>
@@ -867,7 +867,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                 {task.status === 'completed' ? (
                   <button className="c-secondary" onClick={() => void run(reopenCmd(scope, task), 'Tarefa reaberta.')}><RotateCcw size={13} /> Reabrir</button>
                 ) : (
-                  <button className="c-primary" onClick={() => void run(completeCmd(scope, task), 'Tarefa concluída.')}><Check size={13} /> Concluir agora</button>
+                  <button className="c-secondary c-complete" onClick={() => void run(completeCmd(scope, task), 'Tarefa concluída.')} data-testid="button-complete-task-now"><Check size={13} /> Concluir agora</button>
                 )}
                 {task.archivedAt ? (
                   <button className="c-secondary" onClick={() => void run({ type: 'task.restore', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa restaurada.')}><ArchiveRestore size={13} /> Restaurar</button>
@@ -1317,7 +1317,7 @@ function Followups() {
         <button className="c-primary" onClick={() => setOpen(true)} data-testid="button-new-followup"><Plus size={14} /> Novo acompanhamento</button>
       </div>
       {paged.length === 0 ? (
-        <Empty icon={<RefreshCcw size={18} />} title="Nada em acompanhamento">Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.</Empty>
+        <Empty icon={<RefreshCcw size={18} />} title="Nada em acompanhamento" action={<button className="c-primary" onClick={() => setOpen(true)} data-testid="button-new-followup-empty"><Plus size={13} /> Novo acompanhamento</button>}>Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.</Empty>
       ) : (
         <>
           <div className="c-list">

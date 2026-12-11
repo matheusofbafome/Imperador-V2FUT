@@ -107,12 +107,14 @@ export function fmtDateTime(s: string | null | undefined) {
 export function fmtMinutes(min: number | null | undefined) {
   if (min == null) return '—';
   const m = Math.round(min);
+  if (m <= 0 && min > 0) return 'menos de 1 min';
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const r = m % 60;
   return r ? `${h}h ${String(r).padStart(2, '0')}m` : `${h}h`;
 }
 export function fmtSeconds(sec: number) {
+  if (sec > 0 && sec < 60) return 'menos de 1 min';
   return fmtMinutes(Math.round(sec / 60));
 }
 export function fmtClock(sec: number) {

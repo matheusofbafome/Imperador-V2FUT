@@ -231,7 +231,8 @@ export function FinanceImport({
         />
       </Field>
       {(!form.mapping.format || form.mapping.format === "csv") && (
-        <>
+        <details className="c-more" data-testid="finance-import-mapping" open={Boolean(errorMessage) || undefined}>
+          <summary>Opções avançadas do CSV: separador, colunas e sinal (padrões já aplicados)</summary>
           <div className="c-row3">
             <Field label="Separador">
               <DarkSelect
@@ -329,7 +330,7 @@ export function FinanceImport({
               Inverter o sinal dos valores
             </label>
           </div>
-        </>
+        </details>
       )}
       <button
         className="c-secondary"

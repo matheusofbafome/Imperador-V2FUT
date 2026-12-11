@@ -92,7 +92,9 @@ export default function Notices() {
         : "Não foi possível salvar. Seus dados foram preservados.",
     );
 
-  const Row = ({ n }: { n: (typeof items)[number] }) => (
+  const Row = ({ n }: { n: (typeof items)[number] }) => {
+    const actions = n.actions?.length ? n.actions : n.link ? [{ label: "Abrir origem", href: n.link }] : [];
+    return (
     <div className="c-item" data-testid={`row-notice-${n.id}`}>
       <Bell
         size={14}
@@ -124,68 +126,61 @@ export default function Notices() {
         )}
       </div>
       <div className="c-item-actions">
-        {(n.actions?.length
-          ? n.actions
-          : n.link
-            ? [{ label: "Abrir origem", href: n.link }]
-            : []
-        ).map((action, index) => (
-          <Link
-            key={action.href}
-            href={action.href}
-            className={index === 0 ? "c-primary c-sm" : "c-secondary c-sm"}
-          >
+        {actions.slice(0, 1).map((action) => (
+          <Link key={action.href} href={action.href} className="c-primary c-sm">
             {action.label}
           </Link>
         ))}
-        {n.status === "active" && (
-          <>
-            <button
-              className="c-secondary c-sm"
-              disabled={pending || !q.data?.nextMorning}
-              onClick={() => {
-                setError("");
-                void run(
-                  {
-                    type: "notice.snooze",
-                    scope: n.scope,
-                    id: n.id,
-                    expectedVersion: n.version,
-                    until: q.data!.nextMorning,
-                  },
-                  "Aviso adiado até amanhã às 08:00 no fuso configurado.",
-                  { onError },
-                );
-              }}
-              data-testid={`button-snooze-${n.id}`}
-            >
-              <Clock3 size={11} /> Amanhã às 08h
-            </button>
-            <button
-              className="c-secondary c-sm"
-              disabled={pending}
-              onClick={() => {
-                setError("");
-                void run(
-                  {
-                    type: "notice.dismiss",
-                    scope: n.scope,
-                    id: n.id,
-                    expectedVersion: n.version,
-                  },
-                  "Aviso dispensado.",
-                  { onError },
-                );
-              }}
-              data-testid={`button-dismiss-${n.id}`}
-            >
-              <Check size={11} /> Dispensar
-            </button>
-          </>
+        {(n.status === "active" || actions.length > 1) && (
+          <details className="c-more c-row-menu" data-testid={`menu-notice-${n.id}`}>
+            <summary aria-label={`Mais ações do aviso: ${n.title}`}>Mais</summary>
+            <div className="c-row-menu-list">
+              {actions.slice(1).map((action) => (
+                <Link key={action.href} href={action.href} className="c-secondary c-sm">
+                  {action.label}
+                </Link>
+              ))}
+              {n.status === "active" && (
+                <>
+                  <button
+                    className="c-secondary c-sm"
+                    disabled={pending || !q.data?.nextMorning}
+                    onClick={() => {
+                      setError("");
+                      void run(
+                        { type: "notice.snooze", scope: n.scope, id: n.id, expectedVersion: n.version, until: q.data!.nextMorning },
+                        "Aviso adiado até amanhã às 08:00 no fuso configurado.",
+                        { onError },
+                      );
+                    }}
+                    data-testid={`button-snooze-${n.id}`}
+                  >
+                    <Clock3 size={11} /> Amanhã às 08h
+                  </button>
+                  <button
+                    className="c-secondary c-sm"
+                    disabled={pending}
+                    onClick={() => {
+                      setError("");
+                      void run(
+                        { type: "notice.dismiss", scope: n.scope, id: n.id, expectedVersion: n.version },
+                        "Aviso dispensado.",
+                        { onError },
+                      );
+                    }}
+                    data-testid={`button-dismiss-${n.id}`}
+                  >
+                    <Check size={11} /> Dispensar
+                  </button>
+                </>
+              )}
+            </div>
+          </details>
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <>
@@ -291,10 +286,11 @@ export default function Notices() {
           )}
         </section>
         <aside className="c-card c-pad">
-          <div className="c-panel-heading" style={{ marginBottom: 12 }}>
-            <Moon size={14} color="var(--violet)" />
-            <h3>Janela de silêncio</h3>
-          </div>
+          <details className="c-more c-prefs" data-testid="notice-preferences" open={dirty || undefined}>
+          <summary>
+            <Moon size={14} color="var(--violet)" style={{ marginRight: 6 }} />
+            Preferências e janela de silêncio
+          </summary>
           <div className="c-row">
             <Field label="Início">
               <TimePicker
@@ -400,6 +396,10 @@ export default function Notices() {
           </button>
           <div className="c-sync">
             Fuso {q.data?.timezone ?? "—"} · canal: interface
+          </div>
+          </details>
+          <div className="c-sync" data-testid="notice-prefs-summary">
+            Silêncio {quiet.start && quiet.end ? `${quiet.start}–${quiet.end}` : "não definido"} · {quiet.muted.length} tipo(s) silenciado(s)
           </div>
         </aside>
       </div>
