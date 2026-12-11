@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Shell } from '@/components/shell';
+import { Toaster } from '@/components/ui/sonner';
 import { V1Provider } from '@/lib/v1-context';
 import NotFound from '@/pages/not-found';
 import Home from '@/pages/home';
@@ -61,6 +62,7 @@ function App() {
   }));
   return (
     <QueryClientProvider client={queryClient}>
+      <Toaster />
       <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <V1Provider>
           <Router />

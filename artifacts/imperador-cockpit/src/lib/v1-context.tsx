@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Crosshair, RotateCw, X } from 'lucide-react';
+import { AlertTriangle, Crosshair, RotateCw } from 'lucide-react';
+import { toast as sonnerToast } from 'sonner';
 import type { Command, CommandResult, LocalSession, Scope, WorkspaceState } from '@imperador/contracts';
 import { AuthGate, type AccountInfo, type AccountStatus } from '@/components/auth-gate';
 import { getSession, messageOf, postCommand, postJson, request } from './v1-api';
@@ -8,7 +9,6 @@ import { getSession, messageOf, postCommand, postJson, request } from './v1-api'
 const resolveApi = (path: string) =>
   `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
 
-type Toast = { id: number; text: string; tone: 'ok' | 'error'; meta?: string };
 type RunOptions = { onError?: (error: unknown) => void };
 
 interface Ctx {
@@ -152,9 +152,7 @@ function Inner({
   const [scope, setScopeRaw] = useState<Scope>(() =>
     localStorage.getItem('imperador.scope') === 'pessoal' ? 'pessoal' : 'profissional',
   );
-  const [toasts, setToasts] = useState<Toast[]>([]);
   const [pending, setPending] = useState(false);
-  const seq = useRef(0);
 
   const setScope = useCallback((s: Scope) => {
     setScopeRaw(s);
@@ -167,9 +165,9 @@ function Inner({
   });
 
   const toast = useCallback((text: string, tone: 'ok' | 'error' = 'ok', meta?: string) => {
-    const id = ++seq.current;
-    setToasts((t) => [...t.slice(-2), { id, text, tone, meta }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3600);
+    const options = meta ? { description: meta } : undefined;
+    if (tone === 'error') sonnerToast.error(text, options);
+    else sonnerToast.success(text, options);
   }, []);
 
   const lockScreen = useCallback(async () => {
@@ -271,20 +269,6 @@ function Inner({
   return (
     <V1.Provider value={value}>
       {children}
-      <div className="c-toasts">
-        {toasts.map((t) => (
-          <div key={t.id} className="c-toast" role={t.tone === 'error' ? 'alert' : 'status'} aria-atomic="true" data-tone={t.tone} data-testid={`toast-${t.tone}`}>
-            {t.tone === 'ok' ? <CheckCircle2 size={15} aria-hidden="true" /> : <AlertTriangle size={15} aria-hidden="true" />}
-            <span>
-              {t.text}
-              {t.meta && <small>{t.meta}</small>}
-            </span>
-            <button onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} aria-label={`Fechar aviso: ${t.text}`}>
-              <X size={13} />
-            </button>
-          </div>
-        ))}
-      </div>
     </V1.Provider>
   );
 }
