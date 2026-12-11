@@ -166,6 +166,85 @@ test('OAuth consent applies the selected profile and scopes through refresh-toke
   }
 });
 
+test('OAuth rejects unknown profiles and empty data scopes without issuing codes or tokens', async () => {
+  const fx = await startMultiUserFixture();
+  try {
+    const registration = await fetch(`${fx.origin}/api/accounts/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: fx.origin },
+      body: JSON.stringify({
+        name: 'OAuth Validation Owner',
+        email: 'oauth-validation-owner@imperador.local',
+        password: 'SenhaForte123!',
+      }),
+    });
+    assert.equal(registration.status, 201);
+    const cookie = extractCookie(registration);
+    const { account } = await registration.json();
+    const ownerTarget = await fx.multiUser.resolveMcpTarget({ slug: account.slug });
+    assert.ok(ownerTarget);
+
+    const selections = [
+      { permission_profile: 'perfil_desconhecido', scope_pessoal: 'on' },
+      { permission_profile: 'leitor_operacional' },
+    ];
+    for (const selection of selections) {
+      const authorizeUrl = new URL(`${fx.origin}/api/oauth/authorize`);
+      authorizeUrl.searchParams.set('response_type', 'code');
+      authorizeUrl.searchParams.set('client_id', 'imperador-chatgpt-mcp');
+      authorizeUrl.searchParams.set('redirect_uri', 'https://chatgpt.com/connector_platform_oauth_redirect');
+      authorizeUrl.searchParams.set('code_challenge', 'A'.repeat(43));
+      authorizeUrl.searchParams.set('code_challenge_method', 'S256');
+      authorizeUrl.searchParams.set('scope', 'imperador offline_access');
+
+      const consent = await fetch(authorizeUrl, { headers: { Cookie: cookie } });
+      assert.equal(consent.status, 200);
+      const consentHtml = await consent.text();
+      const requestId = consentHtml.match(/name="request_id" value="([^"]+)"/)?.[1];
+      const csrf = consentHtml.match(/name="csrf" value="([^"]+)"/)?.[1];
+      assert.ok(requestId);
+      assert.ok(csrf);
+
+      const response = await fetch(`${fx.origin}/api/oauth/authorize`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Origin: fx.origin,
+          Cookie: cookie,
+        },
+        body: new URLSearchParams({
+          request_id: requestId,
+          csrf,
+          decision: 'allow',
+          ...selection,
+        }),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.headers.get('location'), null);
+      assert.equal((await response.json()).error, 'invalid_request');
+
+      const issued = await ownerTarget.store.runHostedAuth(async (tx) => {
+        const [codes, accessTokens, refreshTokens, credentials] = await Promise.all([
+          tx.query('SELECT code_hash FROM mcp_oauth_authorization_codes WHERE owner_id=$1', [ownerTarget.store.owner.id]),
+          tx.query('SELECT token_hash FROM mcp_oauth_access_tokens WHERE owner_id=$1', [ownerTarget.store.owner.id]),
+          tx.query('SELECT token_hash FROM mcp_oauth_refresh_tokens WHERE owner_id=$1', [ownerTarget.store.owner.id]),
+          tx.query("SELECT id FROM agent_credentials WHERE owner_id=$1 AND source='dot'", [ownerTarget.store.owner.id]),
+        ]);
+        return {
+          codes: codes.rows.length,
+          accessTokens: accessTokens.rows.length,
+          refreshTokens: refreshTokens.rows.length,
+          credentials: credentials.rows.length,
+        };
+      });
+      assert.deepEqual(issued, { codes: 0, accessTokens: 0, refreshTokens: 0, credentials: 0 });
+    }
+  } finally {
+    await fx.close();
+  }
+});
+
 test('multi-user: bootstrap admin, invite-only registration, isolated databases, lock screen and per-user MCP routing', async () => {
   const fx = await startMultiUserFixture();
   try {
