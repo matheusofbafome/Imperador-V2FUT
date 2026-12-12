@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import {
   AlertTriangle,
@@ -12,7 +12,6 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   Alert,
   AlertDescription,
@@ -24,12 +23,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@workspace/imperador-design-system/components/ui/card";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-  type ChartConfig,
-} from "@workspace/imperador-design-system/components/ui/chart";
 import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
@@ -56,6 +49,8 @@ import {
 } from "@/components/kit";
 import { StudyFocusPanel } from "@/components/study-focus";
 
+const FocusDailyChart = lazy(() => import("@/components/focus-daily-chart"));
+
 type FocusMode = FocusActivity | "study";
 
 const activityLabel: Record<FocusActivity, string> = {
@@ -69,13 +64,6 @@ const modeLabel: Record<FocusMode, string> = {
   free: "Foco livre",
   leisure: "Lazer",
 };
-
-const focusChartConfig = {
-  minutes: {
-    label: "Foco (min)",
-    color: "hsl(var(--chart-2))",
-  },
-} satisfies ChartConfig;
 
 export default function Focus() {
   const { scope, setScope, state, run, pending } = useV1();
@@ -616,41 +604,9 @@ export default function Focus() {
                   onRetry={() => report.refetch()}
                 />
               ) : (
-                <ChartContainer
-                  config={focusChartConfig}
-                  className="h-[140px] w-full"
-                >
-                  <BarChart
-                    data={dailyChartData}
-                    margin={{ top: 8, right: 4, left: -24, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      vertical={false}
-                      strokeDasharray="3 3"
-                      className="stroke-border/60"
-                    />
-                    <XAxis
-                      dataKey="day"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={6}
-                      className="font-mono text-[10px]"
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      allowDecimals={false}
-                      className="font-mono text-[10px]"
-                    />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <Bar
-                      dataKey="minutes"
-                      fill="var(--color-minutes)"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={28}
-                    />
-                  </BarChart>
-                </ChartContainer>
+                <Suspense fallback={<Skeleton rows={1} h={130} />}>
+                  <FocusDailyChart data={dailyChartData} />
+                </Suspense>
               )}
             </CardContent>
           </Card>
