@@ -1583,7 +1583,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                         <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                           PLANEJADO (interno)
                         </div>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid gap-2">
                           <Field label="Data planejada"><DatePicker value={plannedDate} onChange={setPlannedDate} /></Field>
                           <Field label="Horário"><TimePicker value={plannedTime} onChange={setPlannedTime} /></Field>
                         </div>
