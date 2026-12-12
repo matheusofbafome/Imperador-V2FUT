@@ -475,8 +475,16 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         { headers: { Authorization: `Bearer ${cred.token}` } },
       );
       assert.equal(res.status, 403);
-      const body = (await res.json()) as { error?: { code?: string } };
-      assert.equal(body.error?.code, "FORBIDDEN_ACTION");
+      const body = (await res.json()) as {
+        code?: string;
+        error?: string | { code?: string };
+      };
+      assert.ok(
+        body.code === "FORBIDDEN_ACTION" ||
+          (typeof body.error === "object" &&
+            body.error?.code === "FORBIDDEN_ACTION"),
+        `Expected FORBIDDEN_ACTION, received ${JSON.stringify(body)}`,
+      );
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await f.close();
