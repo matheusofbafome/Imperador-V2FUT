@@ -12,7 +12,7 @@ export default function NotFound() {
         <Crosshair className="h-5 w-5" />
       </div>
       <h1 className="text-lg font-semibold tracking-tight text-foreground">Fora do radar</h1>
-      <p className="text-sm text-muted-foreground">Esta rota não existe no Cockpit V1.1.</p>
+      <p className="text-sm text-muted-foreground">Esta rota não existe no Cockpit V2.1.</p>
       <Button asChild className="mt-2" data-testid="link-home">
         <Link href="/">Voltar ao Início</Link>
       </Button>
