@@ -6,6 +6,7 @@ router = "application"
 build = "corepack pnpm run build:replit"
 run = "corepack pnpm run start:replit"
 deploymentTarget = "vm"
+ignorePorts = false
 
 [deployment.database]
 replitManagedMigrations = false
