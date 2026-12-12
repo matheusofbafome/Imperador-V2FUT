@@ -41,6 +41,9 @@ const ButtonGroupDemo = lazyPage(() =>
 const CalendarDemo = lazyPage(() =>
   import('./demos/calendar').then(({ CalendarDemo }) => CalendarDemo),
 );
+const MonthPickerDemo = lazyPage(() =>
+  import('./demos/month-picker').then(({ MonthPickerDemo }) => MonthPickerDemo),
+);
 const CardDemo = lazyPage(() =>
   import('./demos/card').then(({ CardDemo }) => CardDemo),
 );
@@ -340,6 +343,12 @@ export const NAV_GROUPS: NavGroup[] = [
         name: 'Calendar',
         description: 'A deterministic single-date calendar.',
         Page: CalendarDemo,
+      },
+      {
+        id: 'month-picker',
+        name: 'Month picker',
+        description: 'Month selection with year navigation and optional clearing.',
+        Page: MonthPickerDemo,
       },
       {
         id: 'field',

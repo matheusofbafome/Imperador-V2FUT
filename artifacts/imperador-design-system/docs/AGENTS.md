@@ -21,6 +21,8 @@ on it and import its theme and components directly.
   and `imperador-mark-light.svg`), with manifest in `docs/references/README.md`.
 - `src/components/ui/` — the themed shadcn/Radix component library, exported as
   `./components/*`.
+- `src/components/ui/month-picker.tsx` — reusable, token-styled month selection
+  with year navigation and optional clearing.
 - **Visual direction (Obsidiana Linear):** Dark mode is the primary surface
   (deep obsidian graphite `#0B0D12` / `#12151E`, crisp indigo `#5B61EB` primary,
   high-contrast slate ink `#ECEFF6`, restrained emerald/amber/sky/rose status

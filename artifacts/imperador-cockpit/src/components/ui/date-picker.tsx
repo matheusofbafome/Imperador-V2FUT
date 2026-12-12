@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Calendar, X } from 'lucide-react';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as SystemCalendar } from '@workspace/imperador-design-system/components/ui/calendar';
+import { MonthPicker as SystemMonthPicker } from '@workspace/imperador-design-system/components/ui/month-picker';
 import { FloatingPopover } from './floating-popover';
 import {
   fieldCls,
@@ -11,14 +12,11 @@ import {
   triggerSize,
   labelCls,
   calPopCls,
-  calHeadCls,
-  calNavCls,
   calActionCls,
-  monthGridCls,
-  monthCellCls,
 } from './picker-styles';
 
 const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const PT_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('pt-BR', { weekday: 'narrow' });
 
 function pad2(n: number) {
   return String(n).padStart(2, '0');
@@ -159,6 +157,9 @@ export function DatePicker({
             closeAndReturnFocus();
           }}
           locale={ptBR}
+          formatters={{
+            formatWeekdayName: (day) => PT_WEEKDAY_FORMATTER.format(day),
+          }}
           weekStartsOn={0}
           className="!bg-transparent !p-0"
         />
@@ -220,16 +221,6 @@ export function MonthPicker({
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
-  const initialYear = useMemo(
-    () => (/^\d{4}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : new Date().getFullYear()),
-    [value],
-  );
-  const [year, setYear] = useState(initialYear);
-
-  useEffect(() => {
-    if (open) setYear(initialYear);
-  }, [open, initialYear]);
-
   const display = formatBrMonth(value);
 
   return (
@@ -280,56 +271,23 @@ export function MonthPicker({
         role="dialog"
         ariaLabel="Selecionar mês"
       >
-        <div className={calHeadCls}>
-          <button
-            type="button"
-            className={calNavCls}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setYear((y) => y - 1);
-            }}
-            aria-label="Ano anterior"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <strong className="text-[13px] font-semibold text-popover-foreground">{year}</strong>
-          <button
-            type="button"
-            className={calNavCls}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setYear((y) => y + 1);
-            }}
-            aria-label="Próximo ano"
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-        <div className={monthGridCls}>
-          {MONTHS_SHORT.map((m, idx) => {
-            const ym = `${year}-${pad2(idx + 1)}`;
-            return (
-              <button
-                key={ym}
-                type="button"
-                className={monthCellCls}
-                data-selected={ym === value}
-                aria-label={`${MONTHS_SHORT[idx]} ${year}`}
-                aria-pressed={ym === value}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onChange(ym);
-                  closeAndReturnFocus();
-                }}
-              >
-                {m}
-              </button>
-            );
-          })}
-        </div>
+        <SystemMonthPicker
+          value={value}
+          locale="pt-BR"
+          labels={{
+            previousYear: 'Ano anterior',
+            nextYear: 'Próximo ano',
+            clear: 'Limpar',
+          }}
+          onChange={(month) => {
+            onChange(month);
+            closeAndReturnFocus();
+          }}
+          onClear={() => {
+            onChange('');
+            closeAndReturnFocus();
+          }}
+        />
       </FloatingPopover>
     </div>
   );
