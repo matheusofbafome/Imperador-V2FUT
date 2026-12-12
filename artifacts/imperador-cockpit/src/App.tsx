@@ -2,32 +2,41 @@ import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
+import { Skeleton } from '@workspace/imperador-design-system/components/ui/skeleton';
 import { Toaster } from '@workspace/imperador-design-system/components/ui/sonner';
 import { TooltipProvider } from '@workspace/imperador-design-system/components/ui/tooltip';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Shell } from '@/components/shell';
 import { V1Provider } from '@/lib/v1-context';
+import { lazyRoute } from '@/lib/route-loaders';
 import NotFound from '@/pages/not-found';
-const Treatments = lazy(() => import('@/pages/treatments'));
-const General = lazy(() => import('@/pages/general'));
+const Treatments = lazyRoute('/tratamento');
+const General = lazyRoute('/geral');
 const ProjectDevelopment = lazy(() => import('@/pages/project-development'));
-const Home = lazy(() => import('@/pages/home'));
-const Projects = lazy(() => import('@/pages/projects'));
-const Tasks = lazy(() => import('@/pages/tasks'));
-const Calendar = lazy(() => import('@/pages/calendar'));
-const Studies = lazy(() => import('@/pages/studies'));
-const Finance = lazy(() => import('@/pages/finance'));
-const Focus = lazy(() => import('@/pages/focus'));
-const Atena = lazy(() => import('@/pages/atena'));
-const Notices = lazy(() => import('@/pages/notices'));
-const ActivityPageView = lazy(() => import('@/pages/activity'));
-const Search = lazy(() => import('@/pages/search'));
-const Settings = lazy(() => import('@/pages/settings'));
+const Home = lazyRoute('/');
+const Projects = lazyRoute('/projetos');
+const Tasks = lazyRoute('/tarefas');
+const Calendar = lazyRoute('/calendario');
+const Studies = lazyRoute('/estudos');
+const Finance = lazyRoute('/financeiro');
+const Focus = lazyRoute('/foco');
+const Atena = lazyRoute('/atena');
+const Notices = lazyRoute('/avisos');
+const ActivityPageView = lazyRoute('/atividade');
+const Search = lazyRoute('/buscar');
+const Settings = lazyRoute('/configuracoes');
 
 function PageFallback() {
   return (
-    <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
-      Carregando…
+    <div role="status" aria-live="polite" aria-label="Carregando" className="grid gap-4 p-1">
+      <Skeleton className="h-8 w-1/3" />
+      <Skeleton className="h-4 w-1/2" />
+      <div className="grid gap-4 md:grid-cols-3">
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+        <Skeleton className="h-28" />
+      </div>
+      <Skeleton className="h-56 w-full" />
     </div>
   );
 }

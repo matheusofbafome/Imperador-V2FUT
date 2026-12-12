@@ -69,6 +69,7 @@ import type { NoticeList, Scope } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { useFocus } from '@/lib/use-focus';
 import { generalNavigation } from '@/lib/general-view';
+import { preloadRoute } from '@/lib/route-loaders';
 import { fmtClock } from '@/lib/v1-api';
 
 const navGroups = [
@@ -488,6 +489,8 @@ export function Shell({ children }: { children: ReactNode }) {
                       <Link
                         key={path}
                         href={href}
+                        onMouseEnter={() => preloadRoute(path)}
+                        onFocus={() => preloadRoute(path)}
                         aria-current={active ? 'page' : undefined}
                         data-active={active}
                         data-testid={`link-nav-${path.replace('/', '') || 'inicio'}`}
