@@ -1,7 +1,4 @@
-import Treatments from '@/pages/treatments';
-import General from '@/pages/general';
-import ProjectDevelopment from '@/pages/project-development';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { Redirect, Route, Switch, useLocation, Router as WouterRouter } from 'wouter';
@@ -11,23 +8,35 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Shell } from '@/components/shell';
 import { V1Provider } from '@/lib/v1-context';
 import NotFound from '@/pages/not-found';
-import Home from '@/pages/home';
-import Projects from '@/pages/projects';
-import Tasks from '@/pages/tasks';
-import Calendar from '@/pages/calendar';
-import Studies from '@/pages/studies';
-import Finance from '@/pages/finance';
-import Focus from '@/pages/focus';
-import Atena from '@/pages/atena';
-import Notices from '@/pages/notices';
-import ActivityPageView from '@/pages/activity';
-import Search from '@/pages/search';
-import Settings from '@/pages/settings';
+const Treatments = lazy(() => import('@/pages/treatments'));
+const General = lazy(() => import('@/pages/general'));
+const ProjectDevelopment = lazy(() => import('@/pages/project-development'));
+const Home = lazy(() => import('@/pages/home'));
+const Projects = lazy(() => import('@/pages/projects'));
+const Tasks = lazy(() => import('@/pages/tasks'));
+const Calendar = lazy(() => import('@/pages/calendar'));
+const Studies = lazy(() => import('@/pages/studies'));
+const Finance = lazy(() => import('@/pages/finance'));
+const Focus = lazy(() => import('@/pages/focus'));
+const Atena = lazy(() => import('@/pages/atena'));
+const Notices = lazy(() => import('@/pages/notices'));
+const ActivityPageView = lazy(() => import('@/pages/activity'));
+const Search = lazy(() => import('@/pages/search'));
+const Settings = lazy(() => import('@/pages/settings'));
+
+function PageFallback() {
+  return (
+    <div role="status" aria-live="polite" className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground">
+      Carregando…
+    </div>
+  );
+}
 
 function Router() {
   return (
     <Shell>
       <RoutedErrorBoundary>
+        <Suspense fallback={<PageFallback />}>
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/geral" component={General} />
@@ -48,6 +57,7 @@ function Router() {
           <Route path="/cockpit/*">{(params) => <Redirect to={`/${params['*'] ?? ''}`} />}</Route>
           <Route component={NotFound} />
         </Switch>
+        </Suspense>
       </RoutedErrorBoundary>
     </Shell>
   );

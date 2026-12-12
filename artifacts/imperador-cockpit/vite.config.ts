@@ -63,6 +63,16 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist/public'),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.match(/[\\/](react|react-dom|wouter|scheduler)[\\/]/)) return 'vendor-react';
+            if (id.includes('@radix-ui')) return 'vendor-radix';
+          }
+        },
+      },
+    },
   },
   server: {
     port,
