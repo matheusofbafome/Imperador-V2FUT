@@ -330,7 +330,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
-  it("executa exclusão permanente individual e esvaziar lixeira somente para proprietário e somente em itens na Lixeira", async () => {
+  it("executa purga seletiva e esvaziar lixeira somente para proprietário e somente em itens na Lixeira", async () => {
     const f = await fixture();
     try {
       const t1 = await f.run({
@@ -388,15 +388,14 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         isCode("FORBIDDEN_ACTION"),
       );
 
-      // Proprietário purga t2 permanentemente
-      const purgeOne = await f.run({
-        type: "portability.purge",
+      // Proprietário purga t2 em lote sem remover t3, que não foi selecionada
+      const purgeSelected = await f.run({
+        type: "portability.purgeAll",
         scope: "pessoal",
-        table: "tasks",
-        id: t2.receipt.entityId,
-        expectedVersion: 2,
+        confirm: "ESVAZIAR_LIXEIRA",
+        items: [{ table: "tasks", id: t2.receipt.entityId }],
       });
-      assert.equal(purgeOne.event.type, "portability.purged");
+      assert.equal(purgeSelected.event.type, "portability.purged_all");
 
       const midTrash = await f.read<TrashPage>({ view: "portabilityTrash" });
       assert.equal(midTrash.items.some((i) => i.id === t2.receipt.entityId), false);

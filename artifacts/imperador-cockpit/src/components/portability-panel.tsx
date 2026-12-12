@@ -4,6 +4,7 @@ import { AlertTriangle, Database, Download, RotateCcw, Trash2, Upload } from "lu
 import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
 import { Button } from "@workspace/imperador-design-system/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/imperador-design-system/components/ui/card";
+import { Checkbox as DesignSystemCheckbox } from "@workspace/imperador-design-system/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -62,6 +63,8 @@ const names: Record<string, string> = {
   finance_obligations: "Obrigações",
 };
 const name = (table: string) => names[table] ?? table.replaceAll("_", " ");
+const trashItemKey = (item: Pick<TrashItem, "table" | "id">) => `${item.table}:${item.id}`;
+const MAX_PURGE_ITEMS = 500;
 
 export function PortabilityPanel() {
   const { scope, session, toast } = useV1();
@@ -75,6 +78,9 @@ export function PortabilityPanel() {
   const [purgeTarget, setPurgeTarget] = useState<TrashItem | null>(null);
   const [purgeAllOpen, setPurgeAllOpen] = useState(false);
   const [purgeAllConfirmed, setPurgeAllConfirmed] = useState(false);
+  const [selectedTrashItems, setSelectedTrashItems] = useState<TrashItem[]>([]);
+  const [purgeSelectedOpen, setPurgeSelectedOpen] = useState(false);
+  const [purgeSelectedConfirmed, setPurgeSelectedConfirmed] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -96,6 +102,9 @@ export function PortabilityPanel() {
     setPurgeTarget(null);
     setPurgeAllOpen(false);
     setPurgeAllConfirmed(false);
+    setSelectedTrashItems([]);
+    setPurgeSelectedOpen(false);
+    setPurgeSelectedConfirmed(false);
     setPreview(null);
     setRestore(null);
     setConfirmed(false);
@@ -205,6 +214,9 @@ export function PortabilityPanel() {
       });
       await qc.invalidateQueries({ queryKey: ["v1"] });
       if (currentScope.current === s) {
+        setSelectedTrashItems((current) =>
+          current.filter((item) => trashItemKey(item) !== trashItemKey(restore.item)),
+        );
         setRestore(null);
         toast("Registro restaurado e vínculos verificados.");
       }
@@ -229,6 +241,9 @@ export function PortabilityPanel() {
       await qc.invalidateQueries({ queryKey: ["v1"] });
       if (currentScope.current === s) {
         if (restore?.item.id === purgeTarget.id) setRestore(null);
+        setSelectedTrashItems((current) =>
+          current.filter((item) => trashItemKey(item) !== trashItemKey(purgeTarget)),
+        );
         setPurgeTarget(null);
         toast("Registro excluído permanentemente da lixeira.");
       }
@@ -250,10 +265,57 @@ export function PortabilityPanel() {
         setRestore(null);
         setPurgeAllOpen(false);
         setPurgeAllConfirmed(false);
+        setSelectedTrashItems([]);
         setOffset(0);
         toast("Lixeira esvaziada permanentemente.");
       }
     });
+
+  const purgeSelectedItems = () =>
+    work(async (s) => {
+      const items = selectedTrashItems.map(({ table, id }) => ({ table, id }));
+      if (!items.length || items.length > MAX_PURGE_ITEMS) return;
+      await request(`/api/v1/portability/purge-all?scope=${s}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrfToken,
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({ confirm: "ESVAZIAR_LIXEIRA", items }),
+      });
+      await qc.invalidateQueries({ queryKey: ["v1"] });
+      if (currentScope.current === s) {
+        setRestore(null);
+        setSelectedTrashItems([]);
+        setPurgeSelectedOpen(false);
+        setPurgeSelectedConfirmed(false);
+        setOffset(0);
+        toast(`${items.length} ${items.length === 1 ? "registro excluído" : "registros excluídos"} permanentemente.`);
+      }
+    });
+
+  const visibleTrashItems = trash.data?.items ?? [];
+  const selectedTrashItemKeys = new Set(selectedTrashItems.map(trashItemKey));
+  const allVisibleTrashItemsSelected =
+    visibleTrashItems.length > 0 &&
+    visibleTrashItems.every((item) => selectedTrashItemKeys.has(trashItemKey(item)));
+  const additionalVisibleSelectionCount = visibleTrashItems.filter(
+    (item) => !selectedTrashItemKeys.has(trashItemKey(item)),
+  ).length;
+  const canSelectAllVisible =
+    selectedTrashItems.length + additionalVisibleSelectionCount <= MAX_PURGE_ITEMS;
+  const toggleTrashItem = (item: TrashItem, checked: boolean) => {
+    const key = trashItemKey(item);
+    setSelectedTrashItems((current) => {
+      if (checked) {
+        if (current.some((selected) => trashItemKey(selected) === key)) return current;
+        if (current.length >= MAX_PURGE_ITEMS) return current;
+        return [...current, item];
+      }
+      return current.filter((selected) => trashItemKey(selected) !== key);
+    });
+  };
 
   return (
     <Card className="min-w-0 border-border bg-card" data-testid="panel-portability">
@@ -491,18 +553,95 @@ export function PortabilityPanel() {
             </p>
           ) : (
             <>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-10"
+                    disabled={busy || (!allVisibleTrashItemsSelected && !canSelectAllVisible)}
+                    onClick={() => {
+                      if (allVisibleTrashItemsSelected) {
+                        const visibleKeys = new Set(visibleTrashItems.map(trashItemKey));
+                        setSelectedTrashItems((current) =>
+                          current.filter((item) => !visibleKeys.has(trashItemKey(item))),
+                        );
+                      } else {
+                        setSelectedTrashItems((current) => {
+                          const currentKeys = new Set(current.map(trashItemKey));
+                          return [
+                            ...current,
+                            ...visibleTrashItems.filter((item) => !currentKeys.has(trashItemKey(item))),
+                          ];
+                        });
+                      }
+                    }}
+                    data-testid="button-toggle-visible-trash-selection"
+                  >
+                    {allVisibleTrashItemsSelected
+                      ? "Desmarcar visíveis"
+                      : "Selecionar todos visíveis"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground" aria-live="polite">
+                    {selectedTrashItems.length} selecionado(s) · máximo de {MAX_PURGE_ITEMS} por lote
+                  </span>
+                </div>
+                {selectedTrashItems.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="min-h-10"
+                    disabled={busy}
+                    onClick={() => {
+                      setPurgeSelectedConfirmed(false);
+                      setPurgeSelectedOpen(true);
+                    }}
+                    data-testid="button-purge-selected-trash"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Excluir selecionados ({selectedTrashItems.length})
+                  </Button>
+                ) : null}
+              </div>
               <div className="grid gap-2">
                 {trash.data.items.map((item) => (
                   <div
                     key={`${item.table}:${item.id}`}
                     className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="text-xs font-semibold text-foreground break-words">
-                        {item.title}
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <div
+                        className="flex min-h-10 min-w-10 shrink-0 cursor-pointer items-center justify-center"
+                        onClick={(event) => {
+                          if (event.target === event.currentTarget) {
+                            toggleTrashItem(
+                              item,
+                              !selectedTrashItemKeys.has(trashItemKey(item)),
+                            );
+                          }
+                        }}
+                      >
+                        <DesignSystemCheckbox
+                          checked={selectedTrashItemKeys.has(trashItemKey(item))}
+                          disabled={
+                            busy ||
+                            (!selectedTrashItemKeys.has(trashItemKey(item)) &&
+                              selectedTrashItems.length >= MAX_PURGE_ITEMS)
+                          }
+                          aria-label={`Selecionar ${item.title} para exclusão definitiva`}
+                          onCheckedChange={(checked) => toggleTrashItem(item, checked === true)}
+                          data-testid={`checkbox-trash-${item.id}`}
+                        />
                       </div>
-                      <div className="font-mono text-[11px] text-muted-foreground">
-                        {name(item.table)} · excluído {fmtDateTime(item.deletedAt)}
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="text-xs font-semibold text-foreground break-words">
+                          {item.title}
+                        </div>
+                        <div className="font-mono text-[11px] text-muted-foreground">
+                          {name(item.table)} · excluído {fmtDateTime(item.deletedAt)}
+                        </div>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -671,6 +810,61 @@ export function PortabilityPanel() {
             >
               <Trash2 className="h-3.5 w-3.5" />
               Confirmar exclusão definitiva
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={purgeSelectedOpen}
+        onOpenChange={(open) => !open && !busy && setPurgeSelectedOpen(false)}
+      >
+        <DialogContent className="sm:max-w-md" data-testid="dialog-confirm-purge-selected">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Excluir itens selecionados
+            </DialogTitle>
+            <DialogDescription>
+              {selectedTrashItems.length}{" "}
+              {selectedTrashItems.length === 1 ? "registro selecionado" : "registros selecionados"}{" "}
+              na lixeira do âmbito {scope === "pessoal" ? "Pessoal" : "Profissional"} serão
+              removidos definitivamente. Dependências já na Lixeira podem ser removidas junto com
+              eles; registros ativos e financeiros permanecem protegidos.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <Alert variant="destructive">
+              <AlertDescription className="text-xs">
+                Esta ação é irreversível. Os itens excluídos não poderão ser restaurados.
+              </AlertDescription>
+            </Alert>
+            <Checkbox
+              label="Confirmo que quero apagar definitivamente os itens selecionados."
+              checked={purgeSelectedConfirmed}
+              onChange={setPurgeSelectedConfirmed}
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setPurgeSelectedOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={busy || !purgeSelectedConfirmed || selectedTrashItems.length === 0}
+              onClick={() => void purgeSelectedItems()}
+              data-testid="button-confirm-purge-selected"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Confirmar exclusão
             </Button>
           </DialogFooter>
         </DialogContent>
