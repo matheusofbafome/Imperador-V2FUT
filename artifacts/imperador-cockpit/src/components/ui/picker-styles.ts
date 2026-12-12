@@ -21,11 +21,6 @@ export const optCls =
 export const calHeadCls = 'mb-2.5 flex items-center justify-between';
 export const calNavCls =
   'grid size-7 place-items-center rounded-md border border-border bg-muted text-foreground transition-colors hover:border-ring/50 hover:bg-accent';
-export const calWkCls = 'mb-1 grid grid-cols-7 gap-0.5 text-center font-mono text-[10px] text-muted-foreground';
-export const calDaysCls = 'grid grid-cols-7 gap-0.5';
-export const calDayCls =
-  'h-8 rounded-md border border-transparent bg-transparent font-mono text-xs text-popover-foreground transition-colors hover:bg-accent hover:text-accent-foreground data-[muted=true]:text-muted-foreground/55 data-[today=true]:border-primary/55 data-[today=true]:text-primary data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:font-semibold data-[selected=true]:text-primary-foreground';
-export const calFootCls = 'mt-2.5 flex justify-between gap-1.5 border-t border-border pt-2';
 export const calActionCls =
   'h-7 rounded-md border border-border bg-muted px-2.5 text-[11.5px] font-medium text-foreground hover:border-primary hover:text-primary';
 export const monthGridCls = 'grid grid-cols-3 gap-1.5';

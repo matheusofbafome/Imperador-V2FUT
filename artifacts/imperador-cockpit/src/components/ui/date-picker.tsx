@@ -1,19 +1,45 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ptBR } from 'date-fns/locale';
+import { Calendar as SystemCalendar } from '@workspace/imperador-design-system/components/ui/calendar';
 import { FloatingPopover } from './floating-popover';
 import {
-  fieldCls, leadIconCls, clearCls, triggerCls, triggerSize, labelCls, calPopCls, calHeadCls, calNavCls, calWkCls, calDaysCls, calDayCls, calFootCls, calActionCls, monthGridCls, monthCellCls,
+  fieldCls,
+  leadIconCls,
+  clearCls,
+  triggerCls,
+  triggerSize,
+  labelCls,
+  calPopCls,
+  calHeadCls,
+  calNavCls,
+  calActionCls,
+  monthGridCls,
+  monthCellCls,
 } from './picker-styles';
 
-const MONTHS = [
-  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
-];
 const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
-const WEEKDAYS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
 function pad2(n: number) {
   return String(n).padStart(2, '0');
+}
+
+function parseIsoDate(iso: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
+  const [year, month, day] = iso.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined;
+  }
+  return date;
+}
+
+function formatIsoDate(date: Date) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
 function formatBrDate(iso: string) {
@@ -63,53 +89,13 @@ export function DatePicker({
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
 
-  const initial = useMemo(() => {
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-      const [y, m] = value.split('-').map(Number);
-      return { year: y, month: m - 1 };
-    }
-    const now = new Date();
-    return { year: now.getFullYear(), month: now.getMonth() };
-  }, [value]);
-
-  const [viewYear, setViewYear] = useState(initial.year);
-  const [viewMonth, setViewMonth] = useState(initial.month);
+  const selectedDate = useMemo(() => parseIsoDate(value), [value]);
+  const initialMonth = useMemo(() => selectedDate ?? new Date(), [selectedDate]);
+  const [viewMonth, setViewMonth] = useState(initialMonth);
 
   useEffect(() => {
-    if (open) {
-      setViewYear(initial.year);
-      setViewMonth(initial.month);
-    }
-  }, [open, initial.year, initial.month]);
-
-  const cells = useMemo(() => {
-    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const prevDays = new Date(viewYear, viewMonth, 0).getDate();
-    const list: Array<{ iso: string; day: number; muted: boolean }> = [];
-    for (let i = firstDow - 1; i >= 0; i--) {
-      const d = prevDays - i;
-      const pm = viewMonth === 0 ? 11 : viewMonth - 1;
-      const py = viewMonth === 0 ? viewYear - 1 : viewYear;
-      list.push({ iso: `${py}-${pad2(pm + 1)}-${pad2(d)}`, day: d, muted: true });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      list.push({ iso: `${viewYear}-${pad2(viewMonth + 1)}-${pad2(d)}`, day: d, muted: false });
-    }
-    const rem = 42 - list.length;
-    for (let d = 1; d <= rem; d++) {
-      const nm = viewMonth === 11 ? 0 : viewMonth + 1;
-      const ny = viewMonth === 11 ? viewYear + 1 : viewYear;
-      list.push({ iso: `${ny}-${pad2(nm + 1)}-${pad2(d)}`, day: d, muted: true });
-    }
-    return list;
-  }, [viewYear, viewMonth]);
-
-  const shiftMonth = (delta: number) => {
-    const dt = new Date(viewYear, viewMonth + delta, 1);
-    setViewYear(dt.getFullYear());
-    setViewMonth(dt.getMonth());
-  };
+    if (open) setViewMonth(initialMonth);
+  }, [open, initialMonth]);
 
   const today = todayIso();
   const display = formatBrDate(value);
@@ -162,60 +148,21 @@ export function DatePicker({
         role="dialog"
         ariaLabel="Selecionar data"
       >
-        <div className={calHeadCls}>
-          <button
-            type="button"
-            className={calNavCls}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              shiftMonth(-1);
-            }}
-            aria-label="Mês anterior"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <strong className="text-[13px] font-semibold text-popover-foreground">{MONTHS[viewMonth]} {viewYear}</strong>
-          <button
-            type="button"
-            className={calNavCls}
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              shiftMonth(1);
-            }}
-            aria-label="Próximo mês"
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-        <div className={calWkCls}>
-          {WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}
-        </div>
-        <div className={calDaysCls}>
-          {cells.map((c) => (
-            <button
-              key={c.iso}
-              type="button"
-              className={calDayCls}
-              data-muted={c.muted}
-              data-today={c.iso === today && c.iso !== value}
-              data-selected={c.iso === value}
-              aria-label={new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date(`${c.iso}T12:00:00`))}
-              aria-current={c.iso === today ? 'date' : undefined}
-              aria-pressed={c.iso === value}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                onChange(c.iso);
-                closeAndReturnFocus();
-              }}
-            >
-              {c.day}
-            </button>
-          ))}
-        </div>
-        <div className={calFootCls}>
+        <SystemCalendar
+          mode="single"
+          selected={selectedDate}
+          month={viewMonth}
+          onMonthChange={setViewMonth}
+          onSelect={(date) => {
+            if (!date) return;
+            onChange(formatIsoDate(date));
+            closeAndReturnFocus();
+          }}
+          locale={ptBR}
+          weekStartsOn={0}
+          className="!bg-transparent !p-0"
+        />
+        <div className="mt-2.5 flex justify-between gap-1.5 border-t border-border pt-2">
           <button
             type="button"
             className={calActionCls}
@@ -273,7 +220,15 @@ export function MonthPicker({
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
-  const [year, setYear] = useState(() => (/^\d{4}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : new Date().getFullYear()));
+  const initialYear = useMemo(
+    () => (/^\d{4}-\d{2}$/.test(value) ? Number(value.slice(0, 4)) : new Date().getFullYear()),
+    [value],
+  );
+  const [year, setYear] = useState(initialYear);
+
+  useEffect(() => {
+    if (open) setYear(initialYear);
+  }, [open, initialYear]);
 
   const display = formatBrMonth(value);
 
