@@ -27,6 +27,191 @@ const Search = lazyRoute('/buscar');
 const Settings = lazyRoute('/configuracoes');
 
 function PageFallback() {
+  const [location] = useLocation();
+  const path = location.split('?')[0];
+
+  if (path === '/') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Início"
+        className="space-y-6 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-9 w-40" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="grid gap-3 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-7 w-20" />
+              <Skeleton className="h-3 w-36 max-w-full" />
+            </div>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="min-w-0 space-y-6">
+            <Skeleton className="h-44 w-full rounded-xl" />
+            <div className="grid gap-3 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-5 w-40" />
+              {Array.from({ length: 4 }, (_, index) => (
+                <Skeleton key={index} className="h-12 w-full" />
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-4">
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-36 w-full rounded-xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (path === '/tarefas') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Tarefas"
+        className="space-y-5 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-36" />
+            <Skeleton className="h-8 w-44" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-9 w-36" />
+            <Skeleton className="h-9 w-28" />
+          </div>
+        </div>
+
+        <div className="inline-flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1">
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-8 w-36" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-9 min-w-[180px] flex-1" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-32" />
+        </div>
+
+        <div className="flex flex-wrap gap-1 rounded-lg border border-border bg-muted/40 p-1">
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-7 w-20" />
+          ))}
+        </div>
+
+        <div className="grid gap-2">
+          {Array.from({ length: 6 }, (_, index) => (
+            <div key={index} className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+              <Skeleton className="h-4 w-4 shrink-0 rounded-sm" />
+              <div className="grid min-w-0 flex-1 gap-2">
+                <Skeleton className="h-4 w-2/3 max-w-72" />
+                <Skeleton className="h-3 w-1/2 max-w-56" />
+              </div>
+              <Skeleton className="hidden h-6 w-20 sm:block" />
+              <Skeleton className="hidden h-6 w-24 sm:block" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (path === '/financeiro') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Financeiro"
+        className="space-y-5 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-44" />
+            <Skeleton className="h-8 w-52" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-9 w-24" />
+            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-9 w-32" />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+          <div className="grid w-36 gap-2">
+            <Skeleton className="h-3 w-24" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <div className="grid w-52 gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+          <Skeleton className="mb-1.5 h-4 min-w-[220px] flex-1" />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="grid gap-3 rounded-xl border border-border bg-card p-4">
+              <Skeleton className="h-3 w-28" />
+              <Skeleton className="h-7 w-32 max-w-full" />
+              <Skeleton className="h-3 w-36 max-w-full" />
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1">
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-40" />
+          <Skeleton className="h-8 w-32" />
+          <Skeleton className="h-8 w-28" />
+        </div>
+
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+          <div className="grid min-w-0 gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-8 w-48" />
+            </div>
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="flex items-center gap-3 rounded-xl border border-border bg-card p-4">
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <Skeleton className="h-4 w-2/3 max-w-72" />
+                  <Skeleton className="h-3 w-1/2 max-w-56" />
+                </div>
+                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-5 w-20" />
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-4">
+            <Skeleton className="h-48 w-full rounded-xl" />
+            <Skeleton className="h-40 w-full rounded-xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div role="status" aria-live="polite" aria-label="Carregando" className="grid gap-4 p-1">
       <Skeleton className="h-8 w-1/3" />
