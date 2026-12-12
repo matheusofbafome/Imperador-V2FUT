@@ -162,7 +162,7 @@ const commandFields: Record<string, readonly string[]> = {
     'dependencyIds',
   ],
   'task.update': ['taskId', 'expectedVersion', 'title'],
-  'task.delete': ['taskId', 'expectedVersion'],
+  'task.delete': ['taskId', 'expectedVersion', 'cascade'],
   'task.reopen': ['taskId', 'expectedVersion'],
   'task.reorder': ['taskId', 'expectedVersion', 'position'],
   'task.move': ['taskId', 'expectedVersion', 'projectId', 'position'],
@@ -229,6 +229,8 @@ function parseCommandInner(
           ? ['kind', 'note']
           : type === 'task.progress'
             ? ['resolveChecklist']
+          : type === 'task.delete'
+            ? ['cascade']
           : type === 'task.create'
             ? [
                 'projectId',
@@ -250,6 +252,7 @@ function parseCommandInner(
     type !== 'task.create' &&
     type !== 'project.create' &&
     type !== 'task.progress' &&
+    type !== 'task.delete' &&
     optional.length &&
     !optional.some((key) => Object.hasOwn(command, key))
   )
@@ -284,6 +287,10 @@ function parseCommandInner(
     } else if (key === 'inbox') {
       if (typeof value !== 'boolean')
         throw new DomainError('VALIDATION_ERROR', 'Entrada deve ser verdadeiro ou falso.', { field: key, retryable: false });
+      parsed[key] = value;
+    } else if (key === 'cascade') {
+      if (typeof value !== 'boolean')
+        throw new DomainError('VALIDATION_ERROR', 'Cascata deve ser verdadeiro ou falso.', { field: key, retryable: false });
       parsed[key] = value;
     } else if (key === 'dueDate' || key === 'externalDueDate' || key === 'plannedDate')
       parsed[key] = parseCivilDate(value, key);

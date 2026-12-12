@@ -1,15 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Database, Download, RotateCcw, Upload } from "lucide-react";
+import { AlertTriangle, Database, Download, RotateCcw, Trash2, Upload } from "lucide-react";
 import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
 import { Button } from "@workspace/imperador-design-system/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@workspace/imperador-design-system/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@workspace/imperador-design-system/components/ui/dialog";
 import { Separator } from "@workspace/imperador-design-system/components/ui/separator";
 import {
   EXPORT_MODULES,
   type ExportFile,
   type ExportModule,
   type PortabilityPreview,
+  type TrashItem,
   type TrashPage,
   type TrashRestorePreview,
 } from "@imperador/contracts";
@@ -63,6 +72,9 @@ export function PortabilityPanel() {
   const [filename, setFilename] = useState("");
   const [preview, setPreview] = useState<PortabilityPreview | null>(null);
   const [restore, setRestore] = useState<TrashRestorePreview | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<TrashItem | null>(null);
+  const [purgeAllOpen, setPurgeAllOpen] = useState(false);
+  const [purgeAllConfirmed, setPurgeAllConfirmed] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -81,6 +93,9 @@ export function PortabilityPanel() {
     setExported(null);
     setFile(null);
     setFilename("");
+    setPurgeTarget(null);
+    setPurgeAllOpen(false);
+    setPurgeAllConfirmed(false);
     setPreview(null);
     setRestore(null);
     setConfirmed(false);
@@ -192,6 +207,51 @@ export function PortabilityPanel() {
       if (currentScope.current === s) {
         setRestore(null);
         toast("Registro restaurado e vínculos verificados.");
+      }
+    });
+
+  const purgeItem = () =>
+    work(async (s) => {
+      if (!purgeTarget) return;
+      await request(`/api/v1/portability/purge?scope=${s}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrfToken,
+          "Idempotency-Key": crypto.randomUUID(),
+          "If-Match": `"${purgeTarget.version}"`,
+        },
+        body: JSON.stringify({
+          table: purgeTarget.table,
+          id: purgeTarget.id,
+        }),
+      });
+      await qc.invalidateQueries({ queryKey: ["v1"] });
+      if (currentScope.current === s) {
+        if (restore?.item.id === purgeTarget.id) setRestore(null);
+        setPurgeTarget(null);
+        toast("Registro excluído permanentemente da lixeira.");
+      }
+    });
+
+  const purgeAllItems = () =>
+    work(async (s) => {
+      await request(`/api/v1/portability/purge-all?scope=${s}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": session.csrfToken,
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({ confirm: "ESVAZIAR_LIXEIRA" }),
+      });
+      await qc.invalidateQueries({ queryKey: ["v1"] });
+      if (currentScope.current === s) {
+        setRestore(null);
+        setPurgeAllOpen(false);
+        setPurgeAllConfirmed(false);
+        setOffset(0);
+        toast("Lixeira esvaziada permanentemente.");
       }
     });
 
@@ -394,12 +454,31 @@ export function PortabilityPanel() {
         <Separator />
 
         <div className="space-y-3">
-          <div>
-            <h4 className="text-sm font-semibold text-foreground">Lixeira</h4>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              A restauração recupera o mesmo registro. Dependências excluídas precisam ser
-              restauradas primeiro.
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-foreground">Lixeira</h4>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Restaure registros excluídos ou remova-os permanentemente. A exclusão definitiva é
+                irreversível.
+              </p>
+            </div>
+            {trash.data?.total ? (
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                className="h-8 shrink-0"
+                disabled={busy}
+                onClick={() => {
+                  setPurgeAllConfirmed(false);
+                  setPurgeAllOpen(true);
+                }}
+                data-testid="button-empty-trash"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Esvaziar lixeira ({trash.data.total})
+              </Button>
+            ) : null}
           </div>
 
           {trash.isError ? (
@@ -426,18 +505,32 @@ export function PortabilityPanel() {
                         {name(item.table)} · excluído {fmtDateTime(item.deletedAt)}
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-8 shrink-0"
-                      disabled={busy}
-                      onClick={() => void previewRestore(item.table, item.id)}
-                      data-testid={`button-restore-${item.id}`}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Conferir restauração
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 shrink-0"
+                        disabled={busy}
+                        onClick={() => void previewRestore(item.table, item.id)}
+                        data-testid={`button-restore-${item.id}`}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Conferir restauração
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={busy}
+                        onClick={() => setPurgeTarget(item)}
+                        data-testid={`button-purge-${item.id}`}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Excluir permanentemente
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -530,6 +623,111 @@ export function PortabilityPanel() {
           ) : null}
         </div>
       </CardContent>
+
+      <Dialog
+        open={Boolean(purgeTarget)}
+        onOpenChange={(open) => !open && !busy && setPurgeTarget(null)}
+      >
+        <DialogContent className="sm:max-w-md" data-testid="dialog-confirm-purge">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Excluir permanentemente
+            </DialogTitle>
+            <DialogDescription>
+              Esta ação remove o registro definitivamente do banco de dados e não pode ser
+              desfeita.
+            </DialogDescription>
+          </DialogHeader>
+          {purgeTarget ? (
+            <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+              <p className="font-semibold text-foreground break-words">{purgeTarget.title}</p>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                {name(purgeTarget.table)} · excluído {fmtDateTime(purgeTarget.deletedAt)}
+              </p>
+              <p className="text-muted-foreground">
+                Vínculos dependentes já na lixeira serão limpos na mesma transação. Registros
+                ativos e financeiros permanecem protegidos.
+              </p>
+            </div>
+          ) : null}
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setPurgeTarget(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={busy}
+              onClick={() => void purgeItem()}
+              data-testid="button-confirm-purge"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Confirmar exclusão definitiva
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={purgeAllOpen}
+        onOpenChange={(open) => !open && !busy && setPurgeAllOpen(false)}
+      >
+        <DialogContent className="sm:max-w-md" data-testid="dialog-confirm-empty-trash">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Esvaziar lixeira
+            </DialogTitle>
+            <DialogDescription>
+              Todos os {trash.data?.total ?? 0} registros na lixeira do âmbito{" "}
+              {scope === "pessoal" ? "Pessoal" : "Profissional"} serão removidos definitivamente.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <Alert variant="destructive">
+              <AlertDescription className="text-xs">
+                Esta ação é irreversível. Depois de esvaziar a lixeira, nenhum destes registros
+                poderá ser restaurado.
+              </AlertDescription>
+            </Alert>
+            <Checkbox
+              label="Confirmo que quero apagar definitivamente todos os itens desta lixeira."
+              checked={purgeAllConfirmed}
+              onChange={setPurgeAllConfirmed}
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setPurgeAllOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              disabled={busy || !purgeAllConfirmed}
+              onClick={() => void purgeAllItems()}
+              data-testid="button-confirm-empty-trash"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Esvaziar definitivamente
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

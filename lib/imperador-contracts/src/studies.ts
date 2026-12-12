@@ -531,7 +531,15 @@ export type StudiesCommand =
   | (Base & StudyCurriculumInput & { type: 'studyCurriculum.create' })
   | (Version & { type: 'studyCurriculum.update'; title: string; projectId: string | null })
   | (Version & {
-      type: 'studyCurriculum.archive' | 'studyCurriculum.restore' | 'studyCurriculum.delete';
+      type: 'studyCurriculum.archive' | 'studyCurriculum.restore';
+    })
+  | (Version & {
+      type: 'studyCurriculum.delete';
+      cascade?: boolean;
+    })
+  | (Version & {
+      type: 'studyActivity.delete';
+      cascade?: boolean;
     })
   | (Base &
       StudyContentRequest & {
@@ -647,6 +655,7 @@ export type StudiesEvent =
   | 'studyCurriculum.undone'
   | 'studyActivity.reported'
   | 'studyActivity.scheduled'
+  | 'studyActivity.deleted'
   | 'studySession.started'
   | 'studySession.recorded'
   | 'studySession.heartbeat'

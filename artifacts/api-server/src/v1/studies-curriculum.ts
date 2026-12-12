@@ -1257,6 +1257,79 @@ export async function executeCurriculum(
       after: { ...after, restored },
     };
   }
+  if (command.type === 'studyActivity.delete') {
+    const c = command;
+    const act = await studyLoad(tx, owner, 'study_activities', c.id, c.expectedVersion);
+    const currId = String(act.curriculum_id ?? '');
+    if (currId) await noActiveSession(tx, owner, currId);
+    const soleBlocks = (
+      await tx.query<{ id: string; task_id: string | null }>(
+        `SELECT b.id, b.task_id FROM study_blocks b
+         WHERE b.owner_id=$1 AND b.scope='pessoal' AND b.deleted_at IS NULL
+           AND EXISTS(SELECT 1 FROM study_block_activities a WHERE a.owner_id=$1 AND a.block_id=b.id AND a.activity_id=$2)
+           AND NOT EXISTS(SELECT 1 FROM study_block_activities a WHERE a.owner_id=$1 AND a.block_id=b.id AND a.activity_id<>$2)`,
+        [owner, act.id],
+      )
+    ).rows;
+    const sharedBlocks = (
+      await tx.query<{ id: string }>(
+        `SELECT b.id FROM study_blocks b
+         WHERE b.owner_id=$1 AND b.scope='pessoal' AND b.deleted_at IS NULL
+           AND EXISTS(SELECT 1 FROM study_block_activities a WHERE a.owner_id=$1 AND a.block_id=b.id AND a.activity_id=$2)
+           AND EXISTS(SELECT 1 FROM study_block_activities a WHERE a.owner_id=$1 AND a.block_id=b.id AND a.activity_id<>$2)`,
+        [owner, act.id],
+      )
+    ).rows;
+    const linkedReviews = (
+      await tx.query<{ id: string }>(
+        "SELECT id FROM study_reviews WHERE owner_id=$1 AND scope='pessoal' AND deleted_at IS NULL AND data->>'activityId'=$2",
+        [owner, act.id],
+      )
+    ).rows;
+    if (!c.cascade && (soleBlocks.length || sharedBlocks.length || linkedReviews.length)) {
+      failStudy(
+        'DEPENDENCY_CONFLICT',
+        'Esta aula possui blocos planejados ou cartões de revisão vinculados. Confirme a exclusão em cascata para remover os vínculos juntos.',
+      );
+    }
+    const isoNow = now.toISOString();
+    await tx.query(
+      "DELETE FROM study_block_activities WHERE owner_id=$1 AND scope='pessoal' AND activity_id=$2",
+      [owner, act.id],
+    );
+    if (soleBlocks.length) {
+      const blockIds = soleBlocks.map((b) => b.id);
+      await tx.query(
+        "UPDATE study_blocks SET deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND id=ANY($2::uuid[]) AND deleted_at IS NULL",
+        [owner, blockIds, isoNow],
+      );
+      const taskIds = soleBlocks.map((b) => b.task_id).filter((t): t is string => Boolean(t));
+      if (taskIds.length) {
+        await tx.query(
+          "DELETE FROM task_dependencies WHERE owner_id=$1 AND scope='pessoal' AND (task_id=ANY($2::uuid[]) OR depends_on_id=ANY($2::uuid[]))",
+          [owner, taskIds],
+        );
+        await tx.query(
+          "UPDATE tasks SET parent_task_id=NULL,deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND id=ANY($2::uuid[]) AND deleted_at IS NULL",
+          [owner, taskIds, isoNow],
+        );
+      }
+    }
+    if (linkedReviews.length) {
+      await tx.query(
+        "UPDATE study_reviews SET deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND id=ANY($2::uuid[]) AND deleted_at IS NULL",
+        [owner, linkedReviews.map((r) => r.id), isoNow],
+      );
+    }
+    const after = await studySave(tx, owner, 'study_activities', act, act.data, { deleted_at: isoNow }, now);
+    return {
+      entityId: act.id,
+      projectId: null,
+      eventType: 'studyActivity.deleted' as StudiesEvent,
+      before: studyEntity(act),
+      after: studyEntity(after),
+    };
+  }
   const c = command as Extract<
       StudiesCommand,
       {
@@ -1292,11 +1365,48 @@ export async function executeCurriculum(
         [owner, row.id],
       )
     ).rows;
-    if (used.length)
+    if (used.length && !(c as { cascade?: boolean }).cascade)
       failStudy(
         'DEPENDENCY_CONFLICT',
         'Arquive o currículo para preservar atividades e histórico.',
       );
+    if ((c as { cascade?: boolean }).cascade) {
+      const isoNow = now.toISOString();
+      const taskIds = (
+        await tx.query<{ task_id: string }>(
+          "SELECT DISTINCT task_id FROM study_blocks WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND task_id IS NOT NULL AND deleted_at IS NULL",
+          [owner, row.id],
+        )
+      ).rows.map((r) => r.task_id);
+      if (taskIds.length) {
+        await tx.query(
+          "DELETE FROM task_dependencies WHERE owner_id=$1 AND scope='pessoal' AND (task_id=ANY($2::uuid[]) OR depends_on_id=ANY($2::uuid[]))",
+          [owner, taskIds],
+        );
+        await tx.query(
+          "UPDATE tasks SET parent_task_id=NULL,deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND id=ANY($2::uuid[]) AND deleted_at IS NULL",
+          [owner, taskIds, isoNow],
+        );
+      }
+      await tx.query(
+        `UPDATE study_reviews SET deleted_at=$3,updated_at=$3,version=version+1
+         WHERE owner_id=$1 AND scope='pessoal' AND deleted_at IS NULL
+           AND data->>'activityId' IN (SELECT id::text FROM study_activities WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND deleted_at IS NULL)`,
+        [owner, row.id, isoNow],
+      );
+      await tx.query(
+        "UPDATE study_evaluations SET deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND deleted_at IS NULL",
+        [owner, row.id, isoNow],
+      );
+      await tx.query(
+        "UPDATE study_blocks SET deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND deleted_at IS NULL",
+        [owner, row.id, isoNow],
+      );
+      await tx.query(
+        "UPDATE study_activities SET deleted_at=$3,updated_at=$3,version=version+1 WHERE owner_id=$1 AND scope='pessoal' AND curriculum_id=$2 AND deleted_at IS NULL",
+        [owner, row.id, isoNow],
+      );
+    }
     columns.deleted_at = now.toISOString();
     eventType = 'studyCurriculum.deleted';
   }

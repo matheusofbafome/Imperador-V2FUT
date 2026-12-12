@@ -3,6 +3,7 @@ import { Link, useLocation } from 'wouter';
 import {
   AlertTriangle,
   Archive,
+  ArchiveRestore,
   BookOpen,
   Brain,
   CalendarDays,
@@ -21,6 +22,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Timer,
+  Trash2,
 } from 'lucide-react';
 import {
   Alert,
@@ -59,6 +61,7 @@ import type {
 } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { useStudyCollection } from '@/lib/use-study-collection';
+import { DeletionImpactDialog } from '@/components/deletion-impact-dialog';
 import { StudyActivityResult, type StudyResultTarget } from '@/components/study-activity-result';
 import { StudyEvaluations } from '@/components/study-evaluations';
 import { AdvancedStudiesPanel } from '@/components/advanced-studies-panel';
@@ -131,6 +134,13 @@ function StudiesInner() {
   const [tab, setTab] = useState<Tab>('schedules');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState('');
   const [selectedCurriculumId, setSelectedCurriculumId] = useState<string | null>(null);
+  const [showArchivedSubjects, setShowArchivedSubjects] = useState(false);
+  const [showArchivedCurricula, setShowArchivedCurricula] = useState(false);
+  const [showArchivedReviews, setShowArchivedReviews] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    entity: 'subject' | 'curriculum' | 'studyActivity';
+    id: string;
+  } | null>(null);
   const [formErrors, setFormErrors] = useState<Partial<Record<StudyForm, string>>>({});
   const clearFormError = (key: StudyForm) => setFormErrors((errors) => ({ ...errors, [key]: '' }));
   const formErrorHandler = (key: StudyForm) => (error: unknown) => setFormErrors((errors) => ({ ...errors, [key]: messageOf(error) }));
@@ -138,20 +148,28 @@ function StudiesInner() {
   // Read every page before displaying totals or resolving relationships.
   const ov = useV1Query<StudyOverview>(`/api/v1/study/overview?scope=${scope}`);
   const subjects = useStudyCollection<StudySubject>(`/api/v1/study-subjects?scope=${scope}`);
-  const curricula = useStudyCollection<StudyCurriculum>(`/api/v1/study/curricula?scope=${scope}`);
+  const curricula = useStudyCollection<StudyCurriculum>(`/api/v1/study/curricula?scope=${scope}&archived=all`);
   const activitiesQ = useStudyCollection<CurriculumActivity>(`/api/v1/study/activities?scope=${scope}`);
   const blocksQ = useStudyCollection<StudyBlock>(`/api/v1/study/blocks?scope=${scope}`);
   const sessions = useStudyCollection<StudySession>(`/api/v1/study/sessions?scope=${scope}`);
-  const reviews = useStudyCollection<StudyReview>(`/api/v1/study/reviews?scope=${scope}`);
+  const reviews = useStudyCollection<StudyReview>(`/api/v1/study/reviews?scope=${scope}&archived=all`);
   const today = ov.data?.today ?? isoDate();
 
-  const subjectList = itemsOf<StudySubject>(subjects.data).filter((s) => !s.archivedAt);
-  const curriculaList = itemsOf<StudyCurriculum>(curricula.data).filter((c) => !c.archivedAt);
+  const allSubjects = itemsOf<StudySubject>(subjects.data);
+  const subjectList = allSubjects.filter((s) => !s.archivedAt);
+  const archivedSubjects = allSubjects.filter((s) => Boolean(s.archivedAt));
+  const allCurricula = itemsOf<StudyCurriculum>(curricula.data);
+  const curriculaList = allCurricula.filter((c) => !c.archivedAt);
+  const archivedCurricula = allCurricula.filter((c) => Boolean(c.archivedAt));
+  const allReviews = itemsOf<StudyReview>(reviews.data);
+  const activeReviews = allReviews.filter((r) => !r.archivedAt);
+  const archivedReviews = allReviews.filter((r) => Boolean(r.archivedAt));
+  const visibleReviews = showArchivedReviews ? archivedReviews : activeReviews;
   const allActivities = itemsOf<CurriculumActivity>(activitiesQ.data).filter((a) => !a.archivedAt);
   const historicalBlocks = itemsOf<StudyBlock>(blocksQ.data).filter((b) => !b.archivedAt);
   const allBlocks = historicalBlocks.filter((b) => b.status !== 'cancelled');
 
-  const subjectName = (id: string | null) => subjectList.find((s) => s.id === id)?.name ?? 'Tema livre';
+  const subjectName = (id: string | null) => allSubjects.find((s) => s.id === id)?.name ?? 'Tema livre';
 
   // Map activityId -> StudyBlock (which holds the auto-created taskId!)
   const blockByActivity = useMemo(() => {
@@ -208,7 +226,8 @@ function StudiesInner() {
     setReviewModal(true);
   };
 
-  const filteredCurricula = curriculaList.filter((c) =>
+  const displayedCurriculaSource = showArchivedCurricula ? archivedCurricula : curriculaList;
+  const filteredCurricula = displayedCurriculaSource.filter((c) =>
     selectedSubjectFilter ? c.subjectId === selectedSubjectFilter : true,
   );
 
@@ -471,36 +490,66 @@ function StudiesInner() {
             </Empty>
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-1">
-                <button
-                  type="button"
-                  data-active={!selectedSubjectFilter}
-                  onClick={() => setSelectedSubjectFilter('')}
-                  className={cn(
-                    'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                    !selectedSubjectFilter
-                      ? 'bg-card text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  Todas matérias
-                </button>
-                {subjectList.map((s) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-muted/40 p-1">
                   <button
-                    key={s.id}
                     type="button"
-                    data-active={selectedSubjectFilter === s.id}
-                    onClick={() => setSelectedSubjectFilter(s.id)}
+                    data-active={!selectedSubjectFilter}
+                    onClick={() => setSelectedSubjectFilter('')}
                     className={cn(
                       'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                      selectedSubjectFilter === s.id
+                      !selectedSubjectFilter
                         ? 'bg-card text-foreground shadow-sm'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
-                    {s.name}
+                    Todas matérias
                   </button>
-                ))}
+                  {subjectList.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      data-active={selectedSubjectFilter === s.id}
+                      onClick={() => setSelectedSubjectFilter(s.id)}
+                      className={cn(
+                        'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                        selectedSubjectFilter === s.id
+                          ? 'bg-card text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      {s.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setShowArchivedCurricula(false)}
+                    data-testid="filter-curricula-active"
+                    className={cn(
+                      'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                      !showArchivedCurricula
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    Ativos ({curriculaList.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowArchivedCurricula(true)}
+                    data-testid="filter-curricula-archived"
+                    className={cn(
+                      'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                      showArchivedCurricula
+                        ? 'bg-card text-foreground shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    Arquivados ({archivedCurricula.length})
+                  </button>
+                </div>
               </div>
 
               {curricula.isLoading || activitiesQ.isLoading || blocksQ.isLoading ? (
@@ -613,25 +662,85 @@ function StudiesInner() {
                                     {activeCurriculum.doneCount} concluídas · {activeCurriculum.partialCount} parciais · {Math.max(0, activeCurriculum.activityCount - activeCurriculum.doneCount - activeCurriculum.partialCount)} pendentes
                                   </div>
                                 </div>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => {
-                                    setLessonForm({
-                                      subjectId: activeCurriculum.subjectId,
-                                      activityId: '',
-                                      title: '',
-                                      kind: 'lesson',
-                                      date: isoDate(),
-                                      time: '',
-                                      minutes: '50',
-                                      notes: '',
-                                    });
-                                    setScheduleLessonModal(true);
-                                  }}
-                                >
-                                  <CalendarPlus className="h-3.5 w-3.5" /> Agendar outra aula da matéria
-                                </Button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {!activeCurriculum.archivedAt ? (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() => {
+                                          setLessonForm({
+                                            subjectId: activeCurriculum.subjectId,
+                                            activityId: '',
+                                            title: '',
+                                            kind: 'lesson',
+                                            date: isoDate(),
+                                            time: '',
+                                            minutes: '50',
+                                            notes: '',
+                                          });
+                                          setScheduleLessonModal(true);
+                                        }}
+                                      >
+                                        <CalendarPlus className="h-3.5 w-3.5" /> Agendar outra aula da matéria
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        disabled={pending}
+                                        onClick={() =>
+                                          void run(
+                                            {
+                                              type: 'studyCurriculum.archive',
+                                              scope,
+                                              id: activeCurriculum.id,
+                                              expectedVersion: activeCurriculum.version,
+                                            },
+                                            'Cronograma arquivado.',
+                                          )
+                                        }
+                                        data-testid={`button-archive-curriculum-${activeCurriculum.id}`}
+                                      >
+                                        <Archive className="h-3.5 w-3.5" /> Arquivar
+                                      </Button>
+                                    </>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={pending}
+                                      onClick={() =>
+                                        void run(
+                                          {
+                                            type: 'studyCurriculum.restore',
+                                            scope,
+                                            id: activeCurriculum.id,
+                                            expectedVersion: activeCurriculum.version,
+                                          },
+                                          'Cronograma restaurado.',
+                                        )
+                                      }
+                                      data-testid={`button-restore-curriculum-${activeCurriculum.id}`}
+                                    >
+                                      <ArchiveRestore className="h-3.5 w-3.5" /> Restaurar cronograma
+                                    </Button>
+                                  )}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    disabled={pending}
+                                    onClick={() =>
+                                      setDeleteTarget({ entity: 'curriculum', id: activeCurriculum.id })
+                                    }
+                                    data-testid={`button-delete-curriculum-${activeCurriculum.id}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" /> Excluir
+                                  </Button>
+                                </div>
                               </div>
                               <div className="flex items-center gap-3">
                                 <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
@@ -793,6 +902,19 @@ function StudiesInner() {
                                         <Brain className="h-3.5 w-3.5" /> Criar revisão
                                       </Button>
                                     )}
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                      title="Excluir aula"
+                                      aria-label={`Excluir aula ${act.title}`}
+                                      disabled={pending}
+                                      onClick={() => setDeleteTarget({ entity: 'studyActivity', id: act.id })}
+                                      data-testid={`button-delete-activity-${act.id}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </Button>
                                   </div>
                                 </div>
                               );
@@ -818,109 +940,178 @@ function StudiesInner() {
           <ErrorState error={curricula.error} onRetry={() => curricula.refetch()} />
         ) : activitiesQ.isError ? (
           <ErrorState error={activitiesQ.error} onRetry={() => activitiesQ.refetch()} />
-        ) : subjectList.length === 0 ? (
-          <Empty
-            icon={<GraduationCap className="h-4 w-4" />}
-            title="Nenhuma matéria cadastrada"
-            action={
-              <Button type="button" onClick={() => setSubjectModal(true)}>
-                <Plus className="h-4 w-4" /> Nova matéria
-              </Button>
-            }
-          >
-            Cadastre suas matérias para organizar cronogramas de aulas, progresso e sessões Pomodoro.
-          </Empty>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {subjectList.map((s, idx) => {
-              const st = subjectStats.get(s.id) ?? { total: 0, done: 0, partial: 0, minutesLeft: 0, missingEstimates: 0, curricula: 0 };
-              const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
-              const tone = tones[idx % tones.length];
-              return (
-                <Card key={s.id} data-testid={`row-subject-${s.id}`} className="flex flex-col">
-                  <CardContent className="flex flex-1 flex-col gap-3 p-5">
-                    <div className="flex items-center gap-2">
-                      <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', toneDotClasses[tone])} />
-                      <strong className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                        {s.name}
-                      </strong>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        title="Editar nome e objetivo"
-                        aria-label={`Editar matéria ${s.name}`}
-                        onClick={() => { setEditingSubject(s); setSubForm({ name: s.name, objective: s.objective, tags: s.tags.join(', ') }); setSubjectModal(true); }}
-                        data-testid={`button-edit-subject-${s.id}`}
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                        title="Arquivar matéria"
-                        aria-label={`Arquivar matéria ${s.name}`}
-                        onClick={() => void run({ type: 'subject.archive', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria arquivada.')}
-                      >
-                        <Archive className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    <p className="min-h-[32px] break-words text-xs leading-relaxed text-muted-foreground">
-                      {s.objective || 'Sem objetivo declarado.'}
-                    </p>
-                    {s.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {s.tags.map((t) => (
-                          <ToneBadge key={t} tone="neutral">{t}</ToneBadge>
-                        ))}
-                      </div>
-                    )}
-                    <div className="mt-auto grid gap-2 pt-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
-                          {st.total ? `${pct}%` : '—'}
-                        </span>
-                        <span className="text-right font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {st.done}/{st.total} aulas · {st.curricula} cronograma(s)
-                          {st.minutesLeft > 0 ? ` · ${fmtMinutes(st.minutesLeft)} restantes` : ''}
-                          {st.missingEstimates > 0 ? ` · ${st.missingEstimates} sem estimativa` : ''}
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={cn('h-full rounded-full transition-all', toneBarClasses[tone])}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="flex-1"
-                          onClick={() => {
-                            setLessonForm({ subjectId: s.id, activityId: '', title: '', kind: 'lesson', date: isoDate(), time: '', minutes: '50', notes: '' });
-                            setScheduleLessonModal(true);
-                          }}
-                        >
-                          <CalendarPlus className="h-3.5 w-3.5" /> Agendar aula
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => { setSelectedSubjectFilter(s.id); setTab('schedules'); }}
-                        >
-                          Ver cronogramas
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
+          <div className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedSubjects(false)}
+                  data-testid="filter-subjects-active"
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                    !showArchivedSubjects
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Ativas ({subjectList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedSubjects(true)}
+                  data-testid="filter-subjects-archived"
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                    showArchivedSubjects
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Arquivadas ({archivedSubjects.length})
+                </button>
+              </div>
+            </div>
+            {(showArchivedSubjects ? archivedSubjects : subjectList).length === 0 ? (
+              <Empty
+                icon={<GraduationCap className="h-4 w-4" />}
+                title={showArchivedSubjects ? 'Nenhuma matéria arquivada' : 'Nenhuma matéria cadastrada'}
+                action={
+                  !showArchivedSubjects ? (
+                    <Button type="button" onClick={() => setSubjectModal(true)}>
+                      <Plus className="h-4 w-4" /> Nova matéria
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {showArchivedSubjects
+                  ? 'Matérias arquivadas aparecem aqui para que você possa restaurá-las quando precisar.'
+                  : 'Cadastre suas matérias para organizar cronogramas de aulas, progresso e sessões Pomodoro.'}
+              </Empty>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {(showArchivedSubjects ? archivedSubjects : subjectList).map((s, idx) => {
+                  const st = subjectStats.get(s.id) ?? { total: 0, done: 0, partial: 0, minutesLeft: 0, missingEstimates: 0, curricula: 0 };
+                  const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+                  const tone = tones[idx % tones.length];
+                  return (
+                    <Card key={s.id} data-testid={`row-subject-${s.id}`} className="flex flex-col">
+                      <CardContent className="flex flex-1 flex-col gap-3 p-5">
+                        <div className="flex items-center gap-2">
+                          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', toneDotClasses[tone])} />
+                          <strong className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
+                            {s.name}
+                          </strong>
+                          {!s.archivedAt ? (
+                            <>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                title="Editar nome e objetivo"
+                                aria-label={`Editar matéria ${s.name}`}
+                                onClick={() => { setEditingSubject(s); setSubForm({ name: s.name, objective: s.objective, tags: s.tags.join(', ') }); setSubjectModal(true); }}
+                                data-testid={`button-edit-subject-${s.id}`}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                title="Arquivar matéria"
+                                aria-label={`Arquivar matéria ${s.name}`}
+                                onClick={() => void run({ type: 'subject.archive', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria arquivada.')}
+                                data-testid={`button-archive-subject-${s.id}`}
+                              >
+                                <Archive className="h-3.5 w-3.5" />
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={pending}
+                              onClick={() => void run({ type: 'subject.restore', scope, subjectId: s.id, expectedVersion: s.version }, 'Matéria restaurada.')}
+                              data-testid={`button-restore-subject-${s.id}`}
+                            >
+                              <ArchiveRestore className="h-3.5 w-3.5" /> Restaurar
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            title="Excluir matéria"
+                            aria-label={`Excluir matéria ${s.name}`}
+                            disabled={pending}
+                            onClick={() => setDeleteTarget({ entity: 'subject', id: s.id })}
+                            data-testid={`button-delete-subject-${s.id}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                        <p className="min-h-[32px] break-words text-xs leading-relaxed text-muted-foreground">
+                          {s.objective || 'Sem objetivo declarado.'}
+                        </p>
+                        {s.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {s.tags.map((t) => (
+                              <ToneBadge key={t} tone="neutral">{t}</ToneBadge>
+                            ))}
+                          </div>
+                        )}
+                        <div className="mt-auto grid gap-2 pt-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
+                              {st.total ? `${pct}%` : '—'}
+                            </span>
+                            <span className="text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                              {st.done}/{st.total} aulas · {st.curricula} cronograma(s)
+                              {st.minutesLeft > 0 ? ` · ${fmtMinutes(st.minutesLeft)} restantes` : ''}
+                              {st.missingEstimates > 0 ? ` · ${st.missingEstimates} sem estimativa` : ''}
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={cn('h-full rounded-full transition-all', toneBarClasses[tone])}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          {!s.archivedAt && (
+                            <div className="flex flex-wrap gap-2 pt-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="flex-1"
+                                onClick={() => {
+                                  setLessonForm({ subjectId: s.id, activityId: '', title: '', kind: 'lesson', date: isoDate(), time: '', minutes: '50', notes: '' });
+                                  setScheduleLessonModal(true);
+                                }}
+                              >
+                                <CalendarPlus className="h-3.5 w-3.5" /> Agendar aula
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => { setSelectedSubjectFilter(s.id); setTab('schedules'); }}
+                              >
+                                Ver cronogramas
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )
       )}
@@ -989,9 +1180,39 @@ function StudiesInner() {
       {tab === 'reviews' && (
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {reviews.isSuccess ? `${reviews.data.length} cartões de revisão` : 'Carregando cartões'} · limites aplicados por matéria e configuração
-            </span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedReviews(false)}
+                  data-testid="filter-reviews-active"
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                    !showArchivedReviews
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Ativos ({activeReviews.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowArchivedReviews(true)}
+                  data-testid="filter-reviews-archived"
+                  className={cn(
+                    'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors',
+                    showArchivedReviews
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  Arquivados ({archivedReviews.length})
+                </button>
+              </div>
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                {reviews.isSuccess ? `${visibleReviews.length} cartões` : 'Carregando cartões'} · limites aplicados por matéria e configuração
+              </span>
+            </div>
             <Button type="button" size="sm" onClick={() => { setRevForm(emptyReview); setReviewModal(true); }}>
               <Plus className="h-3.5 w-3.5" /> Novo cartão de revisão
             </Button>
@@ -1000,14 +1221,16 @@ function StudiesInner() {
             <Skeleton rows={4} />
           ) : reviews.isError ? (
             <ErrorState error={reviews.error} onRetry={() => reviews.refetch()} />
-          ) : itemsOf<StudyReview>(reviews.data).length === 0 ? (
-            <Empty icon={<Brain className="h-4 w-4" />} title="Nenhum cartão de revisão">
-              Crie cartões para revisar assuntos com algoritmo de repetição espaçada FSRS.
+          ) : visibleReviews.length === 0 ? (
+            <Empty icon={<Brain className="h-4 w-4" />} title={showArchivedReviews ? 'Nenhum cartão arquivado' : 'Nenhum cartão de revisão'}>
+              {showArchivedReviews
+                ? 'Cartões de revisão arquivados aparecem aqui para você restaurá-los quando quiser retomar.'
+                : 'Crie cartões para revisar assuntos com algoritmo de repetição espaçada FSRS.'}
             </Empty>
           ) : (
             <div className="grid gap-2.5">
-              {itemsOf<StudyReview>(reviews.data).map((r) => {
-                const due = r.eligibility?.canReview === true;
+              {visibleReviews.map((r) => {
+                const due = !r.archivedAt && r.eligibility?.canReview === true;
                 return (
                   <div
                     className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
@@ -1043,7 +1266,28 @@ function StudiesInner() {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      {due ? (
+                      {r.archivedAt ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() =>
+                            void run(
+                              {
+                                type: 'studyReview.restore',
+                                scope,
+                                id: r.id,
+                                expectedVersion: r.version,
+                              },
+                              'Cartão de revisão restaurado.',
+                            )
+                          }
+                          data-testid={`button-restore-review-${r.id}`}
+                        >
+                          <ArchiveRestore className="h-3.5 w-3.5" /> Restaurar cartão
+                        </Button>
+                      ) : due ? (
                         <Button
                           type="button"
                           size="sm"
@@ -1058,11 +1302,12 @@ function StudiesInner() {
                           {r.status === 'active' ? 'Agendada' : r.status === 'suspended' ? 'Suspensa' : 'Encerrada'}
                         </ToneBadge>
                       )}
-                      {r.status === 'active' && (
+                      {!r.archivedAt && r.status === 'active' && (
                         <Button type="button" variant="outline" size="sm" onClick={() => setReviewPlanTarget(r)}>
                           Replanejar
                         </Button>
                       )}
+                      {!r.archivedAt && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
@@ -1109,6 +1354,7 @@ function StudiesInner() {
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
+                      )}
                     </div>
                   </div>
                 );
@@ -1427,6 +1673,83 @@ function StudiesInner() {
           </Alert>
         )}
       </Modal>
+      <DeletionImpactDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        scope={scope}
+        entity={deleteTarget?.entity ?? 'subject'}
+        entityId={deleteTarget?.id ?? null}
+        busy={pending}
+        onArchive={
+          deleteTarget?.entity === 'subject'
+            ? async (preview) => {
+                if (
+                  await run(
+                    { type: 'subject.archive', scope, subjectId: preview.id, expectedVersion: preview.version },
+                    'Matéria arquivada.',
+                  )
+                )
+                  setDeleteTarget(null);
+              }
+            : deleteTarget?.entity === 'curriculum'
+              ? async (preview) => {
+                  if (
+                    await run(
+                      { type: 'studyCurriculum.archive', scope, id: preview.id, expectedVersion: preview.version },
+                      'Cronograma arquivado.',
+                    )
+                  )
+                    setDeleteTarget(null);
+                }
+              : undefined
+        }
+        onConfirmDelete={async (preview) => {
+          if (!deleteTarget) return;
+          if (deleteTarget.entity === 'subject') {
+            if (
+              await run(
+                {
+                  type: 'subject.delete',
+                  scope,
+                  subjectId: preview.id,
+                  expectedVersion: preview.version,
+                  ...(preview.requiresCascade ? { cascade: true } : {}),
+                },
+                'Matéria enviada para a Lixeira.',
+              )
+            )
+              setDeleteTarget(null);
+          } else if (deleteTarget.entity === 'curriculum') {
+            if (
+              await run(
+                {
+                  type: 'studyCurriculum.delete',
+                  scope,
+                  id: preview.id,
+                  expectedVersion: preview.version,
+                  ...(preview.requiresCascade ? { cascade: true } : {}),
+                },
+                'Cronograma enviado para a Lixeira.',
+              )
+            )
+              setDeleteTarget(null);
+          } else if (deleteTarget.entity === 'studyActivity') {
+            if (
+              await run(
+                {
+                  type: 'studyActivity.delete',
+                  scope,
+                  id: preview.id,
+                  expectedVersion: preview.version,
+                  ...(preview.requiresCascade ? { cascade: true } : {}),
+                },
+                'Aula enviada para a Lixeira.',
+              )
+            )
+              setDeleteTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

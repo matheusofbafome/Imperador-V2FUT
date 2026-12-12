@@ -17,15 +17,22 @@ export function discardNameMatches(projectName: string, typed: string): boolean 
 export function parseProjectDiscard(raw: unknown): ProjectDiscardCommand | null {
   if (!raw || typeof raw !== 'object' || (raw as { type?: unknown }).type !== 'project.discard')
     return null;
-  const input = record(raw, ['type', 'scope', 'projectId', 'expectedVersion', 'confirmName']);
+  const input = record(
+    raw,
+    ['type', 'scope', 'projectId', 'expectedVersion', 'confirmName'],
+    ['allowHistory'],
+  );
   const version = input.expectedVersion;
   if (!Number.isSafeInteger(version) || (version as number) < 1)
     throw new DomainError('VALIDATION_ERROR', 'Versão inválida.');
+  if (input.allowHistory !== undefined && typeof input.allowHistory !== 'boolean')
+    throw new DomainError('VALIDATION_ERROR', 'Confirmação de histórico inválida.');
   return {
     type: 'project.discard',
     scope: parseScope(input.scope),
     projectId: parseId(input.projectId, 'Projeto'),
     expectedVersion: version as number,
     confirmName: text(input.confirmName, 'Confirmação do nome', 120, true, false),
+    ...(input.allowHistory ? { allowHistory: true } : {}),
   };
 }

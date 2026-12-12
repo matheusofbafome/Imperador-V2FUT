@@ -58,6 +58,35 @@ export interface TrashRestorePreview {
   dependencies: Array<{ table: string; id: string; title: string }>;
   taskEffect?: { id: string; status: string; version: number };
 }
+export type DeletionImpactEntity =
+  | "task"
+  | "project"
+  | "subject"
+  | "curriculum"
+  | "studyActivity";
+export interface DeletionImpactItem {
+  kind: string;
+  label: string;
+  count: number;
+  effect: "delete" | "unlink";
+}
+export interface DeletionImpactPreview {
+  scope: Scope;
+  entity: DeletionImpactEntity;
+  id: string;
+  title: string;
+  version: number;
+  canArchive: boolean;
+  archived: boolean;
+  canDeleteDirect: boolean;
+  canDeleteCascade: boolean;
+  requiresCascade: boolean;
+  requiresNameConfirm: boolean;
+  hasHistory: boolean;
+  blockers: string[];
+  warnings: string[];
+  impacts: DeletionImpactItem[];
+}
 export type PortabilityCommand =
   | {
       type: "portability.import";
@@ -72,5 +101,22 @@ export type PortabilityCommand =
       id: string;
       expectedVersion: number;
       previewToken: string;
+    }
+  | {
+      type: "portability.purge";
+      scope: Scope;
+      table: string;
+      id: string;
+      expectedVersion: number;
+    }
+  | {
+      type: "portability.purgeAll";
+      scope: Scope;
+      confirm: "ESVAZIAR_LIXEIRA";
+      items?: Array<{ table: string; id: string }>;
     };
-export type PortabilityEvent = "portability.imported" | "portability.restored";
+export type PortabilityEvent =
+  | "portability.imported"
+  | "portability.restored"
+  | "portability.purged"
+  | "portability.purged_all";

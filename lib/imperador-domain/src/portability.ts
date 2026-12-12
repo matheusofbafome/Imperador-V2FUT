@@ -49,14 +49,80 @@ export const isPortability = (command: {
   type: string;
 }): command is PortabilityCommand =>
   command.type === "portability.import" ||
-  command.type === "portability.restore";
+  command.type === "portability.restore" ||
+  command.type === "portability.purge" ||
+  command.type === "portability.purgeAll";
 export function parsePortabilityCommand(
   value: unknown,
 ): PortabilityCommand | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
-  if (raw.type !== "portability.import" && raw.type !== "portability.restore")
+  if (
+    raw.type !== "portability.import" &&
+    raw.type !== "portability.restore" &&
+    raw.type !== "portability.purge" &&
+    raw.type !== "portability.purgeAll"
+  )
     return null;
+  if (raw.type === "portability.purge") {
+    const keys = ["type", "scope", "table", "id", "expectedVersion"];
+    if (
+      Object.keys(raw).some((k) => !keys.includes(k)) ||
+      keys.some((k) => !Object.hasOwn(raw, k))
+    )
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Campos da exclusão permanente inválidos.",
+      );
+    if (typeof raw.table !== "string" || !/^[a-z_][a-z0-9_]*$/.test(raw.table))
+      throw new DomainError("VALIDATION_ERROR", "Tipo de registro inválido.");
+    return {
+      type: "portability.purge",
+      scope: parseScope(raw.scope),
+      table: raw.table,
+      id: parseId(raw.id, "Registro"),
+      expectedVersion: integer(raw.expectedVersion, "Versão", 1),
+    };
+  }
+  if (raw.type === "portability.purgeAll") {
+    const allowed = ["type", "scope", "confirm", "items"];
+    if (
+      Object.keys(raw).some((k) => !allowed.includes(k)) ||
+      !Object.hasOwn(raw, "scope") ||
+      !Object.hasOwn(raw, "confirm")
+    )
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Campos para esvaziar a lixeira inválidos.",
+      );
+    if (raw.confirm !== "ESVAZIAR_LIXEIRA")
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Confirme explicitamente antes de esvaziar a lixeira.",
+      );
+    let items: Array<{ table: string; id: string }> | undefined;
+    if (raw.items !== undefined) {
+      if (!Array.isArray(raw.items) || raw.items.length > 500)
+        throw new DomainError(
+          "VALIDATION_ERROR",
+          "Selecione até 500 registros por vez.",
+        );
+      items = raw.items.map((entry) => {
+        if (!entry || typeof entry !== "object" || Array.isArray(entry))
+          throw new DomainError("VALIDATION_ERROR", "Item da lixeira inválido.");
+        const e = entry as Record<string, unknown>;
+        if (typeof e.table !== "string" || !/^[a-z_][a-z0-9_]*$/.test(e.table))
+          throw new DomainError("VALIDATION_ERROR", "Tipo de registro inválido.");
+        return { table: e.table, id: parseId(e.id, "Registro") };
+      });
+    }
+    return {
+      type: "portability.purgeAll",
+      scope: parseScope(raw.scope),
+      confirm: "ESVAZIAR_LIXEIRA",
+      ...(items ? { items } : {}),
+    };
+  }
   const keys =
     raw.type === "portability.import"
       ? ["type", "scope", "file", "previewToken"]

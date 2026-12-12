@@ -32,6 +32,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@workspace/imperador-d
 import { Input } from '@workspace/imperador-design-system/components/ui/input';
 import { Textarea } from '@workspace/imperador-design-system/components/ui/textarea';
 import { cn } from '@workspace/imperador-design-system/lib/utils';
+import { DeletionImpactDialog } from '@/components/deletion-impact-dialog';
 import type {
   Command,
   Followup,
@@ -1148,6 +1149,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
     return result;
   };
   const [draftError, setDraftError] = useState('');
+  const [deleteImpactOpen, setDeleteImpactOpen] = useState(false);
   const [reloadDraft, setReloadDraft] = useState(0);
   const editAttempt = useRef<{ payload: string; id: string } | null>(null);
   const [dtab, setDtab] = useState<'details' | 'checklist' | 'progress' | 'recurrence'>('details');
@@ -1380,7 +1382,8 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       variant="outline"
                       size="sm"
                       className="h-9 text-destructive hover:text-destructive"
-                      onClick={async () => { if (await run({ type: 'task.delete', scope, taskId: task.id, expectedVersion: task.version }, 'Tarefa excluída.')) onClose(); }}
+                      onClick={() => setDeleteImpactOpen(true)}
+                      data-testid="button-task-delete"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Excluir
@@ -1930,6 +1933,31 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           </Alert>
         )}
       </Modal>
+      <DeletionImpactDialog
+        open={deleteImpactOpen}
+        onOpenChange={setDeleteImpactOpen}
+        scope={scope}
+        entity="task"
+        entityId={task.id}
+        busy={pending}
+        onArchive={async (preview) => {
+          if (await run({ type: 'task.archive', scope, taskId: task.id, expectedVersion: preview.version }, 'Tarefa arquivada.')) {
+            setDeleteImpactOpen(false);
+          }
+        }}
+        onConfirmDelete={async (preview) => {
+          if (await run({
+            type: 'task.delete',
+            scope,
+            taskId: task.id,
+            expectedVersion: preview.version,
+            ...(preview.requiresCascade ? { cascade: true } : {}),
+          }, 'Tarefa enviada para a Lixeira.')) {
+            setDeleteImpactOpen(false);
+            onClose();
+          }
+        }}
+      />
     </DialogPrimitive.Root>
   );
 }

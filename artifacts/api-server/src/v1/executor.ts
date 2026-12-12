@@ -890,18 +890,72 @@ async function executeCommandEffect(
         now,
       ]);
     } else if (command.type === 'task.delete') {
-      await assertPreparationTargetDeletion(tx, ownerId, scope, 'task', entityId);
-      await assertUnlinked(tx, ownerId, scope, entityId);
-      eventType = 'task.deleted';
-      await tx.query('UPDATE tasks SET deleted_at=$2,updated_at=$2,version=version+1 WHERE id=$1', [
-        entityId,
-        now,
-      ]);
-      await order(tx, 'tasks', ownerId, scope, now, projectId);
-      await pauseDeletedCheck(tx, ownerId, scope, entityId, now);
-      if (!before.archived_at && !['completed', 'cancelled'].includes(before.status!))
-        await pauseStudyTask(tx, ownerId, scope, entityId, now);
-      await touchStage(tx, ownerId, scope, before.stage_id ?? null, now);
+      if (command.cascade) {
+        // Coleta a tarefa e todas as subtarefas descendentes no mesmo âmbito.
+        const descendantRows = (
+          await tx.query<{ id: string; stage_id: string | null; archived_at: unknown; status: string }>(
+            `WITH RECURSIVE tree AS (
+               SELECT id, stage_id, archived_at, status FROM tasks WHERE owner_id=$1 AND scope=$2 AND id=$3 AND deleted_at IS NULL
+               UNION ALL
+               SELECT c.id, c.stage_id, c.archived_at, c.status FROM tasks c JOIN tree p ON c.parent_task_id=p.id
+               WHERE c.owner_id=$1 AND c.scope=$2 AND c.deleted_at IS NULL
+             ) SELECT id, stage_id, archived_at, status FROM tree`,
+            [ownerId, scope, entityId],
+          )
+        ).rows;
+        const allIds = descendantRows.map((r) => r.id);
+        const activeFocus = await tx.query(
+          "SELECT 1 FROM focus_executions WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND status IN ('active','paused','recovery_required') LIMIT 1",
+          [ownerId, scope, allIds],
+        );
+        if (activeFocus.rows.length)
+          throw new DomainError(
+            'INVALID_STATE',
+            'Encerre ou descarte a sessão de foco em andamento vinculada a esta tarefa ou suas subtarefas antes de excluir.',
+          );
+        await tx.query(
+          'DELETE FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[])',
+          [ownerId, scope, allIds],
+        );
+        await tx.query(
+          'DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=ANY($3::uuid[]) OR depends_on_id=ANY($3::uuid[]))',
+          [ownerId, scope, allIds],
+        );
+        await tx.query(
+          'UPDATE study_blocks SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND deleted_at IS NULL',
+          [ownerId, scope, allIds, now],
+        );
+        await tx.query(
+          `UPDATE study_sessions SET task_id=NULL, data=jsonb_set(data, '{taskId}', 'null'::jsonb, true), updated_at=$4, version=version+1
+           WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND deleted_at IS NULL`,
+          [ownerId, scope, allIds, now],
+        );
+        await tx.query(
+          'UPDATE tasks SET parent_task_id=NULL, deleted_at=$4, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL',
+          [ownerId, scope, allIds, now],
+        );
+        for (const item of descendantRows) {
+          await pauseDeletedCheck(tx, ownerId, scope, item.id, now);
+          if (!item.archived_at && !['completed', 'cancelled'].includes(item.status))
+            await pauseStudyTask(tx, ownerId, scope, item.id, now);
+          await touchStage(tx, ownerId, scope, item.stage_id ?? null, now);
+        }
+        await order(tx, 'tasks', ownerId, scope, now, projectId);
+        eventType = 'task.deleted';
+      } else {
+        await assertPreparationTargetDeletion(tx, ownerId, scope, 'task', entityId);
+        await assertUnlinked(tx, ownerId, scope, entityId);
+        eventType = 'task.deleted';
+        await tx.query('UPDATE tasks SET deleted_at=$2,updated_at=$2,version=version+1 WHERE id=$1', [
+          entityId,
+          now,
+        ]);
+        await order(tx, 'tasks', ownerId, scope, now, projectId);
+        await pauseDeletedCheck(tx, ownerId, scope, entityId, now);
+        if (!before.archived_at && !['completed', 'cancelled'].includes(before.status!))
+          await pauseStudyTask(tx, ownerId, scope, entityId, now);
+        await touchStage(tx, ownerId, scope, before.stage_id ?? null, now);
+      }
     } else if (command.type === 'task.reopen') {
       await assertFollowupReopen(tx, ownerId, scope, entityId);
       await assertStudyTaskReopen(tx, ownerId, scope, entityId);

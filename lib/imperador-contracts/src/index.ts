@@ -172,8 +172,8 @@ export type Command =
       outcome?: string;
     }
   | { type: 'project.delete'; scope: Scope; projectId: string; expectedVersion: number }
-  // L3: descarte em cascata, só para projeto sem progresso; confirmName = nome atual do projeto.
-  | { type: 'project.discard'; scope: Scope; projectId: string; expectedVersion: number; confirmName: string }
+  // L3 / v2.5.1: descarte em cascata; confirmName = nome atual do projeto; allowHistory permite excluir projeto com histórico após aviso explícito.
+  | { type: 'project.discard'; scope: Scope; projectId: string; expectedVersion: number; confirmName: string; allowHistory?: boolean }
   | {
       type: 'project.reorder';
       scope: Scope;
@@ -182,7 +182,7 @@ export type Command =
       position: number;
     }
   | { type: 'task.update'; scope: Scope; taskId: string; expectedVersion: number; title: string }
-  | { type: 'task.delete'; scope: Scope; taskId: string; expectedVersion: number }
+  | { type: 'task.delete'; scope: Scope; taskId: string; expectedVersion: number; cascade?: boolean }
   | { type: 'task.reopen'; scope: Scope; taskId: string; expectedVersion: number }
   | {
       type: 'task.reorder';

@@ -8,6 +8,7 @@ import { iso, type Queryable } from './read-model';
 import { readSearch } from './search';
 import { buildExport, buildHealthExport } from './export';
 import { previewPortability, previewTrashRestore, readTrash } from './portability';
+import { previewDeletionImpact } from './deletion-impact';
 import { previewAutomation, readAutomations } from './automations';
 import { readGoals, readWeeklyReview } from './goals';
 
@@ -122,6 +123,8 @@ export async function readOwnerData(tx: Queryable, owner: string, scope: Scope, 
       return readTrash(tx, owner, scope, raw);
     case 'portabilityRestorePreview':
       return previewTrashRestore(tx, owner, scope, String(raw.table ?? ''), String(raw.id ?? ''), now);
+    case 'deletionImpact':
+      return previewDeletionImpact(tx, owner, scope, String(raw.entity ?? ''), String(raw.id ?? ''));
     case 'healthExport':
       if (scope !== 'pessoal')
         throw new DomainError('VALIDATION_ERROR', 'A Saúde existe somente no âmbito pessoal.');

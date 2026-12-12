@@ -1,0 +1,485 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import type {
+  Command,
+  DeletionImpactPreview,
+  Scope,
+  TrashPage,
+} from "@imperador/contracts";
+import { DomainError } from "@imperador/domain";
+import { createStore } from "../src/v1/store";
+import { createRequestHandler } from "../src/v1/app";
+import { issueDotCredentialScoped } from "../src/v1/agent-credentials";
+
+const isCode = (expected: string) => (error: unknown) =>
+  error instanceof DomainError && error.code === expected;
+
+async function fixture() {
+  const dir = await mkdtemp(join(tmpdir(), "imperador-lifecycle-"));
+  const now = new Date("2026-12-12T10:00:00Z");
+  const store = await createStore({ dataDir: dir, clock: () => now });
+  const run = (command: Command, source: "user" | "agent" = "user") =>
+    source === "user"
+      ? store.execute(store.owner.id, { command, operationId: randomUUID() })
+      : store.execute(
+          store.owner.id,
+          { command, operationId: randomUUID() },
+          { source: "agent", actorId: randomUUID(), label: "Bot" } as never,
+        );
+  const read = <T>(input: Record<string, unknown>, scope: Scope = "pessoal") =>
+    store.queryOwnerData(store.owner.id, scope, input) as Promise<T>;
+  return {
+    store,
+    run,
+    read,
+    async close() {
+      await store.close();
+      await rm(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () => {
+  it("calcula prévia de impacto e executa exclusão em cascata de tarefa com subtarefa, dependência e bloco de estudo", async () => {
+    const f = await fixture();
+    try {
+      const subRes = await f.run({
+        type: "subject.create",
+        scope: "pessoal",
+        name: "Direito Constitucional",
+        objective: "Revisar controle de constitucionalidade",
+      });
+      const subjectId = subRes.receipt.entityId;
+
+      await f.run({
+        type: "studyActivity.schedule",
+        scope: "pessoal",
+        subjectId,
+        activityId: null,
+        title: "Aula 01 — Princípios",
+        kind: "lesson",
+        date: "2026-12-15",
+        time: "09:00",
+        minutes: 50,
+      });
+      const stateAfterSched = await f.store.getState(f.store.owner.id, "pessoal");
+      const studyTaskId = stateAfterSched.tasks.find((t) =>
+        t.title.includes("Aula 01"),
+      )?.id;
+      assert.ok(studyTaskId, "Agendar aula deve gerar tarefa vinculada");
+
+      // Cria subtarefa e tarefa dependente
+      const child = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Fazer resumo da aula 01",
+        parentTaskId: studyTaskId,
+      });
+      const other = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Resolver questões pós-aula",
+        dependencyIds: [studyTaskId],
+      });
+      assert.ok(child.receipt.entityId && other.receipt.entityId);
+
+      // Prévia de impacto deve listar subtarefa, dependência e bloco de estudo
+      const impact = await f.read<DeletionImpactPreview>({
+        view: "deletionImpact",
+        entity: "task",
+        id: studyTaskId,
+      });
+      assert.equal(impact.requiresCascade, true);
+      assert.equal(impact.canDeleteDirect, false);
+      assert.equal(impact.canDeleteCascade, true);
+      assert.ok(impact.impacts.some((i) => i.kind === "subtasks" && i.count === 1));
+      assert.ok(impact.impacts.some((i) => i.kind === "dependencies" && i.count === 1));
+      assert.ok(impact.impacts.some((i) => i.kind === "study_blocks" && i.count === 1));
+
+      // Exclusão direta sem cascade continua bloqueando
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "task.delete",
+            scope: "pessoal",
+            taskId: studyTaskId,
+            expectedVersion: impact.version,
+          }),
+        isCode("DEPENDENCY_CONFLICT"),
+      );
+
+      // Exclusão com cascade: true envia tarefa, subtarefa e bloco para a Lixeira
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: studyTaskId,
+        expectedVersion: impact.version,
+        cascade: true,
+      });
+
+      const trash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(trash.items.some((i) => i.table === "tasks" && i.id === studyTaskId));
+      assert.ok(trash.items.some((i) => i.table === "tasks" && i.id === child.receipt.entityId));
+      assert.ok(trash.items.some((i) => i.table === "study_blocks"));
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("permite arquivar/restaurar e excluir em cascata aula, cronograma e matéria em Estudos", async () => {
+    const f = await fixture();
+    try {
+      const subRes = await f.run({
+        type: "subject.create",
+        scope: "pessoal",
+        name: "Matemática Discreta",
+        objective: "Grafos e combinatória",
+      });
+      const subjectId = subRes.receipt.entityId;
+
+      // Arquiva e restaura matéria
+      const archSub = await f.run({
+        type: "subject.archive",
+        scope: "pessoal",
+        subjectId,
+        expectedVersion: 1,
+      });
+      assert.equal(archSub.event.type, "subject.archived");
+      const restSub = await f.run({
+        type: "subject.restore",
+        scope: "pessoal",
+        subjectId,
+        expectedVersion: 2,
+      });
+      assert.equal(restSub.event.type, "subject.restored");
+
+      // Cria cronograma + 2 aulas + agendamento + cartão FSRS
+      const currRes = await f.run({
+        type: "studyCurriculum.create",
+        scope: "pessoal",
+        subjectId,
+        title: "Módulo Grafos",
+        activities: [
+          { title: "Aula 1 — Conceitos", kind: "lesson", estimateMinutes: 45 },
+          { title: "Aula 2 — Caminhos", kind: "lesson", estimateMinutes: 45 },
+        ],
+      });
+      const curriculumId = currRes.receipt.entityId;
+
+      // Arquiva e restaura cronograma
+      await f.run({
+        type: "studyCurriculum.archive",
+        scope: "pessoal",
+        id: curriculumId,
+        expectedVersion: 1,
+      });
+      await f.run({
+        type: "studyCurriculum.restore",
+        scope: "pessoal",
+        id: curriculumId,
+        expectedVersion: 2,
+      });
+
+      // Cria cartão FSRS, arquiva e restaura
+      const revRes = await f.run({
+        type: "studyReview.create",
+        scope: "pessoal",
+        subjectId,
+        mode: "fsrs",
+        title: "Definição de árvore",
+        prompt: "O que é uma árvore em grafos?",
+        answer: "Grafo conexo acíclico.",
+        plannedDate: "2026-12-13",
+      });
+      const reviewId = revRes.receipt.entityId;
+      await f.run({
+        type: "studyReview.archive",
+        scope: "pessoal",
+        id: reviewId,
+        expectedVersion: 1,
+      });
+      await f.run({
+        type: "studyReview.restore",
+        scope: "pessoal",
+        id: reviewId,
+        expectedVersion: 2,
+      });
+
+      // Exclui uma aula com studyActivity.delete
+      const acts = (await f.store.queryStudies(f.store.owner.id, "pessoal", {
+        collection: "activities",
+        curriculumId,
+        archived: "active",
+        pageSize: 25,
+        cursor: null,
+      })) as { items: Array<{ id: string; version: number }> };
+      assert.equal(acts.items.length, 2);
+
+      const actImpact = await f.read<DeletionImpactPreview>({
+        view: "deletionImpact",
+        entity: "studyActivity",
+        id: acts.items[0].id,
+      });
+      assert.equal(actImpact.canDeleteDirect, true);
+      await f.run({
+        type: "studyActivity.delete",
+        scope: "pessoal",
+        id: acts.items[0].id,
+        expectedVersion: actImpact.version,
+      });
+
+      // Prévia de impacto da matéria lista cronograma, aula restante e revisão
+      const subImpact = await f.read<DeletionImpactPreview>({
+        view: "deletionImpact",
+        entity: "subject",
+        id: subjectId,
+      });
+      assert.equal(subImpact.requiresCascade, true);
+      assert.ok(subImpact.impacts.some((i) => i.kind === "curricula" && i.count === 1));
+      assert.ok(subImpact.impacts.some((i) => i.kind === "activities" && i.count === 1));
+      assert.ok(subImpact.impacts.some((i) => i.kind === "reviews" && i.count === 1));
+
+      // Exclui matéria em cascata para a Lixeira
+      await f.run({
+        type: "subject.delete",
+        scope: "pessoal",
+        subjectId,
+        expectedVersion: subImpact.version,
+        cascade: true,
+      });
+
+      const trash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(trash.items.some((i) => i.table === "study_subjects" && i.id === subjectId));
+      assert.ok(trash.items.some((i) => i.table === "study_curricula" && i.id === curriculumId));
+      assert.ok(trash.items.some((i) => i.table === "study_reviews" && i.id === reviewId));
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("permite excluir projeto com histórico usando allowHistory preservando obrigações financeiras", async () => {
+    const f = await fixture();
+    try {
+      const proj = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Reforma Escritório",
+      });
+      const projectId = proj.receipt.entityId;
+      const task = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId,
+        title: "Comprar luminária",
+      });
+      await f.run({
+        type: "task.progress",
+        scope: "pessoal",
+        taskId: task.receipt.entityId,
+        expectedVersion: 1,
+        kind: "complete",
+        note: "Comprada",
+      });
+
+      // Prévia de impacto indica histórico + confirmação de nome
+      const impact = await f.read<DeletionImpactPreview>({
+        view: "deletionImpact",
+        entity: "project",
+        id: projectId,
+      });
+      assert.equal(impact.hasHistory, true);
+      assert.equal(impact.requiresNameConfirm, true);
+      assert.ok(impact.impacts.some((i) => i.kind === "tasks" && i.count === 1));
+
+      // Sem allowHistory, project.discard continua recusando projeto com progresso
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "project.discard",
+            scope: "pessoal",
+            projectId,
+            expectedVersion: impact.version,
+            confirmName: "Reforma Escritório",
+          }),
+        isCode("DEPENDENCY_CONFLICT"),
+      );
+
+      // Com allowHistory: true + confirmName exato, envia projeto e tarefa para a Lixeira
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId,
+        expectedVersion: impact.version,
+        confirmName: "Reforma Escritório",
+        allowHistory: true,
+      });
+
+      const trash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(trash.items.some((i) => i.table === "projects" && i.id === projectId));
+      assert.ok(trash.items.some((i) => i.table === "tasks" && i.id === task.receipt.entityId));
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("executa exclusão permanente individual e esvaziar lixeira somente para proprietário e somente em itens na Lixeira", async () => {
+    const f = await fixture();
+    try {
+      const t1 = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa ativa protegida",
+      });
+      const t2 = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa para purga individual",
+      });
+      const t3 = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa para esvaziar lixeira",
+      });
+
+      // Não permite purga de item ainda ativo (fora da lixeira)
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purge",
+            scope: "pessoal",
+            table: "tasks",
+            id: t1.receipt.entityId,
+            expectedVersion: 1,
+          }),
+        isCode("NOT_FOUND"),
+      );
+
+      // Envia t2 e t3 para a lixeira (lendo versão atual de t3 pois a exclusão de t2 reordena a fila)
+      await f.run({ type: "task.delete", scope: "pessoal", taskId: t2.receipt.entityId, expectedVersion: 1 });
+      const t3Current = (await f.store.getState(f.store.owner.id, "pessoal")).tasks.find(
+        (t) => t.id === t3.receipt.entityId,
+      )!;
+      await f.run({ type: "task.delete", scope: "pessoal", taskId: t3.receipt.entityId, expectedVersion: t3Current.version });
+
+      // Agente não pode purgar
+      await assert.rejects(
+        () =>
+          f.run(
+            {
+              type: "portability.purge",
+              scope: "pessoal",
+              table: "tasks",
+              id: t2.receipt.entityId,
+              expectedVersion: 2,
+            },
+            "agent",
+          ),
+        isCode("FORBIDDEN_ACTION"),
+      );
+
+      // Proprietário purga t2 permanentemente
+      const purgeOne = await f.run({
+        type: "portability.purge",
+        scope: "pessoal",
+        table: "tasks",
+        id: t2.receipt.entityId,
+        expectedVersion: 2,
+      });
+      assert.equal(purgeOne.event.type, "portability.purged");
+
+      const midTrash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(midTrash.items.some((i) => i.id === t2.receipt.entityId), false);
+      assert.equal(midTrash.items.some((i) => i.id === t3.receipt.entityId), true);
+
+      // Esvazia toda a lixeira
+      const purgeAll = await f.run({
+        type: "portability.purgeAll",
+        scope: "pessoal",
+        confirm: "ESVAZIAR_LIXEIRA",
+      });
+      assert.equal(purgeAll.event.type, "portability.purged_all");
+
+      const endTrash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(endTrash.total, 0);
+
+      // Tarefa ativa t1 continua intacta
+      const state = await f.store.getState(f.store.owner.id, "pessoal");
+      assert.ok(state.tasks.some((t) => t.id === t1.receipt.entityId));
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("bloqueia GET /api/v1/deletion-impact para credenciais de agente e conta subtarefas recursivas", async () => {
+    const f = await fixture();
+    const server = createServer();
+    server.on(
+      "request",
+      createRequestHandler(
+        { store: f.store },
+        { localPort: () => (server.address() as AddressInfo).port },
+      ),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const root = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa raiz",
+      });
+      const child = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Subtarefa nível 1",
+        parentTaskId: root.receipt.entityId,
+      });
+      await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Subtarefa 2",
+        parentTaskId: root.receipt.entityId,
+      });
+
+      const impact = await f.read<DeletionImpactPreview>({
+        view: "deletionImpact",
+        entity: "task",
+        id: root.receipt.entityId,
+      });
+      assert.ok(
+        impact.impacts.some((i) => i.kind === "subtasks" && i.count === 2),
+        "Prévia deve contar todos os descendentes recursivos",
+      );
+
+      // Credencial de agente restrita não pode consultar deletion-impact
+      const cred = await issueDotCredentialScoped(f.store, {
+        scopes: ["pessoal", "profissional"],
+        grants: ["tasks:read"],
+      });
+      const res = await fetch(
+        `http://127.0.0.1:${port}/api/v1/deletion-impact?scope=pessoal&entity=task&id=${root.receipt.entityId}`,
+        { headers: { Authorization: `Bearer ${cred.token}` } },
+      );
+      assert.equal(res.status, 403);
+      const body = (await res.json()) as { error?: { code?: string } };
+      assert.equal(body.error?.code, "FORBIDDEN_ACTION");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await f.close();
+    }
+  });
+});

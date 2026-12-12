@@ -43,6 +43,7 @@ import type {
 } from '@imperador/contracts';
 import { useV1 } from '@/lib/v1-context';
 import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
+import { DeletionImpactDialog } from '@/components/deletion-impact-dialog';
 import { completeCmd, projectProgress, reopenCmd, stageExecutionStats } from '@/lib/tasks';
 import { fmtDate, fmtDateTime } from '@/lib/v1-api';
 import {
@@ -684,7 +685,6 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const [tplModal, setTplModal] = useState(false);
   const [tplName, setTplName] = useState(`${project.name} (Modelo)`);
   const [tplDesc, setTplDesc] = useState('');
-  const [discardConfirm, setDiscardConfirm] = useState('');
   const [discardOpen, setDiscardOpen] = useState(false);
 
   const stages = (state?.stages ?? []).filter((s) => s.projectId === project.id).sort((a, b) => a.position - b.position);
@@ -1640,35 +1640,31 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
         </Field>
       </Modal>
 
-      <Modal
+      <DeletionImpactDialog
         open={discardOpen}
-        onClose={() => setDiscardOpen(false)}
-        kicker="Descarte definitivo"
-        title="Descartar projeto sem progresso"
-        footer={
-          <>
-            <Button type="button" variant="outline" onClick={() => setDiscardOpen(false)}>Cancelar</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={discardConfirm.trim() !== project.name || pending}
-              onClick={async () => {
-                if (await run({ type: 'project.discard', scope, projectId: project.id, expectedVersion: project.version, confirmName: discardConfirm.trim() }, 'Projeto descartado.')) {
-                  setDiscardOpen(false);
-                  onClose();
-                }
-              }}
-            >
-              Descartar
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          Digite o nome exato <strong className="text-foreground">{project.name}</strong> para confirmar. Projetos com progresso registrado devem ser concluídos ou arquivados.
-        </p>
-        <Input value={discardConfirm} onChange={(e) => setDiscardConfirm(e.target.value)} placeholder={project.name} />
-      </Modal>
+        onOpenChange={setDiscardOpen}
+        scope={scope}
+        entity="project"
+        entityId={project.id}
+        busy={pending}
+        onArchive={() => {
+          setDiscardOpen(false);
+          setArchiveModal(true);
+        }}
+        onConfirmDelete={async (preview, confirmName) => {
+          if (await run({
+            type: 'project.discard',
+            scope,
+            projectId: project.id,
+            expectedVersion: preview.version,
+            confirmName,
+            ...(preview.hasHistory || preview.requiresCascade ? { allowHistory: true } : {}),
+          }, 'Projeto enviado para a Lixeira.')) {
+            setDiscardOpen(false);
+            onClose();
+          }
+        }}
+      />
     </DialogPrimitive.Root>
   );
 }

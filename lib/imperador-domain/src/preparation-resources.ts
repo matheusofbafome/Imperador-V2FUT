@@ -289,7 +289,9 @@ export function parsePreparationResource(value: unknown): PreparationResourceCom
               ? [...subjectFields]
               : type === 'subject.project.link' || type === 'subject.project.unlink'
                 ? ['projectId']
-                : []),
+                : type === 'subject.delete'
+                  ? ['cascade']
+                  : []),
           ];
   } else
     allowed =
@@ -362,5 +364,14 @@ export function parsePreparationResource(value: unknown): PreparationResourceCom
       ...ids,
       subjectId: raw.subjectId === null ? null : parseId(raw.subjectId, 'Matéria'),
     } as PreparationResourceCommand;
+  if (type === 'subject.delete') {
+    if (raw.cascade !== undefined && typeof raw.cascade !== 'boolean')
+      invalid('Cascata deve ser verdadeiro ou falso.');
+    return {
+      ...base,
+      ...ids,
+      ...(raw.cascade ? { cascade: true } : {}),
+    } as PreparationResourceCommand;
+  }
   return { ...base, ...ids } as PreparationResourceCommand;
 }
