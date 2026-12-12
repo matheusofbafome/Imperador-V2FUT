@@ -1,5 +1,13 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import { AlertTriangle, RotateCcw } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
   DayCapacity,
   DayPlanBatchList,
@@ -15,6 +23,7 @@ import {
   Field,
   Modal,
   Skeleton,
+  ToneBadge,
 } from "@/components/kit";
 import { useV1, useV1Query } from "@/lib/v1-context";
 import {
@@ -70,30 +79,40 @@ function Capacity({
     capacity.state === "closed";
   const uncertain = !capacity.estimateCertain || capacity.breakMinutes === null;
   return (
-    <div className="c-item" data-testid={`planning-capacity-${capacity.day}`}>
-      <div className="c-item-main">
-        <strong>{fmtDate(capacity.day)}</strong>
-        <div className="c-item-sub">
-          {capacity.state === "rest"
-            ? "Descanso"
-            : capacity.state === "closed"
-              ? "Janela encerrada"
-              : capacity.state === "unconfigured"
-                ? "Capacidade não configurada"
-                : `${fmtMinutes(capacity.reservedMinutes)} reservados (inclui ${fmtMinutes(capacity.workReserveBalance)} de trabalho) · ${capacity.breakMinutes === null ? "pausas não informadas" : `${fmtMinutes(capacity.breakMinutes)} de pausas`}`}
-        </div>
-        {!unavailable && (
-          <div className="c-item-sub">
-            {uncertain
-              ? "Capacidade inconclusiva; faltam durações ou pausas."
-              : `${fmtMinutes(Math.max(0, capacity.unallocatedMinutes ?? 0))} disponíveis antes da proposta`}
-            {proposed > 0 ? ` · ${fmtMinutes(proposed)} propostos` : ""}
-            {capacity.overloadMinutes > 0
-              ? ` · ${fmtMinutes(capacity.overloadMinutes)} de sobrecarga`
-              : ""}
-          </div>
+    <div
+      className="grid gap-1 rounded-lg border border-border bg-muted/25 px-3.5 py-2.5 text-xs"
+      data-testid={`planning-capacity-${capacity.day}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong className="font-mono font-semibold text-foreground tabular-nums">
+          {fmtDate(capacity.day)}
+        </strong>
+        {capacity.overloadMinutes > 0 && (
+          <ToneBadge tone="rose">
+            Sobrecarga {fmtMinutes(capacity.overloadMinutes)}
+          </ToneBadge>
         )}
       </div>
+      <div className="text-muted-foreground">
+        {capacity.state === "rest"
+          ? "Descanso"
+          : capacity.state === "closed"
+            ? "Janela encerrada"
+            : capacity.state === "unconfigured"
+              ? "Capacidade não configurada"
+              : `${fmtMinutes(capacity.reservedMinutes)} reservados (inclui ${fmtMinutes(capacity.workReserveBalance)} de trabalho) · ${capacity.breakMinutes === null ? "pausas não informadas" : `${fmtMinutes(capacity.breakMinutes)} de pausas`}`}
+      </div>
+      {!unavailable && (
+        <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {uncertain
+            ? "Capacidade inconclusiva; faltam durações ou pausas."
+            : `${fmtMinutes(Math.max(0, capacity.unallocatedMinutes ?? 0))} disponíveis antes da proposta`}
+          {proposed > 0 ? ` · ${fmtMinutes(proposed)} propostos` : ""}
+          {capacity.overloadMinutes > 0
+            ? ` · ${fmtMinutes(capacity.overloadMinutes)} de sobrecarga`
+            : ""}
+        </div>
+      )}
     </div>
   );
 }
@@ -209,12 +228,17 @@ export function AdaptivePlanning({
       title="Planejamento do dia e da semana"
       kicker="Prévia e confirmação"
       footer={
-        <>
-          <button className="c-secondary" disabled={busy} onClick={onClose}>
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+          >
             Fechar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={busy || !hasMoves || (uncertainReplan && !acknowledged)}
             onClick={() => void apply()}
             data-testid="planning-confirm"
@@ -223,107 +247,144 @@ export function AdaptivePlanning({
             {prepared?.kind === "suggest"
               ? `seleção (${approved.length})`
               : "replanejamento"}
-          </button>
-        </>
+          </Button>
+        </div>
       }
     >
-      <p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
         As propostas usam a disponibilidade confirmada, as estimativas e os
         compromissos registrados. Horários futuros já planejados permanecem como
-        estão até você selecionar um replanejamento.
-      </p>
-      <p>
-        <Link href="/configuracoes" onClick={onClose}>
+        estão até você selecionar um replanejamento.{" "}
+        <Link
+          href="/configuracoes"
+          onClick={onClose}
+          className="font-medium text-primary hover:underline"
+        >
           Ajustar capacidade, pausas e descanso
         </Link>
       </p>
       {!configured && (
-        <div className="c-error" role="status">
-          Confirme a disponibilidade e a reserva de pausas em{" "}
-          <Link href="/configuracoes" onClick={onClose}>
-            Configurações
-          </Link>{" "}
-          para calcular uma proposta.
-        </div>
+        <Alert
+          variant="destructive"
+          role="status"
+          className="border-chart-3/40 bg-chart-3/10 text-foreground"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0 text-chart-3" />
+          <AlertDescription className="text-xs">
+            Confirme a disponibilidade e a reserva de pausas em{" "}
+            <Link
+              href="/configuracoes"
+              onClick={onClose}
+              className="font-medium text-primary hover:underline"
+            >
+              Configurações
+            </Link>{" "}
+            para calcular uma proposta.
+          </AlertDescription>
+        </Alert>
       )}
-      <div className="c-filter" role="group" aria-label="Tipo de planejamento">
-        <button
-          disabled={busy}
-          aria-pressed={mode === "suggest"}
-          data-active={mode === "suggest"}
-          onClick={() => {
-            setMode("suggest");
-            invalidate();
-          }}
-        >
-          Propor plano
-        </button>
-        <button
-          disabled={busy}
-          aria-pressed={mode === "replan"}
-          data-active={mode === "replan"}
-          onClick={() => {
-            setMode("replan");
-            invalidate();
-          }}
-        >
-          Replanejar tarefas
-        </button>
+      <div
+        className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/50 p-1"
+        role="group"
+        aria-label="Tipo de planejamento"
+      >
+        {(
+          [
+            ["suggest", "Propor plano"],
+            ["replan", "Replanejar tarefas"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            disabled={busy}
+            aria-pressed={mode === value}
+            data-active={mode === value}
+            onClick={() => {
+              setMode(value);
+              invalidate();
+            }}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+              mode === value
+                ? "bg-card text-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
-      <Field label={mode === "replan" ? "Dia de destino" : "Início do período"}>
-        <DatePicker
-          value={from}
-          onChange={(value) => {
-            if (!busy) {
-              setFrom(value);
-              invalidate();
-            }
-          }}
-          testId="planning-start"
-        />
-      </Field>
-      {mode === "suggest" && (
-        <div className="c-filter" role="group" aria-label="Período da proposta">
-          <button
-            disabled={busy}
-            aria-pressed={period === "day"}
-            data-active={period === "day"}
-            onClick={() => {
-              setPeriod("day");
-              invalidate();
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
+        <Field label={mode === "replan" ? "Dia de destino" : "Início do período"}>
+          <DatePicker
+            value={from}
+            onChange={(value) => {
+              if (!busy) {
+                setFrom(value);
+                invalidate();
+              }
             }}
+            testId="planning-start"
+          />
+        </Field>
+        {mode === "suggest" && (
+          <div
+            className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/50 p-1"
+            role="group"
+            aria-label="Período da proposta"
           >
-            Um dia
-          </button>
-          <button
-            disabled={busy}
-            aria-pressed={period === "week"}
-            data-active={period === "week"}
-            onClick={() => {
-              setPeriod("week");
-              invalidate();
-            }}
-          >
-            Próximos 7 dias
-          </button>
-        </div>
-      )}
+            {(
+              [
+                ["day", "Um dia"],
+                ["week", "Próximos 7 dias"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                disabled={busy}
+                aria-pressed={period === value}
+                data-active={period === value}
+                onClick={() => {
+                  setPeriod(value);
+                  invalidate();
+                }}
+                className={cn(
+                  "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                  period === value
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {mode === "replan" && (
-        <>
+        <div className="grid gap-2.5">
           <Field label="Buscar tarefa">
-            <input
-              className="c-input"
+            <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           </Field>
-          <p>
-            Selecionadas: {selected.length} · até 50 por confirmação. Tarefas de
-            estudo vinculadas são reagendadas pelo cronograma.
+          <p className="text-xs text-muted-foreground">
+            Selecionadas:{" "}
+            <span className="font-mono font-medium text-foreground tabular-nums">
+              {selected.length}
+            </span>{" "}
+            · até 50 por confirmação. Tarefas de estudo vinculadas são
+            reagendadas pelo cronograma.
           </p>
-          <div className="c-list" style={{ maxHeight: 230, overflowY: "auto" }}>
+          <div className="grid max-h-[230px] gap-1.5 overflow-y-auto rounded-lg border border-border bg-muted/20 p-2">
             {filtered.map((task) => (
-              <div className="c-item" key={task.id}>
+              <div
+                className="rounded-md border border-border/60 bg-card px-3 py-2"
+                key={task.id}
+              >
                 <Checkbox
                   checked={selected.includes(task.id)}
                   label={`${task.title} · ${task.plannedDate ? `planejada ${fmtDate(task.plannedDate)}${task.plannedTime ? ` às ${task.plannedTime}` : ""}` : "sem dia planejado"}${task.dueDate ? ` · prazo ${fmtDate(task.dueDate)}` : " · sem prazo"}`}
@@ -343,40 +404,59 @@ export function AdaptivePlanning({
               </div>
             ))}
           </div>
-        </>
+        </div>
       )}
-      <button
-        className="c-secondary"
-        disabled={
-          busy ||
-          !configured ||
-          !from ||
-          from < today ||
-          (mode === "replan" && !selected.length)
-        }
-        onClick={() => void preview()}
-        data-testid="planning-preview"
-      >
-        {loading ? "Calculando…" : "Calcular prévia"}
-      </button>
+      <div>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={
+            busy ||
+            !configured ||
+            !from ||
+            from < today ||
+            (mode === "replan" && !selected.length)
+          }
+          onClick={() => void preview()}
+          data-testid="planning-preview"
+        >
+          {loading ? "Calculando…" : "Calcular prévia"}
+        </Button>
+      </div>
       {from && from < today && (
-        <p role="alert">Escolha hoje ou um dia futuro.</p>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 py-2.5"
+        >
+          <AlertDescription className="text-xs text-foreground">
+            Escolha hoje ou um dia futuro.
+          </AlertDescription>
+        </Alert>
       )}
       {error && (
-        <div className="c-error" role="alert">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 py-2.5"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertDescription className="text-xs text-foreground">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
       {loading && <Skeleton rows={3} />}
       {prepared?.kind === "suggest" && (
         <section
+          className="grid gap-3"
           aria-label="Proposta calculada"
           data-testid="planning-proposal"
         >
-          <h3>
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground tabular-nums">
             {fmtDate(prepared.value.from)} a {fmtDate(prepared.value.to)}
           </h3>
-          <div className="c-list">
+          <div className="grid gap-2">
             {prepared.value.days.map((day) => (
               <Capacity
                 key={day.capacity.day}
@@ -385,14 +465,17 @@ export function AdaptivePlanning({
               />
             ))}
           </div>
-          <p>
+          <p className="font-mono text-xs text-muted-foreground tabular-nums">
             Propostas: {prepared.value.items.length} · Selecionadas:{" "}
             {approved.length}. Confirme no máximo 50 por vez.
           </p>
-          <div className="c-list">
+          <div className="grid gap-2">
             {prepared.value.items.map((item) => (
-              <div className="c-item" key={item.taskId}>
-                <div className="c-item-main">
+              <div
+                className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-border bg-card p-3"
+                key={item.taskId}
+              >
+                <div className="min-w-0 flex-1 grid gap-1">
                   <Checkbox
                     checked={approved.includes(item.taskId)}
                     label={`${item.title} · ${fmtDate(item.date)} às ${item.time} · ${fmtMinutes(item.minutes)}`}
@@ -408,42 +491,52 @@ export function AdaptivePlanning({
                       )
                     }
                   />
-                  <div className="c-item-sub">{item.why}</div>
+                  <div className="pl-6 text-xs text-muted-foreground">
+                    {item.why}
+                  </div>
                 </div>
-                <Link
-                  href={`/tarefas?id=${item.taskId}`}
-                  onClick={onClose}
-                  className="c-secondary c-sm"
-                  aria-label={`Abrir tarefa: ${item.title ?? item.taskId}`}
-                >
-                  Abrir
-                </Link>
+                <Button variant="outline" size="sm" asChild>
+                  <Link
+                    href={`/tarefas?id=${item.taskId}`}
+                    onClick={onClose}
+                    aria-label={`Abrir tarefa: ${item.title ?? item.taskId}`}
+                  >
+                    Abrir
+                  </Link>
+                </Button>
               </div>
             ))}
           </div>
-          <h4>Não alocadas ({prepared.value.unplaced.length})</h4>
+          <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            Não alocadas ({prepared.value.unplaced.length})
+          </h4>
           {prepared.value.unplaced.length === 0 ? (
-            <p>Nenhuma tarefa elegível ficou sem janela.</p>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma tarefa elegível ficou sem janela.
+            </p>
           ) : (
-            <div className="c-list">
+            <div className="grid gap-2">
               {prepared.value.unplaced.map((item) => (
-                <div className="c-item" key={item.taskId}>
-                  <div className="c-item-main">
-                    <strong>{item.title}</strong>
-                    <div className="c-item-sub">
+                <div
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/25 px-3.5 py-2.5"
+                  key={item.taskId}
+                >
+                  <div className="min-w-0 flex-1">
+                    <strong className="break-words text-xs font-semibold text-foreground">
+                      {item.title}
+                    </strong>
+                    <div className="text-xs text-muted-foreground">
                       {reasons[item.reason]}
                       {item.missingMinutes !== null
                         ? ` · ${fmtMinutes(item.missingMinutes)} necessários`
                         : ""}
                     </div>
                   </div>
-                  <Link
-                    href={`/tarefas?id=${item.taskId}`}
-                    onClick={onClose}
-                    className="c-secondary c-sm"
-                  >
-                    Rever
-                  </Link>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/tarefas?id=${item.taskId}`} onClick={onClose}>
+                      Rever
+                    </Link>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -452,29 +545,35 @@ export function AdaptivePlanning({
       )}
       {prepared?.kind === "replan" && (
         <section
+          className="grid gap-3"
           aria-label="Prévia de replanejamento"
           data-testid="planning-replan"
         >
-          <h3>Capacidade após as mudanças</h3>
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            Capacidade após as mudanças
+          </h3>
           <Capacity capacity={prepared.value.capacityAfter} />
-          <div className="c-list">
+          <div className="grid gap-2">
             {prepared.value.moves.map((move) => (
-              <div className="c-item" key={move.taskId}>
-                <div className="c-item-main">
-                  <strong>{move.title}</strong>
-                  <div className="c-item-sub">
-                    {move.before.plannedDate
-                      ? `${fmtDate(move.before.plannedDate)} ${move.before.plannedTime ?? "sem horário"}`
-                      : "Sem dia"}{" "}
-                    → {fmtDate(move.after.plannedDate)}{" "}
-                    {move.after.plannedTime ?? "sem horário reservado"}
-                  </div>
+              <div
+                className="rounded-lg border border-border bg-card px-3.5 py-2.5 text-xs"
+                key={move.taskId}
+              >
+                <strong className="break-words font-semibold text-foreground">
+                  {move.title}
+                </strong>
+                <div className="mt-0.5 font-mono text-muted-foreground tabular-nums">
+                  {move.before.plannedDate
+                    ? `${fmtDate(move.before.plannedDate)} ${move.before.plannedTime ?? "sem horário"}`
+                    : "Sem dia"}{" "}
+                  → {fmtDate(move.after.plannedDate)}{" "}
+                  {move.after.plannedTime ?? "sem horário reservado"}
                 </div>
               </div>
             ))}
           </div>
           {prepared.value.skipped.map((item) => (
-            <p key={item.taskId}>
+            <p key={item.taskId} className="text-xs text-muted-foreground">
               {item.title ?? "Registro"}: {skipReasons[item.reason]}.
             </p>
           ))}
@@ -487,58 +586,71 @@ export function AdaptivePlanning({
           )}
         </section>
       )}
-      <details>
-        <summary>Histórico e desfazer</summary>
-        {history.isLoading ? (
-          <Skeleton rows={2} />
-        ) : history.isError ? (
-          <ErrorState
-            error={history.error}
-            onRetry={() => void history.refetch()}
-          />
-        ) : !history.data?.items.length ? (
-          <p>Nenhum planejamento aplicado neste âmbito.</p>
-        ) : (
-          history.data.items.map((batch) => (
-            <div className="c-item" key={batch.id}>
-              <div className="c-item-main">
-                <strong>
-                  Tarefas: {batch.items.length} · {fmtDateTime(batch.createdAt)}
-                </strong>
-                <div className="c-item-sub">
-                  {batch.status === "undone" ? "Desfeito" : "Aplicado"} ·
-                  Desfazer só é permitido se as tarefas continuarem na versão
-                  resultante.
+      <details className="rounded-xl border border-border bg-muted/20 p-3.5 text-xs">
+        <summary className="cursor-pointer font-medium text-foreground">
+          Histórico e desfazer
+        </summary>
+        <div className="mt-3 grid gap-2">
+          {history.isLoading ? (
+            <Skeleton rows={2} />
+          ) : history.isError ? (
+            <ErrorState
+              error={history.error}
+              onRetry={() => void history.refetch()}
+            />
+          ) : !history.data?.items.length ? (
+            <p className="text-muted-foreground">
+              Nenhum planejamento aplicado neste âmbito.
+            </p>
+          ) : (
+            history.data.items.map((batch) => (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-3 py-2.5"
+                key={batch.id}
+              >
+                <div className="min-w-0 flex-1">
+                  <strong className="font-mono font-semibold text-foreground tabular-nums">
+                    Tarefas: {batch.items.length} ·{" "}
+                    {fmtDateTime(batch.createdAt)}
+                  </strong>
+                  <div className="mt-0.5 text-muted-foreground">
+                    {batch.status === "undone" ? "Desfeito" : "Aplicado"} ·
+                    Desfazer só é permitido se as tarefas continuarem na versão
+                    resultante.
+                  </div>
                 </div>
+                {batch.status === "applied" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      setError("");
+                      const result = await run(
+                        {
+                          type: "dayPlan.undo",
+                          scope,
+                          id: batch.id,
+                          expectedVersion: batch.version,
+                        },
+                        "Planejamento desfeito.",
+                        { onError: (problem) => setError(messageOf(problem)) },
+                      );
+                      if (result) {
+                        invalidate();
+                        await history.refetch();
+                      }
+                    }}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Desfazer
+                  </Button>
+                )}
               </div>
-              {batch.status === "applied" && (
-                <button
-                  className="c-secondary c-sm"
-                  disabled={busy}
-                  onClick={async () => {
-                    setError("");
-                    const result = await run(
-                      {
-                        type: "dayPlan.undo",
-                        scope,
-                        id: batch.id,
-                        expectedVersion: batch.version,
-                      },
-                      "Planejamento desfeito.",
-                      { onError: (problem) => setError(messageOf(problem)) },
-                    );
-                    if (result) {
-                      invalidate();
-                      await history.refetch();
-                    }
-                  }}
-                >
-                  Desfazer
-                </button>
-              )}
-            </div>
-          ))
-        )}
+            ))
+          )}
+        </div>
       </details>
     </Modal>
   );

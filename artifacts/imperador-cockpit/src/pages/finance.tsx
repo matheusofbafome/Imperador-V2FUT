@@ -1,15 +1,44 @@
 import { useEffect, useState } from "react";
 import { useSearch } from "wouter";
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
   Landmark,
+  MoreHorizontal,
   Plus,
   Receipt,
+  RefreshCw,
   Tags,
   Wallet,
+  X,
 } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/imperador-design-system/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/imperador-design-system/components/ui/dropdown-menu";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/imperador-design-system/components/ui/tabs";
+import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
   FinanceAccountKind,
   FinanceBook,
@@ -38,8 +67,9 @@ import {
   PageHead,
   Skeleton,
   Stat,
+  ToneBadge,
+  type Tone,
 } from "@/components/kit";
-import "@/components/finance.css";
 import {
   FinanceLedger,
   FinanceObligationDetails,
@@ -49,20 +79,34 @@ import { FinanceSeriesPanel } from "@/components/finance-series";
 import { FinanceBudgets } from "@/components/finance-budgets";
 import { FinanceCashflowPanel } from "@/components/finance-cashflow";
 
-type ModalKind = "account" | "category" | "obligation" | "settle" | "edit" | "cancel" | "archive" | null;
-type ArchiveTarget = { kind: "account" | "category"; id: string; name: string; version: number; restore: boolean };
+type ModalKind =
+  | "account"
+  | "category"
+  | "obligation"
+  | "settle"
+  | "edit"
+  | "cancel"
+  | "archive"
+  | null;
+type ArchiveTarget = {
+  kind: "account" | "category";
+  id: string;
+  name: string;
+  version: number;
+  restore: boolean;
+};
 const kindLabel: Record<FinanceAccountKind, string> = {
   checking: "Conta corrente",
   savings: "Poupança",
   payment: "Pagamento",
   cash: "Dinheiro",
 };
-const statusTone: Record<string, string> = {
+const statusTone: Record<string, Tone> = {
   open: "sky",
   partial: "violet",
   overdue: "rose",
   settled: "mint",
-  cancelled: "",
+  cancelled: "neutral",
 };
 const statusText: Record<string, string> = {
   open: "Aberta",
@@ -71,6 +115,7 @@ const statusText: Record<string, string> = {
   settled: "Quitada",
   cancelled: "Cancelada",
 };
+
 export default function Finance() {
   const { scope } = useV1();
   return <FinanceInner key={scope} />;
@@ -101,7 +146,9 @@ function FinanceInner() {
   );
   const [modal, setModal] = useState<ModalKind>(null);
   const [target, setTarget] = useState<FinanceObligation | null>(null);
-  const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<ArchiveTarget | null>(
+    null,
+  );
   const [reason, setReason] = useState("");
   const [quickCategory, setQuickCategory] = useState("");
   const [dirFilter, setDirFilter] = useState<"all" | FinanceDirection>("all");
@@ -139,8 +186,12 @@ function FinanceInner() {
 
   const accounts = (book.data?.accounts ?? []).filter((a) => !a.archivedAt);
   const categories = (book.data?.categories ?? []).filter((c) => !c.archivedAt);
-  const archivedAccounts = (book.data?.accounts ?? []).filter((a) => a.archivedAt);
-  const archivedCategories = (book.data?.categories ?? []).filter((c) => c.archivedAt);
+  const archivedAccounts = (book.data?.accounts ?? []).filter(
+    (a) => a.archivedAt,
+  );
+  const archivedCategories = (book.data?.categories ?? []).filter(
+    (c) => c.archivedAt,
+  );
   const obligations = itemsOf<FinanceObligation>(obl.data).filter(
     (o) => dirFilter === "all" || o.direction === dirFilter,
   );
@@ -167,7 +218,16 @@ function FinanceInner() {
   };
   const showEdit = (o: FinanceObligation) => {
     setTarget(o);
-    setF({ ...blank, currency: o.currency, direction: o.direction, description: o.description, amount: financeMoneyInput(o.amountCents), date: o.dueDate, competence: o.competence ?? "", categoryId: o.categoryId });
+    setF({
+      ...blank,
+      currency: o.currency,
+      direction: o.direction,
+      description: o.description,
+      amount: financeMoneyInput(o.amountCents),
+      date: o.dueDate,
+      competence: o.competence ?? "",
+      categoryId: o.categoryId,
+    });
     setErrorMessage("");
     setModal("edit");
   };
@@ -204,22 +264,55 @@ function FinanceInner() {
     let r = null;
     if (modal === "edit" && target)
       r = await run(
-        { type: "financeObligation.update", scope, obligationId: target.id, expectedVersion: target.version, description: f.description.trim(), amountCents: amount.cents!, dueDate: f.date, competence: f.competence || null, categoryId: f.categoryId, projectIds: target.projectIds },
+        {
+          type: "financeObligation.update",
+          scope,
+          obligationId: target.id,
+          expectedVersion: target.version,
+          description: f.description.trim(),
+          amountCents: amount.cents!,
+          dueDate: f.date,
+          competence: f.competence || null,
+          categoryId: f.categoryId,
+          projectIds: target.projectIds,
+        },
         "Obrigação atualizada.",
         options,
       );
     if (modal === "cancel" && target)
       r = await run(
-        { type: "financeObligation.cancel", scope, obligationId: target.id, expectedVersion: target.version, reason: reason.trim() },
+        {
+          type: "financeObligation.cancel",
+          scope,
+          obligationId: target.id,
+          expectedVersion: target.version,
+          reason: reason.trim(),
+        },
         "Obrigação cancelada. O histórico foi preservado.",
         options,
       );
     if (modal === "archive" && archiveTarget)
       r = await run(
         archiveTarget.kind === "account"
-          ? { type: archiveTarget.restore ? "financeAccount.restore" : "financeAccount.archive", scope, accountId: archiveTarget.id, expectedVersion: archiveTarget.version }
-          : { type: archiveTarget.restore ? "financeCategory.restore" : "financeCategory.archive", scope, categoryId: archiveTarget.id, expectedVersion: archiveTarget.version },
-        archiveTarget.restore ? "Registro restaurado." : "Registro arquivado. O histórico foi preservado.",
+          ? {
+              type: archiveTarget.restore
+                ? "financeAccount.restore"
+                : "financeAccount.archive",
+              scope,
+              accountId: archiveTarget.id,
+              expectedVersion: archiveTarget.version,
+            }
+          : {
+              type: archiveTarget.restore
+                ? "financeCategory.restore"
+                : "financeCategory.archive",
+              scope,
+              categoryId: archiveTarget.id,
+              expectedVersion: archiveTarget.version,
+            },
+        archiveTarget.restore
+          ? "Registro restaurado."
+          : "Registro arquivado. O histórico foi preservado.",
         options,
       );
     if (modal === "account")
@@ -295,35 +388,37 @@ function FinanceInner() {
       : modal === "archive"
         ? !!archiveTarget
         : modal === "account"
-      ? !!f.name.trim() && opening.cents !== null && !!f.date
-      : modal === "category"
-        ? !!f.name.trim()
-        : modal === "obligation" || modal === "edit"
-          ? !!f.description.trim() &&
-            amount.cents !== null &&
-            amount.cents > 0 &&
-            !!f.date &&
-            categories.some(
-              (category) =>
-                category.id === f.categoryId &&
-                category.nature ===
-                  (f.direction === "pay" ? "expense" : "income"),
-            ) &&
-            (modal !== "edit" || !target || amount.cents! >= target.settledCents)
-          : modal === "settle"
-            ? !!target &&
-              compatibleAccounts.some(
-                (account) => account.id === f.accountId,
-              ) &&
-              amount.cents !== null &&
-              amount.cents > 0 &&
-              amount.cents <= target.remainingCents &&
-              !!f.date &&
-              f.date <= today
-            : false;
+          ? !!f.name.trim() && opening.cents !== null && !!f.date
+          : modal === "category"
+            ? !!f.name.trim()
+            : modal === "obligation" || modal === "edit"
+              ? !!f.description.trim() &&
+                amount.cents !== null &&
+                amount.cents > 0 &&
+                !!f.date &&
+                categories.some(
+                  (category) =>
+                    category.id === f.categoryId &&
+                    category.nature ===
+                      (f.direction === "pay" ? "expense" : "income"),
+                ) &&
+                (modal !== "edit" ||
+                  !target ||
+                  amount.cents! >= target.settledCents)
+              : modal === "settle"
+                ? !!target &&
+                  compatibleAccounts.some(
+                    (account) => account.id === f.accountId,
+                  ) &&
+                  amount.cents !== null &&
+                  amount.cents > 0 &&
+                  amount.cents <= target.remainingCents &&
+                  !!f.date &&
+                  f.date <= today
+                : false;
 
   return (
-    <>
+    <div className="grid gap-5">
       <PageHead
         kicker={`Ambiente · Financeiro · ${scope === "pessoal" ? "Pessoal" : "Profissional"}`}
         title="Financeiro"
@@ -333,50 +428,56 @@ function FinanceInner() {
             : "Lendo livro-caixa..."
         }
       >
-        <button
-          className="c-secondary"
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => open("account")}
           data-testid="button-new-account"
         >
-          <Landmark size={13} /> Conta
-        </button>
-        <button
-          className="c-secondary"
+          <Landmark className="h-4 w-4" /> Conta
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => open("category")}
           data-testid="button-new-category"
         >
-          <Tags size={13} /> Categoria
-        </button>
-        <button
-          className="c-primary"
+          <Tags className="h-4 w-4" /> Categoria
+        </Button>
+        <Button
+          type="button"
           disabled={!book.isSuccess}
           onClick={() => open("obligation")}
           data-testid="button-new-obligation"
         >
-          <Plus size={14} /> Obrigação
-        </button>
+          <Plus className="h-4 w-4" /> Obrigação
+        </Button>
       </PageHead>
 
-      <div className="c-toolbar" style={{ alignItems: "flex-end", gap: 12 }}>
-        <Field label="Moeda da visão">
-          <DarkSelect
-            value={currency}
-            onChange={(value) => setCurrency(value as FinanceCurrency)}
-            options={financeCurrencies.map((value) => ({
-              value,
-              label: value,
-            }))}
-            testId="select-finance-currency"
-          />
-        </Field>
-        <Field label="Mês dos vencimentos e movimentos">
-          <MonthPicker
-            value={month || ov.data?.month || ""}
-            onChange={setMonth}
-            testId="select-finance-month"
-          />
-        </Field>
-        <p className="c-note" style={{ margin: "0 0 8px", flex: "1 1 260px" }}>
+      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+        <div className="w-36">
+          <Field label="Moeda da visão">
+            <DarkSelect
+              value={currency}
+              onChange={(value) => setCurrency(value as FinanceCurrency)}
+              options={financeCurrencies.map((value) => ({
+                value,
+                label: value,
+              }))}
+              testId="select-finance-currency"
+            />
+          </Field>
+        </div>
+        <div className="w-52">
+          <Field label="Mês dos vencimentos e movimentos">
+            <MonthPicker
+              value={month || ov.data?.month || ""}
+              onChange={setMonth}
+              testId="select-finance-month"
+            />
+          </Field>
+        </div>
+        <p className="min-w-[220px] flex-1 pb-1.5 text-xs leading-relaxed text-muted-foreground">
           Saldos e totais permanecem separados por moeda. O mês de competência
           só existe quando informado.
         </p>
@@ -385,10 +486,11 @@ function FinanceInner() {
       {ov.isError && (
         <ErrorState error={ov.error} onRetry={() => ov.refetch()} />
       )}
-      <section className="c-overview">
+
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           tone="mint"
-          icon={<Wallet size={13} />}
+          icon={<Wallet className="h-3.5 w-3.5" />}
           label={`Saldo em ${cur}`}
           value={
             ov.isLoading || ov.isError
@@ -404,7 +506,7 @@ function FinanceInner() {
         />
         <Stat
           tone="gold"
-          icon={<ArrowUpRight size={13} />}
+          icon={<ArrowUpRight className="h-3.5 w-3.5" />}
           label="A pagar"
           value={
             ov.isLoading || ov.isError
@@ -416,7 +518,7 @@ function FinanceInner() {
         />
         <Stat
           tone="sky"
-          icon={<ArrowDownLeft size={13} />}
+          icon={<ArrowDownLeft className="h-3.5 w-3.5" />}
           label="A receber"
           value={
             ov.isLoading || ov.isError
@@ -428,7 +530,7 @@ function FinanceInner() {
         />
         <Stat
           tone="violet"
-          icon={<Banknote size={13} />}
+          icon={<Banknote className="h-3.5 w-3.5" />}
           label="Realizado no mês"
           value={
             ov.isLoading || ov.isError
@@ -443,27 +545,32 @@ function FinanceInner() {
         />
       </section>
 
-      <div className="c-tabs">
-        {(
-          [
-            ["obligations", "Obrigações e orçamento"],
-            ["cashflow", "Fluxo de caixa"],
-            ["ledger", "Movimentos e transferências"],
-            ["imports", "Importar extrato"],
-            ["series", "Recorrências"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            data-active={tab === key}
-            aria-pressed={tab === key}
-            onClick={() => setTab(key)}
-            data-testid={`tab-finance-${key}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as typeof tab)}
+      >
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-border bg-muted/40 p-1">
+          {(
+            [
+              ["obligations", "Obrigações e orçamento"],
+              ["cashflow", "Fluxo de caixa"],
+              ["ledger", "Movimentos e transferências"],
+              ["imports", "Importar extrato"],
+              ["series", "Recorrências"],
+            ] as const
+          ).map(([key, label]) => (
+            <TabsTrigger
+              key={key}
+              value={key}
+              data-testid={`tab-finance-${key}`}
+              className="text-xs"
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
       {tab !== "obligations" &&
         (book.isLoading ? (
           <Skeleton rows={3} />
@@ -502,124 +609,183 @@ function FinanceInner() {
         ))}
 
       {tab === "obligations" && (
-        <div className="c-split">
-          <section>
-            <div className="c-panel-title">
-              <div className="c-panel-heading">
-                <Receipt size={14} color="var(--gold)" />
-                <h2>Obrigações</h2>
-                <span className="c-panel-sub">{obligations.length}</span>
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_330px]">
+          <section className="min-w-0 grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Receipt className="h-4 w-4 text-chart-3" />
+                <h2 className="text-base font-semibold tracking-tight text-foreground">
+                  Obrigações
+                </h2>
+                <ToneBadge tone="neutral">{obligations.length}</ToneBadge>
               </div>
-              <div className="c-filter">
-                <button
-                  data-active={dirFilter === "all"}
-                  onClick={() => setDirFilter("all")}
-                  data-testid="filter-obl-all"
-                >
-                  Todas
-                </button>
-                <button
-                  data-active={dirFilter === "pay"}
-                  onClick={() => setDirFilter("pay")}
-                  data-testid="filter-obl-pay"
-                >
-                  A pagar
-                </button>
-                <button
-                  data-active={dirFilter === "receive"}
-                  onClick={() => setDirFilter("receive")}
-                  data-testid="filter-obl-receive"
-                >
-                  A receber
-                </button>
+              <div className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                {(
+                  [
+                    ["all", "Todas", "filter-obl-all"],
+                    ["pay", "A pagar", "filter-obl-pay"],
+                    ["receive", "A receber", "filter-obl-receive"],
+                  ] as const
+                ).map(([value, label, tid]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    data-active={dirFilter === value}
+                    onClick={() => setDirFilter(value)}
+                    data-testid={tid}
+                    className={cn(
+                      "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                      dirFilter === value
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
             </div>
+
             {obl.isLoading ? (
               <Skeleton rows={4} />
             ) : obl.isError ? (
               <ErrorState error={obl.error} onRetry={() => obl.refetch()} />
             ) : obligations.length === 0 ? (
               <Empty
-                icon={<Receipt size={18} />}
+                icon={<Receipt className="h-4 w-4" />}
                 title="Nenhuma obrigação neste mês e moeda"
                 action={
                   categories.length === 0 ? (
-                    <button
-                      className="c-secondary"
+                    <Button
+                      type="button"
+                      variant="outline"
                       onClick={() => open("category")}
                     >
                       Criar categoria primeiro
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      className="c-secondary"
+                    <Button
+                      type="button"
+                      variant="outline"
                       onClick={() => open("obligation")}
                     >
                       Registrar obrigação
-                    </button>
+                    </Button>
                   )
                 }
               >
                 Contas a pagar e a receber aparecem aqui com vencimento e baixa.
               </Empty>
             ) : (
-              <div className="c-list">
+              <div className="grid gap-2.5">
                 {obligations.map((o) => (
                   <div
-                    className="c-item c-finance-item"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80"
                     key={o.id}
                     data-testid={`row-obligation-${o.id}`}
                   >
-                    {o.direction === "pay" ? (
-                      <ArrowUpRight size={15} color="var(--gold)" />
-                    ) : (
-                      <ArrowDownLeft size={15} color="var(--sky)" />
-                    )}
-                    <div className="c-item-main">
-                      <div className="c-item-title">{o.description}</div>
-                      <div className="c-item-sub">
-                        Vence {fmtDate(o.dueDate)} · {o.currency} ·{" "}
-                        {categories.find((c) => c.id === o.categoryId)?.name ??
-                          "Categoria indisponível"}{" "}
-                        · já baixado {fmtMoney(o.settledCents, o.currency)} ·
-                        restante {fmtMoney(o.remainingCents, o.currency)} ·
-                        competência {o.competence ?? "não informada"}
+                    <div className="flex min-w-0 flex-1 basis-[240px] items-start gap-3">
+                      <span
+                        className={cn(
+                          "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
+                          o.direction === "pay"
+                            ? "border-chart-3/30 bg-chart-3/12 text-chart-3"
+                            : "border-chart-4/30 bg-chart-4/12 text-chart-4",
+                        )}
+                      >
+                        {o.direction === "pay" ? (
+                          <ArrowUpRight className="h-4 w-4" />
+                        ) : (
+                          <ArrowDownLeft className="h-4 w-4" />
+                        )}
+                      </span>
+                      <div className="min-w-0 flex-1 grid gap-1">
+                        <div className="break-words text-sm font-semibold text-foreground">
+                          {o.description}
+                        </div>
+                        <div className="text-xs leading-relaxed text-muted-foreground">
+                          Vence{" "}
+                          <span className="font-mono tabular-nums">
+                            {fmtDate(o.dueDate)}
+                          </span>{" "}
+                          · {o.currency} ·{" "}
+                          {categories.find((c) => c.id === o.categoryId)
+                            ?.name ?? "Categoria indisponível"}{" "}
+                          · já baixado{" "}
+                          <span className="font-mono tabular-nums">
+                            {fmtMoney(o.settledCents, o.currency)}
+                          </span>{" "}
+                          · restante{" "}
+                          <span className="font-mono tabular-nums">
+                            {fmtMoney(o.remainingCents, o.currency)}
+                          </span>{" "}
+                          · competência {o.competence ?? "não informada"}
+                        </div>
                       </div>
                     </div>
-                    <span className="c-mono" style={{ fontSize: 14 }}>
-                      {fmtMoney(o.amountCents, o.currency)}
-                    </span>
-                    <span className="c-tag" data-tone={statusTone[o.status]}>
-                      {statusText[o.status] ?? o.status}
-                    </span>
-                    <button
-                      className="c-secondary c-sm"
-                      onClick={() => setDetailsId(o.id)}
-                      data-testid={`button-obligation-history-${o.id}`}
-                    >
-                      Histórico
-                    </button>
-                    {o.status !== "cancelled" && o.status !== "settled" && (
-                      <details className="c-more c-row-menu" data-testid={`menu-obligation-${o.id}`}>
-                        <summary aria-label={`Ações de ${o.description}`}>Ações</summary>
-                        <div style={{ display: "grid", gap: 4, marginTop: 6 }}>
-                          <button className="c-secondary c-sm" onClick={() => showEdit(o)} data-testid={`button-edit-${o.id}`}>Editar</button>
-                          <button className="c-secondary c-sm c-danger" onClick={() => showCancel(o)} data-testid={`button-cancel-${o.id}`}>Cancelar título</button>
-                        </div>
-                      </details>
-                    )}
-                    {(o.status === "open" ||
-                      o.status === "partial" ||
-                      o.status === "overdue") && (
-                      <button
-                        className="c-primary c-sm"
-                        disabled={!book.isSuccess}
-                        onClick={() => showSettlement(o)}
-                        data-testid={`button-settle-${o.id}`}
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-sm font-semibold text-foreground tabular-nums">
+                        {fmtMoney(o.amountCents, o.currency)}
+                      </span>
+                      <ToneBadge tone={statusTone[o.status] ?? "neutral"}>
+                        {statusText[o.status] ?? o.status}
+                      </ToneBadge>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setDetailsId(o.id)}
+                        data-testid={`button-obligation-history-${o.id}`}
                       >
-                        Registrar baixa
-                      </button>
-                    )}
+                        Histórico
+                      </Button>
+                      {o.status !== "cancelled" && o.status !== "settled" && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="h-8 w-8"
+                              aria-label={`Ações de ${o.description}`}
+                              data-testid={`menu-obligation-${o.id}`}
+                            >
+                              <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => showEdit(o)}
+                              data-testid={`button-edit-${o.id}`}
+                            >
+                              Editar
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={() => showCancel(o)}
+                              data-testid={`button-cancel-${o.id}`}
+                            >
+                              Cancelar título
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                      {(o.status === "open" ||
+                        o.status === "partial" ||
+                        o.status === "overdue") && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={!book.isSuccess}
+                          onClick={() => showSettlement(o)}
+                          data-testid={`button-settle-${o.id}`}
+                        >
+                          Registrar baixa
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -631,110 +797,215 @@ function FinanceInner() {
             />
           </section>
 
-          <aside style={{ display: "grid", gap: 12 }}>
-            <article className="c-card c-pad">
-              <div className="c-panel-title">
-                <div className="c-panel-heading">
-                  <Landmark size={14} color="var(--mint)" />
-                  <h3>Contas</h3>
+          <aside className="grid gap-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                <div className="flex items-center gap-2">
+                  <Landmark className="h-4 w-4 text-chart-2" />
+                  <CardTitle className="text-sm font-semibold">Contas</CardTitle>
                 </div>
-                <span className="c-panel-sub">{accounts.length}</span>
-              </div>
-              {book.isLoading ? (
-                <Skeleton rows={2} h={36} />
-              ) : book.isError ? (
-                <ErrorState error={book.error} onRetry={() => book.refetch()} />
-              ) : accounts.length === 0 ? (
-                <p
-                  style={{ color: "var(--muted-c)", fontSize: 12.5, margin: 0 }}
-                >
-                  Nenhuma conta. Crie uma para registrar baixas.
-                </p>
-              ) : (
-                accounts.map((a) => (
-                  <div
-                    className="c-kv"
-                    key={a.id}
-                    data-testid={`row-account-${a.id}`}
-                  >
-                    <span>
-                      {a.name}
-                      <br />
-                      <small style={{ color: "var(--quiet)" }}>
-                        {kindLabel[a.kind]}
-                        {a.institution ? ` · ${a.institution}` : ""}
-                      </small>
-                    </span>
-                    <b className="c-mono">
-                      {fmtMoney(a.balanceCents, a.currency)}
-                    </b>
-                    <button className="c-tertiary" onClick={() => showArchive({ kind: "account", id: a.id, name: a.name, version: a.version, restore: false })} data-testid={`button-archive-account-${a.id}`}>Arquivar</button>
-                  </div>
-                ))
-              )}
-            </article>
-            <article className="c-card c-pad">
-              <div className="c-panel-title">
-                <div className="c-panel-heading">
-                  <Tags size={14} color="var(--sky)" />
-                  <h3>Categorias</h3>
-                </div>
-                <span className="c-panel-sub">{categories.length}</span>
-              </div>
-              {book.isLoading ? (
-                <Skeleton rows={2} />
-              ) : book.isError ? (
-                <ErrorState error={book.error} onRetry={() => book.refetch()} />
-              ) : categories.length === 0 ? (
-                <div style={{ display: "grid", gap: 8 }}>
-                  <p
-                    style={{
-                      color: "var(--muted-c)",
-                      fontSize: 12.5,
-                      margin: 0,
-                    }}
-                  >
-                    Sem categorias ainda.
+                <ToneBadge tone="neutral">{accounts.length}</ToneBadge>
+              </CardHeader>
+              <CardContent className="grid gap-2">
+                {book.isLoading ? (
+                  <Skeleton rows={2} h={36} />
+                ) : book.isError ? (
+                  <ErrorState
+                    error={book.error}
+                    onRetry={() => book.refetch()}
+                  />
+                ) : accounts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    Nenhuma conta. Crie uma para registrar baixas.
                   </p>
-                  <button
-                    className="c-secondary c-sm"
-                    onClick={() =>
-                      void run(
-                        { type: "financeCategory.seed", scope },
-                        "Categorias sugeridas criadas.",
-                      )
-                    }
-                    data-testid="button-seed-categories"
+                ) : (
+                  <div className="divide-y divide-border/60">
+                    {accounts.map((a) => (
+                      <div
+                        className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
+                        key={a.id}
+                        data-testid={`row-account-${a.id}`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-medium text-foreground">
+                            {a.name}
+                          </div>
+                          <div className="truncate text-[11px] text-muted-foreground">
+                            {kindLabel[a.kind]}
+                            {a.institution ? ` · ${a.institution}` : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <strong className="font-mono text-xs font-semibold text-foreground tabular-nums">
+                            {fmtMoney(a.balanceCents, a.currency)}
+                          </strong>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                            onClick={() =>
+                              showArchive({
+                                kind: "account",
+                                id: a.id,
+                                name: a.name,
+                                version: a.version,
+                                restore: false,
+                              })
+                            }
+                            data-testid={`button-archive-account-${a.id}`}
+                          >
+                            Arquivar
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                <div className="flex items-center gap-2">
+                  <Tags className="h-4 w-4 text-chart-4" />
+                  <CardTitle className="text-sm font-semibold">
+                    Categorias
+                  </CardTitle>
+                </div>
+                <ToneBadge tone="neutral">{categories.length}</ToneBadge>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                {book.isLoading ? (
+                  <Skeleton rows={2} />
+                ) : book.isError ? (
+                  <ErrorState
+                    error={book.error}
+                    onRetry={() => book.refetch()}
+                  />
+                ) : categories.length === 0 ? (
+                  <div className="grid gap-2">
+                    <p className="text-xs text-muted-foreground">
+                      Sem categorias ainda.
+                    </p>
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          void run(
+                            { type: "financeCategory.seed", scope },
+                            "Categorias sugeridas criadas.",
+                          )
+                        }
+                        data-testid="button-seed-categories"
+                      >
+                        Criar categorias sugeridas
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.map((c) => (
+                      <ToneBadge
+                        key={c.id}
+                        tone={c.nature === "income" ? "sky" : "neutral"}
+                        className="h-6 gap-1 pr-1"
+                      >
+                        <span>{c.name}</span>
+                        <button
+                          type="button"
+                          className="inline-flex h-4 w-4 items-center justify-center rounded-sm hover:bg-background/40"
+                          aria-label={`Arquivar categoria ${c.name}`}
+                          onClick={() =>
+                            showArchive({
+                              kind: "category",
+                              id: c.id,
+                              name: c.name,
+                              version: c.version,
+                              restore: false,
+                            })
+                          }
+                          data-testid={`button-archive-category-${c.id}`}
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </ToneBadge>
+                    ))}
+                  </div>
+                )}
+
+                {(archivedAccounts.length > 0 ||
+                  archivedCategories.length > 0) && (
+                  <details
+                    className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs"
+                    data-testid="finance-archived"
                   >
-                    Criar categorias sugeridas
-                  </button>
-                </div>
-              ) : (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                  {categories.map((c) => (
-                    <span
-                      key={c.id}
-                      className="c-tag"
-                      data-tone={c.nature === "income" ? "sky" : undefined}
-                    >
-                      {c.name}
-                      <button className="c-tertiary" style={{ padding: 0 }} aria-label={`Arquivar categoria ${c.name}`} onClick={() => showArchive({ kind: "category", id: c.id, name: c.name, version: c.version, restore: false })} data-testid={`button-archive-category-${c.id}`}>×</button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {(archivedAccounts.length > 0 || archivedCategories.length > 0) && (
-                <details className="c-more" style={{ marginTop: 10 }} data-testid="finance-archived">
-                  <summary>Arquivadas ({archivedAccounts.length + archivedCategories.length})</summary>
-                  {archivedAccounts.map((a) => (
-                    <div className="c-kv" key={a.id}><span>{a.name} · conta</span><button className="c-secondary c-sm" onClick={() => showArchive({ kind: "account", id: a.id, name: a.name, version: a.version, restore: true })}>Restaurar</button></div>
-                  ))}
-                  {archivedCategories.map((c) => (
-                    <div className="c-kv" key={c.id}><span>{c.name} · categoria</span><button className="c-secondary c-sm" onClick={() => showArchive({ kind: "category", id: c.id, name: c.name, version: c.version, restore: true })}>Restaurar</button></div>
-                  ))}
-                </details>
-              )}
-            </article>
+                    <summary className="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+                      Arquivadas (
+                      {archivedAccounts.length + archivedCategories.length})
+                    </summary>
+                    <div className="mt-2 grid gap-2 border-t border-border/60 pt-2">
+                      {archivedAccounts.map((a) => (
+                        <div
+                          className="flex items-center justify-between gap-2"
+                          key={a.id}
+                        >
+                          <span className="truncate text-muted-foreground">
+                            {a.name} · conta
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-[11px]"
+                            onClick={() =>
+                              showArchive({
+                                kind: "account",
+                                id: a.id,
+                                name: a.name,
+                                version: a.version,
+                                restore: true,
+                              })
+                            }
+                          >
+                            Restaurar
+                          </Button>
+                        </div>
+                      ))}
+                      {archivedCategories.map((c) => (
+                        <div
+                          className="flex items-center justify-between gap-2"
+                          key={c.id}
+                        >
+                          <span className="truncate text-muted-foreground">
+                            {c.name} · categoria
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2 text-[11px]"
+                            onClick={() =>
+                              showArchive({
+                                kind: "category",
+                                id: c.id,
+                                name: c.name,
+                                version: c.version,
+                                restore: true,
+                              })
+                            }
+                          >
+                            Restaurar
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
+              </CardContent>
+            </Card>
           </aside>
         </div>
       )}
@@ -769,22 +1040,37 @@ function FinanceInner() {
                       : `Baixa: ${target?.description ?? ""}`
         }
         footer={
-          <div className="c-finance-actions">
-            <button
-              className="c-secondary"
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
               disabled={pending || refreshing}
               onClick={close}
             >
               Cancelar
-            </button>
-            <button
-              className="c-primary"
+            </Button>
+            <Button
+              type="button"
+              variant={
+                modal === "cancel" ||
+                (modal === "archive" && !archiveTarget?.restore)
+                  ? "destructive"
+                  : "default"
+              }
               disabled={!valid || pending || refreshing}
               onClick={submit}
               data-testid="button-submit-finance"
             >
-              {modal === "settle" ? "Confirmar baixa ocorrida" : modal === "cancel" ? "Cancelar obrigação" : modal === "archive" ? (archiveTarget?.restore ? "Restaurar" : "Arquivar") : "Salvar"}
-            </button>
+              {modal === "settle"
+                ? "Confirmar baixa ocorrida"
+                : modal === "cancel"
+                  ? "Cancelar obrigação"
+                  : modal === "archive"
+                    ? archiveTarget?.restore
+                      ? "Restaurar"
+                      : "Arquivar"
+                    : "Salvar"}
+            </Button>
           </div>
         }
       >
@@ -805,8 +1091,7 @@ function FinanceInner() {
         )}
         {(modal === "account" || modal === "category") && (
           <Field label="Nome">
-            <input
-              className="c-input"
+            <Input
               autoFocus
               value={f.name}
               onChange={(e) => setF({ ...f, name: e.target.value })}
@@ -816,10 +1101,9 @@ function FinanceInner() {
         )}
         {modal === "account" && (
           <>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Instituição">
-                <input
-                  className="c-input"
+                <Input
                   value={f.institution}
                   onChange={(e) => setF({ ...f, institution: e.target.value })}
                   data-testid="input-account-institution"
@@ -839,11 +1123,11 @@ function FinanceInner() {
                 />
               </Field>
             </div>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={`Saldo inicial (${f.currency})`}>
-                <input
-                  className="c-input"
+                <Input
                   inputMode="decimal"
+                  className="font-mono tabular-nums"
                   value={f.opening}
                   onChange={(e) => setF({ ...f, opening: e.target.value })}
                   data-testid="input-account-opening"
@@ -858,7 +1142,17 @@ function FinanceInner() {
                 />
               </Field>
             </div>
-            {opening.error && <p role="alert">{opening.error}</p>}
+            {opening.error && (
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="border-destructive/40 bg-destructive/10 py-2.5"
+              >
+                <AlertDescription className="text-xs text-foreground">
+                  {opening.error}
+                </AlertDescription>
+              </Alert>
+            )}
           </>
         )}
         {modal === "category" && (
@@ -876,45 +1170,67 @@ function FinanceInner() {
         )}
         {(modal === "obligation" || modal === "edit") && (
           <>
-            {modal === "obligation" && <div className="c-filter" style={{ width: "fit-content" }}>
-              <button
-                data-active={f.direction === "pay"}
-                onClick={() => setF({ ...f, direction: "pay", categoryId: "" })}
-                data-testid="button-direction-pay"
-              >
-                A pagar
-              </button>
-              <button
-                data-active={f.direction === "receive"}
-                onClick={() =>
-                  setF({ ...f, direction: "receive", categoryId: "" })
-                }
-                data-testid="button-direction-receive"
-              >
-                A receber
-              </button>
-            </div>}
+            {modal === "obligation" && (
+              <div className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+                <button
+                  type="button"
+                  data-active={f.direction === "pay"}
+                  onClick={() =>
+                    setF({ ...f, direction: "pay", categoryId: "" })
+                  }
+                  data-testid="button-direction-pay"
+                  className={cn(
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    f.direction === "pay"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  A pagar
+                </button>
+                <button
+                  type="button"
+                  data-active={f.direction === "receive"}
+                  onClick={() =>
+                    setF({ ...f, direction: "receive", categoryId: "" })
+                  }
+                  data-testid="button-direction-receive"
+                  className={cn(
+                    "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                    f.direction === "receive"
+                      ? "bg-card text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  A receber
+                </button>
+              </div>
+            )}
             {modal === "edit" && target && (
-              <p className="c-item-sub">
-                {target.direction === "pay" ? "A pagar" : "A receber"} · {target.currency}
-                {target.settledCents > 0 ? ` · já baixado ${fmtMoney(target.settledCents, target.currency)}: o total não pode ficar abaixo disso.` : ""}
-                {target.seriesId ? " · ocorrência de série: o valor fica preservado." : ""}
+              <p className="text-xs text-muted-foreground">
+                {target.direction === "pay" ? "A pagar" : "A receber"} ·{" "}
+                {target.currency}
+                {target.settledCents > 0
+                  ? ` · já baixado ${fmtMoney(target.settledCents, target.currency)}: o total não pode ficar abaixo disso.`
+                  : ""}
+                {target.seriesId
+                  ? " · ocorrência de série: o valor fica preservado."
+                  : ""}
               </p>
             )}
             <Field label="Descrição">
-              <input
-                className="c-input"
+              <Input
                 autoFocus
                 value={f.description}
                 onChange={(e) => setF({ ...f, description: e.target.value })}
                 data-testid="input-obligation-description"
               />
             </Field>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={`Valor (${f.currency})`}>
-                <input
-                  className="c-input"
+                <Input
                   inputMode="decimal"
+                  className="font-mono tabular-nums"
                   value={f.amount}
                   onChange={(e) => setF({ ...f, amount: e.target.value })}
                   placeholder="187,50"
@@ -959,20 +1275,51 @@ function FinanceInner() {
                 testId="select-obligation-category"
               />
             </Field>
-            {!categories.some((c) => c.nature === (f.direction === "pay" ? "expense" : "income")) && (
-              <div role="status" className="c-sync" data-testid="finance-missing-category">
-                <p style={{ margin: 0 }}>
-                  Ainda não há categoria de {f.direction === "pay" ? "despesa" : "receita"}. Crie uma aqui; o que você já preencheu fica preservado.
+            {!categories.some(
+              (c) =>
+                c.nature === (f.direction === "pay" ? "expense" : "income"),
+            ) && (
+              <div
+                role="status"
+                className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs"
+                data-testid="finance-missing-category"
+              >
+                <p className="text-muted-foreground">
+                  Ainda não há categoria de{" "}
+                  {f.direction === "pay" ? "despesa" : "receita"}. Crie uma
+                  aqui; o que você já preencheu fica preservado.
                 </p>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-                  <input className="c-input" style={{ maxWidth: 220 }} aria-label="Nome da nova categoria" placeholder="Nome da categoria" value={quickCategory} onChange={(e) => setQuickCategory(e.target.value)} data-testid="input-quick-category" />
-                  <button
-                    className="c-secondary c-sm"
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    className="h-8 max-w-[220px] text-xs"
+                    aria-label="Nome da nova categoria"
+                    placeholder="Nome da categoria"
+                    value={quickCategory}
+                    onChange={(e) => setQuickCategory(e.target.value)}
+                    data-testid="input-quick-category"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={pending || !quickCategory.trim()}
                     data-testid="button-quick-category"
                     onClick={async () => {
-                      const nature: FinanceNature = f.direction === "pay" ? "expense" : "income";
-                      const made = await run({ type: "financeCategory.create", scope, name: quickCategory.trim(), nature }, "Categoria criada.", { onError: (error: unknown) => setErrorMessage(messageOf(error)) });
+                      const nature: FinanceNature =
+                        f.direction === "pay" ? "expense" : "income";
+                      const made = await run(
+                        {
+                          type: "financeCategory.create",
+                          scope,
+                          name: quickCategory.trim(),
+                          nature,
+                        },
+                        "Categoria criada.",
+                        {
+                          onError: (error: unknown) =>
+                            setErrorMessage(messageOf(error)),
+                        },
+                      );
                       if (made) {
                         setQuickCategory("");
                         await book.refetch();
@@ -980,11 +1327,22 @@ function FinanceInner() {
                     }}
                   >
                     Criar categoria
-                  </button>
+                  </Button>
                   {categories.length === 0 && (
-                    <button className="c-secondary c-sm" disabled={pending} onClick={() => void run({ type: "financeCategory.seed", scope }, "Categorias sugeridas criadas.")}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() =>
+                        void run(
+                          { type: "financeCategory.seed", scope },
+                          "Categorias sugeridas criadas.",
+                        )
+                      }
+                    >
                       Usar categorias sugeridas
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -993,21 +1351,49 @@ function FinanceInner() {
         )}
         {modal === "cancel" && target && (
           <>
-            <p>
-              Cancelar <b>{target.description}</b> ({fmtMoney(target.amountCents, target.currency)}) tira o título das pendências. Não registra pagamento nem apaga o histórico.
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Cancelar{" "}
+              <strong className="font-semibold text-foreground">
+                {target.description}
+              </strong>{" "}
+              (
+              <span className="font-mono tabular-nums">
+                {fmtMoney(target.amountCents, target.currency)}
+              </span>
+              ) tira o título das pendências. Não registra pagamento nem apaga o
+              histórico.
             </p>
             {target.settledCents > 0 ? (
-              <p role="alert">Há baixas ativas ({fmtMoney(target.settledCents, target.currency)}). Estorne-as no livro antes de cancelar.</p>
+              <Alert
+                variant="destructive"
+                role="alert"
+                className="border-destructive/40 bg-destructive/10 py-2.5"
+              >
+                <AlertDescription className="text-xs text-foreground">
+                  Há baixas ativas (
+                  {fmtMoney(target.settledCents, target.currency)}). Estorne-as
+                  no livro antes de cancelar.
+                </AlertDescription>
+              </Alert>
             ) : (
               <Field label="Motivo do cancelamento">
-                <input className="c-input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} data-testid="input-cancel-reason" />
+                <Input
+                  autoFocus
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  data-testid="input-cancel-reason"
+                />
               </Field>
             )}
           </>
         )}
         {modal === "archive" && archiveTarget && (
-          <p>
-            {archiveTarget.restore ? "Restaurar" : "Arquivar"} <b>{archiveTarget.name}</b>?{" "}
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {archiveTarget.restore ? "Restaurar" : "Arquivar"}{" "}
+            <strong className="font-semibold text-foreground">
+              {archiveTarget.name}
+            </strong>
+            ?{" "}
             {archiveTarget.restore
               ? "Volta a aparecer nas escolhas."
               : "Some das escolhas novas; movimentos e histórico existentes permanecem. Dá para restaurar depois."}
@@ -1015,12 +1401,12 @@ function FinanceInner() {
         )}
         {modal === "settle" && (
           <>
-            <p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Registre somente um pagamento ou recebimento já ocorrido. Esta
               confirmação grava o livro financeiro; não envia dinheiro ao banco.
             </p>
             {target && (
-              <p className="c-item-sub">
+              <p className="rounded-lg border border-border bg-muted/30 px-3 py-2 font-mono text-xs text-muted-foreground tabular-nums">
                 Moeda {target.currency} · já baixado{" "}
                 {fmtMoney(target.settledCents, target.currency)} · restante{" "}
                 {fmtMoney(target.remainingCents, target.currency)}
@@ -1045,11 +1431,11 @@ function FinanceInner() {
                 testId="select-settle-account"
               />
             </Field>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={`Valor efetivamente baixado (${target?.currency})`}>
-                <input
-                  className="c-input"
+                <Input
                   inputMode="decimal"
+                  className="font-mono tabular-nums"
                   value={f.amount}
                   onChange={(e) => setF({ ...f, amount: e.target.value })}
                   data-testid="input-settle-amount"
@@ -1067,47 +1453,81 @@ function FinanceInner() {
             {target &&
               amount.cents !== null &&
               amount.cents > target.remainingCents && (
-                <p role="alert">O valor supera o restante desta obrigação.</p>
+                <Alert
+                  variant="destructive"
+                  role="alert"
+                  className="border-destructive/40 bg-destructive/10 py-2.5"
+                >
+                  <AlertDescription className="text-xs text-foreground">
+                    O valor supera o restante desta obrigação.
+                  </AlertDescription>
+                </Alert>
               )}
           </>
         )}
         {(modal === "settle" || modal === "obligation" || modal === "edit") &&
           f.amount &&
-          amount.error && <p role="alert">{amount.error}</p>}
+          amount.error && (
+            <Alert
+              variant="destructive"
+              role="alert"
+              className="border-destructive/40 bg-destructive/10 py-2.5"
+            >
+              <AlertDescription className="text-xs text-foreground">
+                {amount.error}
+              </AlertDescription>
+            </Alert>
+          )}
         {errorMessage && (
-          <div role="alert">
-            <p>{errorMessage}</p>
-            <p className="c-item-sub">Seus campos foram preservados.</p>
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="grid gap-2 border-destructive/40 bg-destructive/10"
+          >
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <AlertDescription className="grid gap-1 text-xs text-foreground">
+                <p className="font-medium">{errorMessage}</p>
+                <p className="text-muted-foreground">
+                  Seus campos foram preservados.
+                </p>
+              </AlertDescription>
+            </div>
             {modal === "settle" && target && (
-              <button
-                className="c-secondary"
-                disabled={pending || refreshing}
-                onClick={async () => {
-                  setRefreshing(true);
-                  try {
-                    const fresh = await request<{
-                      obligation: FinanceObligation;
-                    }>(
-                      `/api/v1/finance/obligations/${target.id}?scope=${scope}`,
-                    );
-                    setTarget(fresh.obligation);
-                    await book.refetch();
-                    setErrorMessage(
-                      "Valores atualizados. Confira o restante e a conta antes de confirmar.",
-                    );
-                  } catch (error) {
-                    setErrorMessage(messageOf(error));
-                  } finally {
-                    setRefreshing(false);
-                  }
-                }}
-              >
-                Atualizar saldo sem apagar valor
-              </button>
+              <div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={pending || refreshing}
+                  onClick={async () => {
+                    setRefreshing(true);
+                    try {
+                      const fresh = await request<{
+                        obligation: FinanceObligation;
+                      }>(
+                        `/api/v1/finance/obligations/${target.id}?scope=${scope}`,
+                      );
+                      setTarget(fresh.obligation);
+                      await book.refetch();
+                      setErrorMessage(
+                        "Valores atualizados. Confira o restante e a conta antes de confirmar.",
+                      );
+                    } catch (error) {
+                      setErrorMessage(messageOf(error));
+                    } finally {
+                      setRefreshing(false);
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Atualizar saldo sem apagar valor
+                </Button>
+              </div>
             )}
-          </div>
+          </Alert>
         )}
       </Modal>
-    </>
+    </div>
   );
 }

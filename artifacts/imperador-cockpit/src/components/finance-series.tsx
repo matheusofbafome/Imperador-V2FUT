@@ -1,4 +1,20 @@
 import { useState } from "react";
+import { AlertTriangle, Plus, Repeat } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@workspace/imperador-design-system/components/ui/table";
 import type {
   FinanceCategory,
   FinanceCurrency,
@@ -22,6 +38,7 @@ import {
   Field,
   Modal,
   Skeleton,
+  ToneBadge,
 } from "./kit";
 
 export function FinanceSeriesPanel({
@@ -115,14 +132,14 @@ export function FinanceSeriesPanel({
   };
   const busy = pending || previewing;
   return (
-    <>
-      <div className="c-toolbar">
-        <p className="c-panel-sub c-grow">
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
           Recorrência cria obrigações previstas. Cada baixa continua dependendo
           da confirmação de uma realização.
         </p>
-        <button
-          className="c-primary"
+        <Button
+          type="button"
           disabled={!categories.length}
           onClick={() => {
             setForm(blank);
@@ -131,24 +148,43 @@ export function FinanceSeriesPanel({
             setOpen(true);
           }}
         >
+          <Plus className="h-4 w-4" />
           Nova recorrência / parcelamento
-        </button>
+        </Button>
       </div>
       {query.isLoading ? (
         <Skeleton rows={3} />
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
       ) : !query.data?.length ? (
-        <Empty title="Nenhuma série registrada">
+        <Empty
+          icon={<Repeat className="h-4 w-4" />}
+          title="Nenhuma série registrada"
+        >
           Crie parcelas ou ocorrências mensais após conferir valores e datas.
         </Empty>
       ) : (
-        <div className="c-list">
+        <div className="grid gap-2.5">
           {query.data.map((series) => (
-            <article className="c-item c-finance-item" key={series.id}>
-              <div className="c-item-main">
-                <strong>{series.description}</strong>
-                <div className="c-item-sub">
+            <article
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4"
+              key={series.id}
+            >
+              <div className="min-w-0 flex-1 basis-[240px] grid gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong className="break-words text-sm font-semibold text-foreground">
+                    {series.description}
+                  </strong>
+                  <ToneBadge
+                    tone={series.direction === "pay" ? "gold" : "sky"}
+                  >
+                    {series.direction === "pay" ? "A pagar" : "A receber"}
+                  </ToneBadge>
+                  {series.cancelledFrom && (
+                    <ToneBadge tone="neutral">Cancelada</ToneBadge>
+                  )}
+                </div>
+                <div className="font-mono text-xs text-muted-foreground tabular-nums">
                   {series.mode === "monthly"
                     ? `${money(series.monthlyCents!, series.currency)} por ocorrência`
                     : `${money(series.totalCents!, series.currency)} no total`}{" "}
@@ -160,8 +196,11 @@ export function FinanceSeriesPanel({
                 </div>
               </div>
               {!series.cancelledFrom && (
-                <button
-                  className="c-secondary c-sm"
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
                   onClick={() => {
                     setCancel(series);
                     setCancelFrom(today);
@@ -169,12 +208,13 @@ export function FinanceSeriesPanel({
                   }}
                 >
                   Cancelar futuras
-                </button>
+                </Button>
               )}
             </article>
           ))}
         </div>
       )}
+
       <Modal
         open={open}
         onClose={() => {
@@ -183,23 +223,25 @@ export function FinanceSeriesPanel({
         title="Criar obrigações recorrentes"
         kicker="Financeiro · Prévia obrigatória"
         footer={
-          <div className="c-finance-actions">
-            <button
-              className="c-secondary"
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
               disabled={busy}
               onClick={() => setOpen(false)}
             >
               Cancelar
-            </button>
-            <button
-              className="c-secondary"
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
               disabled={!valid || busy}
               onClick={() => void preview()}
             >
-              Conferir parcelas
-            </button>
-            <button
-              className="c-primary"
+              {previewing ? "Calculando…" : "Conferir parcelas"}
+            </Button>
+            <Button
+              type="button"
               disabled={!prepared || busy}
               onClick={async () => {
                 if (!prepared) return;
@@ -213,19 +255,18 @@ export function FinanceSeriesPanel({
               }}
             >
               Confirmar série
-            </button>
+            </Button>
           </div>
         }
       >
         <Field label="Descrição">
-          <input
-            className="c-input"
+          <Input
             disabled={busy}
             value={form.description}
             onChange={(event) => edit({ description: event.target.value })}
           />
         </Field>
-        <div className="c-row">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Tipo">
             <DarkSelect
               value={form.mode}
@@ -256,7 +297,7 @@ export function FinanceSeriesPanel({
             />
           </Field>
         </div>
-        <div className="c-row3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Field label="Moeda">
             <DarkSelect
               value={form.currency}
@@ -273,19 +314,19 @@ export function FinanceSeriesPanel({
               form.mode === "monthly" ? "Valor por ocorrência" : "Valor total"
             }
           >
-            <input
-              className="c-input"
+            <Input
               inputMode="decimal"
+              className="font-mono tabular-nums"
               disabled={busy}
               value={form.amount}
               onChange={(event) => edit({ amount: event.target.value })}
             />
           </Field>
           <Field label="Quantidade">
-            <input
-              className="c-input"
+            <Input
               type="number"
               min={1}
+              className="font-mono tabular-nums"
               disabled={busy}
               value={form.count}
               onChange={(event) => edit({ count: event.target.value })}
@@ -320,34 +361,64 @@ export function FinanceSeriesPanel({
             ]}
           />
         </Field>
-        {form.amount && amount.error && <p role="alert">{amount.error}</p>}
+        {form.amount && amount.error && (
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-destructive/40 bg-destructive/10 py-2.5"
+          >
+            <AlertDescription className="text-xs text-foreground">
+              {amount.error}
+            </AlertDescription>
+          </Alert>
+        )}
         {errorMessage && (
-          <p role="alert">{errorMessage} Seus campos foram preservados.</p>
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-destructive/40 bg-destructive/10 py-2.5"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <AlertDescription className="text-xs text-foreground">
+              {errorMessage} Seus campos foram preservados.
+            </AlertDescription>
+          </Alert>
         )}
         {prepared && (
-          <div className="c-finance-preview">
-            <table>
-              <caption>Valores e vencimentos calculados pelo servidor</caption>
-              <thead>
-                <tr>
-                  <th>Ocorrência</th>
-                  <th>Vencimento</th>
-                  <th>{prepared.input.currency}</th>
-                </tr>
-              </thead>
-              <tbody>
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <Table>
+              <TableCaption className="pb-2 text-xs">
+                Valores e vencimentos calculados pelo servidor
+              </TableCaption>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ocorrência</TableHead>
+                  <TableHead>Vencimento</TableHead>
+                  <TableHead className="text-right">
+                    {prepared.input.currency}
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {prepared.items.map((item) => (
-                  <tr key={item.position}>
-                    <td>{item.position}</td>
-                    <td>{fmtDate(item.dueDate)}</td>
-                    <td>{money(item.amountCents, prepared.input.currency)}</td>
-                  </tr>
+                  <TableRow key={item.position}>
+                    <TableCell className="font-mono text-xs tabular-nums">
+                      {item.position}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs tabular-nums">
+                      {fmtDate(item.dueDate)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-xs font-medium tabular-nums">
+                      {money(item.amountCents, prepared.input.currency)}
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
       </Modal>
+
       <Modal
         open={!!cancel}
         onClose={() => {
@@ -356,16 +427,18 @@ export function FinanceSeriesPanel({
         title="Cancelar ocorrências futuras"
         kicker="Financeiro · Preservação de baixas"
         footer={
-          <div className="c-finance-actions">
-            <button
-              className="c-secondary"
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
               disabled={pending}
               onClick={() => setCancel(null)}
             >
               Voltar
-            </button>
-            <button
-              className="c-primary"
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
               disabled={pending || !cancelFrom}
               onClick={async () => {
                 if (!cancel) return;
@@ -385,13 +458,16 @@ export function FinanceSeriesPanel({
               }}
             >
               Confirmar cancelamento
-            </button>
+            </Button>
           </div>
         }
       >
-        <p>
-          {cancel?.description}. O servidor preserva as ocorrências com baixas e
-          o histórico já realizado.
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          <strong className="font-medium text-foreground">
+            {cancel?.description}
+          </strong>
+          . O servidor preserva as ocorrências com baixas e o histórico já
+          realizado.
         </p>
         <Field label="Cancelar a partir de">
           <DatePicker
@@ -400,8 +476,19 @@ export function FinanceSeriesPanel({
             onChange={setCancelFrom}
           />
         </Field>
-        {cancelError && <p role="alert">{cancelError}</p>}
+        {cancelError && (
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-destructive/40 bg-destructive/10 py-2.5"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <AlertDescription className="text-xs text-foreground">
+              {cancelError}
+            </AlertDescription>
+          </Alert>
+        )}
       </Modal>
-    </>
+    </div>
   );
 }

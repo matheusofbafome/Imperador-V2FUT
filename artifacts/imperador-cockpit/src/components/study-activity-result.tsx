@@ -1,4 +1,11 @@
 import { useState } from "react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
 import { useV1 } from "@/lib/v1-context";
 import { messageOf } from "@/lib/v1-api";
 import {
@@ -7,7 +14,7 @@ import {
   isStudyResultCorrection,
   type StudyResultTarget,
 } from "@/lib/study-result-command";
-import { DatePicker, Field, Modal } from "./kit";
+import { Checkbox, DatePicker, Field, Modal } from "./kit";
 
 export type { StudyResultTarget } from "@/lib/study-result-command";
 
@@ -76,46 +83,57 @@ export function StudyActivityResult({
             : "Registrar conclusão da atividade"
       }
       footer={
-        <div className="c-study-modal-actions">
-          <button
-            className="c-secondary"
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
             disabled={pending || refreshing}
             onClick={onClose}
           >
             Cancelar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={pending || refreshing || !valid}
             onClick={() => void save()}
             data-testid="button-confirm-study-result"
           >
             Confirmar resultado
-          </button>
+          </Button>
         </div>
       }
     >
-      <p className="c-panel-sub">
-        {target.activity.title}. Concluir uma atividade registra realização; não
-        declara domínio do conteúdo.
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        <strong className="font-medium text-foreground">
+          {target.activity.title}
+        </strong>
+        . Concluir uma atividade registra realização; não declara domínio do
+        conteúdo.
       </p>
       {correction && (
-        <p className="c-panel-sub">
-          A correção preserva o relato anterior no histórico. Explique o motivo
-          antes de confirmar.
-        </p>
+        <Alert className="border-chart-3/30 bg-chart-3/10 text-foreground">
+          <AlertDescription className="text-xs leading-relaxed">
+            A correção preserva o relato anterior no histórico. Explique o
+            motivo antes de confirmar.
+          </AlertDescription>
+        </Alert>
       )}
       {refreshed && (
-        <p role="status" className="c-panel-sub">
-          Estado atualizado:{" "}
-          {target.activity.status === "done"
-            ? "concluída"
-            : target.activity.status === "partial"
-              ? "parcial"
-              : "pendente"}
-          . Seu texto foi preservado; confira o relato e selecione novamente as
-          tarefas antes de confirmar.
-        </p>
+        <Alert
+          role="status"
+          className="border-chart-2/30 bg-chart-2/10 text-foreground"
+        >
+          <AlertDescription className="text-xs leading-relaxed">
+            Estado atualizado:{" "}
+            {target.activity.status === "done"
+              ? "concluída"
+              : target.activity.status === "partial"
+                ? "parcial"
+                : "pendente"}
+            . Seu texto foi preservado; confira o relato e selecione novamente
+            as tarefas antes de confirmar.
+          </AlertDescription>
+        </Alert>
       )}
       <Field label="Data do resultado">
         <DatePicker
@@ -132,8 +150,8 @@ export function StudyActivityResult({
               : "Parte realizada"
           }
         >
-          <textarea
-            className="c-input"
+          <Textarea
+            className="min-h-[84px]"
             value={form.completedPart}
             onChange={(e) =>
               setForm({ ...form, completedPart: e.target.value })
@@ -145,8 +163,8 @@ export function StudyActivityResult({
         <Field
           label={target.status === "partial" ? "O que falta *" : "O que falta"}
         >
-          <textarea
-            className="c-input"
+          <Textarea
+            className="min-h-[84px]"
             value={form.pendingPart}
             onChange={(e) => setForm({ ...form, pendingPart: e.target.value })}
           />
@@ -155,82 +173,88 @@ export function StudyActivityResult({
       <Field
         label={correction ? "Motivo da correção *" : "Observação / evidência"}
       >
-        <textarea
-          className="c-input"
+        <Textarea
+          className="min-h-[84px]"
           value={form.note}
           onChange={(e) => setForm({ ...form, note: e.target.value })}
         />
       </Field>
       {tasks.length > 0 && (
-        <fieldset
-          style={{
-            border: "1px solid var(--line)",
-            padding: 12,
-            borderRadius: 8,
-          }}
-        >
-          <legend>Tarefas vinculadas</legend>
-          <p className="c-panel-sub">
+        <fieldset className="grid gap-2.5 rounded-lg border border-border bg-muted/30 p-3.5">
+          <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+            Tarefas vinculadas
+          </legend>
+          <p className="text-xs text-muted-foreground">
             Selecione apenas as tarefas cujo estado também deve mudar.
             Checklists e dependências continuam sendo verificados.
           </p>
-          {tasks.map((task) => (
-            <label
-              key={task.id}
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                marginTop: 8,
-              }}
-            >
-              <input
-                type="checkbox"
+          <div className="grid gap-2">
+            {tasks.map((task) => (
+              <Checkbox
+                key={task.id}
                 checked={selectedTasks.includes(task.id)}
-                onChange={(e) =>
+                onChange={(checked) =>
                   setSelectedTasks((ids) =>
-                    e.target.checked
+                    checked
                       ? [...ids, task.id]
                       : ids.filter((id) => id !== task.id),
                   )
                 }
+                label={`${
+                  action === "complete"
+                    ? "Concluir"
+                    : action === "reopen"
+                      ? "Reabrir"
+                      : "Registrar progresso em"
+                } “${task.title}”`}
               />
-              {action === "complete"
-                ? "Concluir"
-                : action === "reopen"
-                  ? "Reabrir"
-                  : "Registrar progresso em"}{" "}
-              “{task.title}”
-            </label>
-          ))}
+            ))}
+          </div>
         </fieldset>
       )}
       {failed && (
-        <div role="alert" data-testid="study-result-error">
-          <p>{errorMessage || "O resultado não foi confirmado."}</p>
-          <p className="c-item-sub">
-            Seus campos foram preservados. Em caso de conflito, atualize o
-            estado e revise antes de reenviar.
-          </p>
-          <button
-            className="c-secondary"
-            disabled={pending || refreshing}
-            onClick={async () => {
-              setRefreshing(true);
-              try {
-                if (await onRefresh()) {
-                  setSelectedTasks([]);
-                  setFailed(false);
-                  setRefreshed(true);
+        <Alert
+          variant="destructive"
+          role="alert"
+          data-testid="study-result-error"
+          className="grid gap-2 border-destructive/40 bg-destructive/10"
+        >
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertDescription className="grid gap-1 text-xs text-foreground">
+              <p className="font-medium">
+                {errorMessage || "O resultado não foi confirmado."}
+              </p>
+              <p className="text-muted-foreground">
+                Seus campos foram preservados. Em caso de conflito, atualize o
+                estado e revise antes de reenviar.
+              </p>
+            </AlertDescription>
+          </div>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={pending || refreshing}
+              onClick={async () => {
+                setRefreshing(true);
+                try {
+                  if (await onRefresh()) {
+                    setSelectedTasks([]);
+                    setFailed(false);
+                    setRefreshed(true);
+                  }
+                } finally {
+                  setRefreshing(false);
                 }
-              } finally {
-                setRefreshing(false);
-              }
-            }}
-          >
-            Atualizar sem apagar texto
-          </button>
-        </div>
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Atualizar sem apagar texto
+            </Button>
+          </div>
+        </Alert>
       )}
     </Modal>
   );

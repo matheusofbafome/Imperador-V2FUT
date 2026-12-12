@@ -1,5 +1,24 @@
 import { useState } from "react";
 import { Link } from "wouter";
+import {
+  AlertTriangle,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/imperador-design-system/components/ui/card";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import type {
   Goal,
   GoalDefinition,
@@ -19,12 +38,14 @@ import {
   parseDate,
 } from "@/lib/v1-api";
 import {
+  Checkbox,
   DarkSelect,
   DatePicker,
   ErrorState,
   Field,
   Modal,
   Skeleton,
+  ToneBadge,
 } from "@/components/kit";
 import { AdaptivePlanning } from "./adaptive-planning";
 import { goalFormDefinition } from "@/lib/goal-form";
@@ -42,6 +63,7 @@ const amount = (measure: ReviewMeasure) =>
     : measure.unit === "minutes"
       ? fmtMinutes(Math.round(measure.value))
       : String(measure.value);
+
 function Measure({
   title,
   measure,
@@ -50,38 +72,62 @@ function Measure({
   measure: ReviewMeasure;
 }) {
   return (
-    <section className="c-card c-pad">
-      <div className="c-panel-sub" style={{ marginBottom: 6 }}>
-        {title}
-      </div>
-      <div className="c-stat-val" style={{ marginBottom: 6 }}>
-        {amount(measure)}
-      </div>
-      <p className="c-note">{measure.reason}</p>
-      {measure.status === "available" && measure.value === 0 && (
-        <p className="c-note">Nenhum registro elegível neste período.</p>
-      )}
-      {!!measure.evidence.length && (
-        <details className="c-disclosure">
-          <summary>
-            <span>Ver fontes</span>
-            <span className="c-panel-sub">{measure.evidence.length}</span>
-          </summary>
-          <div className="c-disclosure-body">
-            {measure.evidence.map((e) => (
-              <div className="c-sync" key={`${e.kind}:${e.id}`}>
-                <Link href={e.href}>{e.label}</Link> · {fmtDate(e.date)} ·{" "}
-                {measure.unit === "minutes"
-                  ? fmtMinutes(Math.round(e.value))
-                  : e.value}
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-    </section>
+    <Card className="flex flex-col justify-between">
+      <CardContent className="grid gap-1.5 p-4">
+        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+          {title}
+        </div>
+        <div className="font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+          {amount(measure)}
+        </div>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {measure.reason}
+        </p>
+        {measure.status === "available" && measure.value === 0 && (
+          <p className="text-xs text-muted-foreground">
+            Nenhum registro elegível neste período.
+          </p>
+        )}
+        {!!measure.evidence.length && (
+          <details className="mt-1 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
+            <summary className="flex cursor-pointer items-center justify-between font-medium text-foreground">
+              <span>Ver fontes</span>
+              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {measure.evidence.length}
+              </span>
+            </summary>
+            <div className="mt-2 grid gap-1 border-t border-border/60 pt-2">
+              {measure.evidence.map((e) => (
+                <div
+                  className="text-xs text-muted-foreground"
+                  key={`${e.kind}:${e.id}`}
+                >
+                  <Link
+                    href={e.href}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {e.label}
+                  </Link>{" "}
+                  ·{" "}
+                  <span className="font-mono tabular-nums">
+                    {fmtDate(e.date)}
+                  </span>{" "}
+                  ·{" "}
+                  <span className="font-mono tabular-nums">
+                    {measure.unit === "minutes"
+                      ? fmtMinutes(Math.round(e.value))
+                      : e.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+      </CardContent>
+    </Card>
   );
 }
+
 function GoalEditor({
   goal,
   from,
@@ -119,12 +165,17 @@ function GoalEditor({
       title={goal ? "Editar meta" : "Nova meta"}
       kicker="Resultado mensurável"
       footer={
-        <>
-          <button className="c-secondary" disabled={pending} onClick={onClose}>
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onClose}
+          >
             Cancelar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={
               pending ||
               !form.name.trim() ||
@@ -151,17 +202,16 @@ function GoalEditor({
             }}
           >
             Salvar meta
-          </button>
-        </>
+          </Button>
+        </div>
       }
     >
-      <p className="c-note">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         A meta acompanha os registros existentes. Salvar não cria tarefas nem
         altera sua agenda.
       </p>
       <Field label="Nome da meta">
-        <input
-          className="c-input"
+        <Input
           maxLength={120}
           value={form.name}
           onChange={(e) => update("name", e.target.value)}
@@ -190,17 +240,17 @@ function GoalEditor({
             : "Quantidade desejada"
         }
       >
-        <input
-          className="c-input"
+        <Input
           type="number"
           min="1"
           max="1000000"
           step="1"
+          className="font-mono tabular-nums"
           value={form.target}
           onChange={(e) => update("target", Number(e.target.value))}
         />
       </Field>
-      <div className="c-row">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Início da meta">
           <DatePicker value={form.from} onChange={(v) => update("from", v)} />
         </Field>
@@ -246,14 +296,21 @@ function GoalEditor({
           />
         </Field>
       )}
-      <p className="c-note">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         O tempo confirmado é parte do estudo efetivo. As duas métricas não devem
         ser somadas. O progresso pode mudar após retificações na fonte.
       </p>
       {error && (
-        <div className="c-error" role="alert">
-          {error}
-        </div>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 py-2.5"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertDescription className="text-xs text-foreground">
+            {error}
+          </AlertDescription>
+        </Alert>
       )}
     </Modal>
   );
@@ -274,14 +331,14 @@ export function WeeklyReviewPanel() {
   );
   const data = review.data;
   return (
-    <>
-      <div className="c-toolbar">
-        <div>
-          <h3 className="c-subhead">Revisão semanal e metas</h3>
-          <p className="c-note">
-            Registros, limites e próximos resultados. Sem pontuar descanso.
-          </p>
-        </div>
+    <div className="grid gap-5">
+      <div>
+        <h3 className="text-base font-semibold tracking-tight text-foreground">
+          Revisão semanal e metas
+        </h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Registros, limites e próximos resultados. Sem pontuar descanso.
+        </p>
       </div>
       {review.isLoading ? (
         <Skeleton rows={5} />
@@ -292,54 +349,67 @@ export function WeeklyReviewPanel() {
         />
       ) : (
         data && (
-          <>
-            <div className="c-toolbar">
-              <button
-                className="c-secondary"
+          <div className="grid gap-4">
+            <div className="flex flex-wrap items-end gap-2.5 rounded-xl border border-border bg-card p-4">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 onClick={() =>
                   setFrom(isoDate(addDays(parseDate(data.from), -7)))
                 }
               >
+                <ChevronLeft className="h-3.5 w-3.5" />
                 Semana anterior
-              </button>
-              <Field label="Início da revisão">
-                <DatePicker
-                  value={data.from}
-                  onChange={(value) => {
-                    if (value) setFrom(value);
-                  }}
-                />
-              </Field>
-              <span>
+              </Button>
+              <div className="w-44">
+                <Field label="Início da revisão">
+                  <DatePicker
+                    value={data.from}
+                    onChange={(value) => {
+                      if (value) setFrom(value);
+                    }}
+                  />
+                </Field>
+              </div>
+              <span className="pb-1.5 font-mono text-xs text-muted-foreground tabular-nums">
                 {fmtDate(data.from)} a {fmtDate(data.to)} · {data.timeZone}
               </span>
-              <button
-                className="c-secondary"
-                onClick={() =>
-                  setFrom(isoDate(addDays(parseDate(data.from), 7)))
-                }
-              >
-                Semana seguinte
-              </button>
-              <button className="c-secondary" onClick={() => setFrom("")}>
-                Semana atual
-              </button>
-              <button className="c-primary" onClick={() => setPlanning(true)}>
-                Propor próxima semana
-              </button>
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setFrom(isoDate(addDays(parseDate(data.from), 7)))
+                  }
+                >
+                  Semana seguinte
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setFrom("")}
+                >
+                  Semana atual
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setPlanning(true)}
+                >
+                  <CalendarRange className="h-3.5 w-3.5" />
+                  Propor próxima semana
+                </Button>
+              </div>
             </div>
-            <p className="c-note">
+            <p className="text-xs text-muted-foreground">
               A proposta abrirá para revisão. Nenhuma mudança é aplicada por
               esta leitura.
             </p>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))",
-                gap: 12,
-                marginBottom: 14,
-              }}
-            >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               <Measure title="Planejamento registrado" measure={data.planned} />
               <Measure title="Conclusões vigentes" measure={data.completed} />
               <Measure
@@ -356,249 +426,343 @@ export function WeeklyReviewPanel() {
             </div>
             {(data.excluded.activeFocus > 0 ||
               data.excluded.unfinishedStudy > 0) && (
-              <p role="status" className="c-note">
-                Fora dos totais: {data.excluded.activeFocus} execução(ões) de
-                foco ativa(s) e {data.excluded.unfinishedStudy} sessão(ões) de
-                estudo em andamento ou recuperação.
-              </p>
+              <Alert role="status" className="border-border bg-muted/30">
+                <AlertDescription className="text-xs text-muted-foreground">
+                  Fora dos totais: {data.excluded.activeFocus} execução(ões) de
+                  foco ativa(s) e {data.excluded.unfinishedStudy} sessão(ões) de
+                  estudo em andamento ou recuperação.
+                </AlertDescription>
+              </Alert>
             )}
-            <section className="c-card c-pad c-section">
-              <div className="c-panel-title">
-                <h3>Capacidade da agenda atual</h3>
-              </div>
-              <p className="c-note">
-                Reservas estimadas do período com a política atual. O tempo
-                efetivo aparece separadamente acima; não reconstruímos uma
-                ocupação histórica.
-              </p>
-              {data.capacity.length > 0 && data.capacity.every((d) => d.state === "unconfigured") ? (
-                <p className="c-note" data-testid="weekly-capacity-unconfigured">
-                  Capacidade indisponível nos {data.capacity.length} dias: a política de programação ainda não foi confirmada.{" "}
-                  <Link href="/configuracoes">Ajustar em Configurações</Link>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">
+                  Capacidade da agenda atual
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Reservas estimadas do período com a política atual. O tempo
+                  efetivo aparece separadamente acima; não reconstruímos uma
+                  ocupação histórica.
                 </p>
-              ) : (
-              <div className="c-list">
-                {data.capacity.map((day) => (
-                  <div className="c-item" key={day.day}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">{fmtDate(day.day)}</div>
-                      <div className="c-item-sub">
-                        {day.state === "rest"
-                          ? "Descanso"
-                          : day.state === "unconfigured"
-                            ? "Indisponível: confirme sua política"
-                            : `${fmtMinutes(day.reservedMinutes)} reservados · ${!day.estimateCertain || day.breakMinutes === null ? "Capacidade inconclusiva" : `${fmtMinutes(Math.max(0, day.unallocatedMinutes ?? 0))} sem alocação`}`}
+                {data.capacity.length > 0 &&
+                data.capacity.every((d) => d.state === "unconfigured") ? (
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="weekly-capacity-unconfigured"
+                  >
+                    Capacidade indisponível nos {data.capacity.length} dias: a
+                    política de programação ainda não foi confirmada.{" "}
+                    <Link
+                      href="/configuracoes"
+                      className="font-medium text-primary hover:underline"
+                    >
+                      Ajustar em Configurações
+                    </Link>
+                  </p>
+                ) : (
+                  <div className="divide-y divide-border/60 rounded-lg border border-border">
+                    {data.capacity.map((day) => (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        key={day.day}
+                      >
+                        <strong className="font-mono font-medium text-foreground tabular-nums">
+                          {fmtDate(day.day)}
+                        </strong>
+                        <span className="text-muted-foreground">
+                          {day.state === "rest"
+                            ? "Descanso"
+                            : day.state === "unconfigured"
+                              ? "Indisponível: confirme sua política"
+                              : `${fmtMinutes(day.reservedMinutes)} reservados · ${!day.estimateCertain || day.breakMinutes === null ? "Capacidade inconclusiva" : `${fmtMinutes(Math.max(0, day.unallocatedMinutes ?? 0))} sem alocação`}`}
+                        </span>
                       </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-              )}
-            </section>
-            <section className="c-card c-pad c-section">
-              <div className="c-panel-title">
-                <h3>Pendências atuais</h3>
-                <span className="c-panel-sub">{data.pending.length}</span>
-              </div>
-              {data.pending.length === 0 ? (
-                <p className="c-note">Nenhuma tarefa pendente registrada.</p>
-              ) : (
-                <div className="c-list" style={{ marginBottom: 14 }}>
-                  {data.pending.map((t) => (
-                    <div className="c-item" key={t.id}>
-                      <div className="c-item-main">
-                        <div className="c-item-title">
-                          <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                  <CardTitle className="text-sm font-semibold">
+                    Pendências atuais
+                  </CardTitle>
+                  <ToneBadge tone="neutral">{data.pending.length}</ToneBadge>
+                </CardHeader>
+                <CardContent>
+                  {data.pending.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Nenhuma tarefa pendente registrada.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-border/60 rounded-lg border border-border">
+                      {data.pending.map((t) => (
+                        <div className="grid gap-0.5 px-3.5 py-2.5" key={t.id}>
+                          <Link
+                            href={`/tarefas?id=${t.id}`}
+                            className="break-words text-xs font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {t.title}
+                          </Link>
+                          <div className="text-[11px] text-muted-foreground">
+                            {[
+                              t.waiting ? "Aguardando" : "",
+                              t.blocked ? "Dependência pendente" : "",
+                              t.overdue ? "Prazo vencido" : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "Em aberto"}
+                          </div>
                         </div>
-                        <div className="c-item-sub">
-                          {[
-                            t.waiting ? "Aguardando" : "",
-                            t.blocked ? "Dependência pendente" : "",
-                            t.overdue ? "Prazo vencido" : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "Em aberto"}
-                        </div>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-              <div className="c-panel-title" style={{ marginTop: 12 }}>
-                <h3>Projetos</h3>
-                <span className="c-panel-sub">{data.projects.length}</span>
-              </div>
-              {!data.projects.length ? (
-                <p className="c-note">Nenhum projeto registrado.</p>
-              ) : (
-                <div className="c-list">
-                  {data.projects.map((p) => (
-                    <div className="c-item" key={p.id}>
-                      <div className="c-item-main">
-                        <div className="c-item-title">
-                          <Link href={`/projetos?id=${p.id}`}>{p.name}</Link>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+                  <CardTitle className="text-sm font-semibold">
+                    Projetos
+                  </CardTitle>
+                  <ToneBadge tone="neutral">{data.projects.length}</ToneBadge>
+                </CardHeader>
+                <CardContent>
+                  {!data.projects.length ? (
+                    <p className="text-xs text-muted-foreground">
+                      Nenhum projeto registrado.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-border/60 rounded-lg border border-border">
+                      {data.projects.map((p) => (
+                        <div className="grid gap-0.5 px-3.5 py-2.5" key={p.id}>
+                          <Link
+                            href={`/projetos?id=${p.id}`}
+                            className="break-words text-xs font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {p.name}
+                          </Link>
+                          <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                            {p.pending} pendentes · {p.completed} concluídas no
+                            total
+                          </div>
                         </div>
-                        <div className="c-item-sub">
-                          {p.pending} pendentes · {p.completed} concluídas no
-                          total
-                        </div>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              )}
-            </section>
-            <section className="c-card c-pad c-section">
-              <div className="c-panel-title">
-                <h3>Obrigações com vencimento no período</h3>
-              </div>
-              <p className="c-note">
-                Saldo pendente atual de cada obrigação, com a moeda original.
-              </p>
-              {!data.obligations.length ? (
-                <p>Nenhuma obrigação registrada no período.</p>
-              ) : (
-                <ul>
-                  {data.obligations.map((o) => (
-                    <li key={o.id}>
-                      <Link href={`/financeiro?id=${o.id}`}>
-                        {o.description}
-                      </Link>{" "}
-                      · {fmtDate(o.dueDate)} ·{" "}
-                      {o.direction === "pay" ? "A pagar" : "A receber"} ·{" "}
-                      {fmtMoney(o.remainingCents, o.currency)} pendentes
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-            <details className="c-card c-pad">
-              <summary>Como interpretar esta revisão</summary>
-              <ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-sm font-semibold">
+                  Obrigações com vencimento no período
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-2.5">
+                <p className="text-xs text-muted-foreground">
+                  Saldo pendente atual de cada obrigação, com a moeda original.
+                </p>
+                {!data.obligations.length ? (
+                  <p className="text-xs text-muted-foreground">
+                    Nenhuma obrigação registrada no período.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border/60 rounded-lg border border-border">
+                    {data.obligations.map((o) => (
+                      <li
+                        key={o.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            href={`/financeiro?id=${o.id}`}
+                            className="font-medium text-foreground hover:text-primary hover:underline"
+                          >
+                            {o.description}
+                          </Link>
+                          <span className="ml-2 font-mono text-muted-foreground tabular-nums">
+                            · {fmtDate(o.dueDate)} ·{" "}
+                            {o.direction === "pay" ? "A pagar" : "A receber"}
+                          </span>
+                        </div>
+                        <span className="font-mono font-semibold text-foreground tabular-nums">
+                          {fmtMoney(o.remainingCents, o.currency)} pendentes
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
+
+            <details className="rounded-xl border border-border bg-card p-4 text-xs">
+              <summary className="cursor-pointer font-medium text-foreground">
+                Como interpretar esta revisão
+              </summary>
+              <ul className="mt-2.5 grid gap-1 pl-4 text-muted-foreground list-disc">
                 {data.notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
               </ul>
             </details>
-          </>
+          </div>
         )
       )}
-      <section className="c-card c-pad">
-        <div className="c-toolbar">
-          <h2>Metas mensuráveis</h2>
-          <button
-            className="c-primary"
-            disabled={!data}
-            onClick={() => setEditor(null)}
-          >
-            Nova meta
-          </button>
-          <label>
-            <input
-              type="checkbox"
+
+      <Card>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
+          <CardTitle className="text-base font-semibold">
+            Metas mensuráveis
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-3">
+            <Checkbox
               checked={showArchived}
-              onChange={(e) => setShowArchived(e.target.checked)}
-            />{" "}
-            Mostrar arquivadas
-          </label>
-        </div>
-        {goals.isLoading ? (
-          <Skeleton rows={2} />
-        ) : goals.isError ? (
-          <ErrorState
-            error={goals.error}
-            onRetry={() => void goals.refetch()}
-          />
-        ) : !goals.data?.items.some(
-            ({ goal }) => showArchived || !goal.archivedAt,
-          ) ? (
-          <p>
-            Nenhuma meta neste filtro. Defina um resultado que possa ser
-            conferido pelos registros.
-          </p>
-        ) : (
-          goals.data.items
-            .filter(({ goal }) => showArchived || !goal.archivedAt)
-            .map(({ goal, progress }) => (
-              <div
-                className="c-card c-pad"
-                key={goal.id}
-                data-testid={`goal-${goal.id}`}
-              >
-                <h3>
-                  {goal.name}
-                  {goal.archivedAt ? " · Arquivada" : ""}
-                </h3>
-                <p>
-                  {metricLabels[goal.metric]} · {fmtDate(goal.from)} a{" "}
-                  {fmtDate(goal.to)}
-                </p>
-                <p>
-                  <strong>
-                    {amount(progress)} /{" "}
-                    {goal.metric.endsWith("minutes")
-                      ? fmtMinutes(goal.target)
-                      : goal.target}
-                  </strong>
-                </p>
-                <p className="c-panel-sub">{progress.reason}</p>
-                {!!progress.evidence.length && (
-                  <details>
-                    <summary>
-                      Fontes do progresso ({progress.evidence.length})
-                    </summary>
-                    <ul>
-                      {progress.evidence.map((e) => (
-                        <li key={`${e.kind}:${e.id}`}>
-                          <Link href={e.href}>{e.label}</Link> ·{" "}
-                          {fmtDate(e.date)}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                )}
-                <div className="c-toolbar">
-                  {!goal.archivedAt && (
-                    <button
-                      className="c-secondary"
-                      disabled={pending}
-                      onClick={() => setEditor(goal)}
-                    >
-                      Editar meta
-                    </button>
-                  )}
-                  <button
-                    className="c-secondary"
-                    disabled={pending}
-                    onClick={async () => {
-                      setError("");
-                      await run(
-                        {
-                          type: "goal.archive",
-                          scope,
-                          id: goal.id,
-                          expectedVersion: goal.version,
-                          archived: !goal.archivedAt,
-                        },
-                        goal.archivedAt
-                          ? "Meta restaurada."
-                          : "Meta arquivada.",
-                        { onError: (e) => setError(messageOf(e)) },
-                      );
-                    }}
-                  >
-                    {goal.archivedAt ? "Restaurar meta" : "Arquivar meta"}
-                  </button>
-                </div>
-              </div>
-            ))
-        )}
-        {error && (
-          <div className="c-error" role="alert">
-            {error}
+              onChange={setShowArchived}
+              label="Mostrar arquivadas"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={!data}
+              onClick={() => setEditor(null)}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Nova meta
+            </Button>
           </div>
-        )}
-      </section>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          {goals.isLoading ? (
+            <Skeleton rows={2} />
+          ) : goals.isError ? (
+            <ErrorState
+              error={goals.error}
+              onRetry={() => void goals.refetch()}
+            />
+          ) : !goals.data?.items.some(
+              ({ goal }) => showArchived || !goal.archivedAt,
+            ) ? (
+            <p className="text-xs text-muted-foreground">
+              Nenhuma meta neste filtro. Defina um resultado que possa ser
+              conferido pelos registros.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {goals.data.items
+                .filter(({ goal }) => showArchived || !goal.archivedAt)
+                .map(({ goal, progress }) => (
+                  <div
+                    className="grid gap-2 rounded-xl border border-border bg-muted/25 p-4"
+                    key={goal.id}
+                    data-testid={`goal-${goal.id}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="break-words text-sm font-semibold text-foreground">
+                        {goal.name}
+                      </h3>
+                      {goal.archivedAt && (
+                        <ToneBadge tone="neutral">Arquivada</ToneBadge>
+                      )}
+                    </div>
+                    <p className="font-mono text-xs text-muted-foreground tabular-nums">
+                      {metricLabels[goal.metric]} · {fmtDate(goal.from)} a{" "}
+                      {fmtDate(goal.to)}
+                    </p>
+                    <p className="font-mono text-lg font-semibold text-foreground tabular-nums">
+                      {amount(progress)} /{" "}
+                      {goal.metric.endsWith("minutes")
+                        ? fmtMinutes(goal.target)
+                        : goal.target}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {progress.reason}
+                    </p>
+                    {!!progress.evidence.length && (
+                      <details className="rounded-lg border border-border/70 bg-card px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-medium text-foreground">
+                          Fontes do progresso ({progress.evidence.length})
+                        </summary>
+                        <ul className="mt-2 grid gap-1 pl-4 text-muted-foreground list-disc">
+                          {progress.evidence.map((e) => (
+                            <li key={`${e.kind}:${e.id}`}>
+                              <Link
+                                href={e.href}
+                                className="text-primary hover:underline"
+                              >
+                                {e.label}
+                              </Link>{" "}
+                              ·{" "}
+                              <span className="font-mono tabular-nums">
+                                {fmtDate(e.date)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!goal.archivedAt && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={pending}
+                          onClick={() => setEditor(goal)}
+                        >
+                          Editar meta
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pending}
+                        onClick={async () => {
+                          setError("");
+                          await run(
+                            {
+                              type: "goal.archive",
+                              scope,
+                              id: goal.id,
+                              expectedVersion: goal.version,
+                              archived: !goal.archivedAt,
+                            },
+                            goal.archivedAt
+                              ? "Meta restaurada."
+                              : "Meta arquivada.",
+                            { onError: (e) => setError(messageOf(e)) },
+                          );
+                        }}
+                      >
+                        {goal.archivedAt ? "Restaurar meta" : "Arquivar meta"}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+          {error && (
+            <Alert
+              variant="destructive"
+              role="alert"
+              className="border-destructive/40 bg-destructive/10 py-2.5"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <AlertDescription className="text-xs text-foreground">
+                {error}
+              </AlertDescription>
+            </Alert>
+          )}
+        </CardContent>
+      </Card>
+
       {editor !== undefined && data && (
         <GoalEditor
           key={editor?.id ?? "new"}
@@ -621,6 +785,6 @@ export function WeeklyReviewPanel() {
           onClose={() => setPlanning(false)}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { useSearch } from "wouter";
-import { BookOpen, Coffee, Play, Square } from "lucide-react";
+import { AlertTriangle, BookOpen, Coffee, Play, Square } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
 import type {
   CurriculumActivity,
   StudyActivityReportInput,
@@ -20,7 +27,15 @@ import {
   request,
 } from "@/lib/v1-api";
 import { useFocusControls } from "./shell";
-import { DarkSelect, Empty, ErrorState, Field, Modal, Skeleton } from "./kit";
+import {
+  Checkbox,
+  DarkSelect,
+  Empty,
+  ErrorState,
+  Field,
+  Modal,
+  Skeleton,
+} from "./kit";
 
 type ResultStatus = "none" | "done" | "partial" | "not_done";
 const emptyResult = {
@@ -244,12 +259,12 @@ export function StudyFocusPanel() {
   if (!enabled)
     return (
       <Empty
-        icon={<BookOpen size={18} />}
+        icon={<BookOpen className="h-4 w-4" />}
         title="Estudos pertence ao âmbito Pessoal"
         action={
-          <button className="c-primary" onClick={() => setScope("pessoal")}>
+          <Button type="button" onClick={() => setScope("pessoal")}>
             Abrir Pessoal
-          </button>
+          </Button>
         }
       >
         A sessão mantém a matéria, o currículo e a atividade originais.
@@ -305,38 +320,52 @@ export function StudyFocusPanel() {
       : 0;
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <div className="c-panel-heading">
-        <BookOpen size={16} color="var(--mint)" />
-        <h3>Foco de estudo</h3>
+    <div className="mx-auto grid max-w-[540px] gap-4">
+      <div className="flex items-center gap-2">
+        <BookOpen className="h-4 w-4 text-chart-2" />
+        <h3 className="text-sm font-semibold text-foreground">
+          Foco de estudo
+        </h3>
       </div>
+
       {savedMessage && (
-        <p role="status" className="c-panel-sub">
-          {savedMessage}
-        </p>
+        <Alert
+          role="status"
+          className="border-chart-2/30 bg-chart-2/10 py-2.5"
+        >
+          <AlertDescription className="font-mono text-xs text-foreground tabular-nums">
+            {savedMessage}
+          </AlertDescription>
+        </Alert>
       )}
+
       {active ? (
         <>
-          <div style={{ textAlign: "center", paddingBlock: 20 }}>
-            <h3>{active.topic || "Estudo livre"}</h3>
-            <div className="c-timer-kind">
+          <div className="grid gap-1.5 py-6 text-center">
+            <h3 className="break-words text-base font-semibold tracking-tight text-foreground">
+              {active.topic || "Estudo livre"}
+            </h3>
+            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
               {focus.studyUncertain
                 ? "Intervalo a confirmar"
                 : active.status === "paused"
                   ? "Pausa"
                   : "Estudo em andamento"}
             </div>
-            <div className="c-timer-value" data-testid="text-study-clock">
+            <div
+              className="my-2 font-mono text-5xl font-semibold tracking-tight text-foreground tabular-nums"
+              data-testid="text-study-clock"
+            >
               {fmtClock(focus.studyElapsed)}
             </div>
-            <p className="c-panel-sub">
+            <p className="font-mono text-xs text-muted-foreground tabular-nums">
               Tempo já salvo: {fmtClock(active.effectiveSeconds)} ·{" "}
               {active.measurementMode === "measured"
                 ? "medido e confirmado"
                 : "informado"}
             </p>
             {!!phaseTarget && !focus.studyUncertain && (
-              <p className="c-panel-sub">
+              <p className="font-mono text-xs text-muted-foreground tabular-nums">
                 {remaining > 0
                   ? `${fmtClock(remaining)} até a meta ${active.status === "paused" ? "da pausa" : "do ciclo"}`
                   : "Meta do ciclo atingida. Escolha como continuar."}
@@ -344,97 +373,101 @@ export function StudyFocusPanel() {
             )}
           </div>
           {focus.studyUncertain ? (
-            <div className="c-card c-pad">
-              <p>
+            <div className="grid gap-3 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4">
+              <p className="text-xs leading-relaxed text-foreground">
                 Há um intervalo sem confirmação. Informe somente os segundos
                 realmente estudados; zero preserva o tempo já salvo.
               </p>
               {active.status !== "recovery_required" ? (
-                <button
-                  className="c-secondary"
-                  disabled={pending}
-                  onClick={() =>
-                    void run(
-                      {
-                        type: "studySession.recover",
-                        scope: "pessoal",
-                        id: active.id,
-                        expectedVersion: active.version,
-                      },
-                      "Intervalo identificado.",
-                    )
-                  }
-                >
-                  Revisar intervalo
-                </button>
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={pending}
+                    onClick={() =>
+                      void run(
+                        {
+                          type: "studySession.recover",
+                          scope: "pessoal",
+                          id: active.id,
+                          expectedVersion: active.version,
+                        },
+                        "Intervalo identificado.",
+                      )
+                    }
+                  >
+                    Revisar intervalo
+                  </Button>
+                </div>
               ) : (
-                <>
+                <div className="grid gap-3">
                   <Field
                     label={`Segundos estudados no intervalo (0–${recoveryMax})`}
                   >
-                    <input
+                    <Input
                       aria-label="Segundos confirmados"
-                      className="c-input"
                       type="number"
+                      className="font-mono tabular-nums"
                       min={0}
                       max={recoveryMax}
                       value={recoverySeconds}
                       onChange={(e) => setRecoverySeconds(e.target.value)}
                     />
                   </Field>
-                  <button
-                    className="c-primary"
-                    disabled={
-                      pending ||
-                      !Number.isInteger(Number(recoverySeconds)) ||
-                      Number(recoverySeconds) < 0 ||
-                      Number(recoverySeconds) > recoveryMax
-                    }
-                    onClick={() =>
-                      void run(
-                        {
-                          type: "studySession.confirmRecovery",
-                          scope: "pessoal",
-                          id: active.id,
-                          expectedVersion: active.version,
-                          seconds: Number(recoverySeconds),
-                          note: "Tempo do intervalo confirmado pelo usuário.",
-                        },
-                        "Intervalo confirmado; sessão pausada.",
-                      )
-                    }
-                  >
-                    Confirmar tempo
-                  </button>
-                </>
+                  <div>
+                    <Button
+                      type="button"
+                      disabled={
+                        pending ||
+                        !Number.isInteger(Number(recoverySeconds)) ||
+                        Number(recoverySeconds) < 0 ||
+                        Number(recoverySeconds) > recoveryMax
+                      }
+                      onClick={() =>
+                        void run(
+                          {
+                            type: "studySession.confirmRecovery",
+                            scope: "pessoal",
+                            id: active.id,
+                            expectedVersion: active.version,
+                            seconds: Number(recoverySeconds),
+                            note: "Tempo do intervalo confirmado pelo usuário.",
+                          },
+                          "Intervalo confirmado; sessão pausada.",
+                        )
+                      }
+                    >
+                      Confirmar tempo
+                    </Button>
+                  </div>
+                </div>
               )}
             </div>
           ) : (
-            <div
-              className="c-row"
-              style={{ justifyContent: "center", flexWrap: "wrap" }}
-            >
-              <button
-                className="c-secondary"
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
                 disabled={pending}
                 onClick={() => void focus.toggle()}
                 data-testid="button-study-pause-resume"
               >
                 {active.status === "active" ? (
-                  <Coffee size={14} />
+                  <Coffee className="h-4 w-4" />
                 ) : (
-                  <Play size={14} />
+                  <Play className="h-4 w-4" />
                 )}
                 {active.status === "active" ? "Pausar" : "Retomar"}
-              </button>
-              <button
-                className="c-primary"
+              </Button>
+              <Button
+                type="button"
                 disabled={pending}
                 onClick={() => openResult(active)}
                 data-testid="button-study-finish"
               >
-                <Square size={13} /> Encerrar e registrar resultado
-              </button>
+                <Square className="h-3.5 w-3.5" /> Encerrar e registrar
+                resultado
+              </Button>
             </div>
           )}
         </>
@@ -448,7 +481,7 @@ export function StudyFocusPanel() {
           }}
         />
       ) : (
-        <>
+        <div className="grid gap-3.5">
           <Field label="Matéria">
             <DarkSelect
               value={subjectId}
@@ -504,11 +537,11 @@ export function StudyFocusPanel() {
               />
             </Field>
           )}
-          <div className="c-row">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Ciclo de estudo (min)">
-              <input
-                className="c-input"
+              <Input
                 type="number"
+                className="font-mono tabular-nums"
                 min={1}
                 max={240}
                 value={minutes}
@@ -516,9 +549,9 @@ export function StudyFocusPanel() {
               />
             </Field>
             <Field label="Pausa sugerida (min)">
-              <input
-                className="c-input"
+              <Input
                 type="number"
+                className="font-mono tabular-nums"
                 min={1}
                 max={120}
                 value={breakMinutes}
@@ -526,12 +559,14 @@ export function StudyFocusPanel() {
               />
             </Field>
           </div>
-          <p className="c-panel-sub">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             A sessão preserva os vínculos no servidor. Pausas e resultados
             dependem da sua escolha; terminar um ciclo não conclui conteúdo.
           </p>
-          <button
-            className="c-primary"
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
             disabled={
               pending ||
               !selectedCurriculum ||
@@ -563,10 +598,11 @@ export function StudyFocusPanel() {
             }}
             data-testid="button-start-study"
           >
-            <Play size={14} /> Iniciar estudo
-          </button>
-        </>
+            <Play className="h-4 w-4 fill-current" /> Iniciar estudo
+          </Button>
+        </div>
       )}
+
       {pendingQ.isError && (
         <ErrorState
           error={pendingQ.error}
@@ -574,17 +610,35 @@ export function StudyFocusPanel() {
         />
       )}
       {(pendingQ.data ?? []).map((s) => (
-        <div className="c-card c-pad" key={s.id} role="status">
-          <b>Resultado pendente · {s.topic}</b>
-          <p>
-            {fmtSeconds(s.effectiveSeconds)} salvos em {fmtDate(s.date)}.{" "}
+        <div
+          className="grid gap-2 rounded-xl border border-chart-3/40 bg-chart-3/10 p-4"
+          key={s.id}
+          role="status"
+        >
+          <strong className="text-sm font-semibold text-foreground">
+            Resultado pendente · {s.topic}
+          </strong>
+          <p className="text-xs text-muted-foreground">
+            <span className="font-mono tabular-nums">
+              {fmtSeconds(s.effectiveSeconds)}
+            </span>{" "}
+            salvos em{" "}
+            <span className="font-mono tabular-nums">{fmtDate(s.date)}</span>.{" "}
             {s.outcome?.error?.message}
           </p>
-          <button className="c-secondary" onClick={() => openResult(s)}>
-            Revisar resultado
-          </button>
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openResult(s)}
+            >
+              Revisar resultado
+            </Button>
+          </div>
         </div>
       ))}
+
       <Modal
         open={!!dialogSession}
         onClose={() => !pending && setDialogSession(null)}
@@ -595,16 +649,17 @@ export function StudyFocusPanel() {
         }
         kicker="Resultado confirmado por você"
         footer={
-          <>
-            <button
-              className="c-secondary"
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
               disabled={pending}
               onClick={() => setDialogSession(null)}
             >
               Voltar
-            </button>
-            <button
-              className="c-primary"
+            </Button>
+            <Button
+              type="button"
               data-testid="button-save-study-result"
               disabled={
                 pending ||
@@ -618,11 +673,11 @@ export function StudyFocusPanel() {
               {currentDialogSession?.status === "completed"
                 ? "Registrar resultado"
                 : "Confirmar encerramento"}
-            </button>
-          </>
+            </Button>
+          </div>
         }
       >
-        <p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
           O tempo será preservado. Uma realização não comprova domínio do
           conteúdo.
         </p>
@@ -650,8 +705,8 @@ export function StudyFocusPanel() {
           <>
             {form.status !== "not_done" && (
               <Field label="Parte realizada">
-                <textarea
-                  className="c-input"
+                <Textarea
+                  className="min-h-[80px]"
                   value={form.completedPart}
                   onChange={(e) =>
                     setForm({ ...form, completedPart: e.target.value })
@@ -661,8 +716,8 @@ export function StudyFocusPanel() {
             )}
             {form.status !== "done" && (
               <Field label="Parte pendente">
-                <textarea
-                  className="c-input"
+                <Textarea
+                  className="min-h-[80px]"
                   value={form.pendingPart}
                   onChange={(e) =>
                     setForm({ ...form, pendingPart: e.target.value })
@@ -673,42 +728,50 @@ export function StudyFocusPanel() {
           </>
         )}
         <Field label="Observações">
-          <textarea
-            className="c-input"
+          <Textarea
+            className="min-h-[80px]"
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
         </Field>
         {finishError && (
-          <p role="alert" className="c-error">
-            {finishError} O resultado não foi confirmado; seus campos foram
-            preservados.
-          </p>
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-destructive/40 bg-destructive/10 py-2.5"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <AlertDescription className="text-xs text-foreground">
+              {finishError} O resultado não foi confirmado; seus campos foram
+              preservados.
+            </AlertDescription>
+          </Alert>
         )}
         {linkedTask &&
           form.status !== "none" &&
           form.status !== "not_done" &&
           linkedTask.status !== "completed" && (
-            <label style={{ display: "flex", gap: 8 }}>
-              <input
-                type="checkbox"
-                checked={form.updateTask}
-                onChange={(e) =>
-                  setForm({ ...form, updateTask: e.target.checked })
-                }
-              />
-              {form.status === "done"
-                ? "Também concluir"
-                : "Também registrar avanço em"}{" "}
-              “{linkedTask.title}”. Checklist e dependências continuam
-              obrigatórios.
-            </label>
+            <Checkbox
+              checked={form.updateTask}
+              onChange={(checked) => setForm({ ...form, updateTask: checked })}
+              label={`${
+                form.status === "done"
+                  ? "Também concluir"
+                  : "Também registrar avanço em"
+              } “${linkedTask.title}”. Checklist e dependências continuam obrigatórios.`}
+            />
           )}
         {currentDialogSession?.outcome?.status === "pending" && (
-          <p role="alert">
-            Tempo salvo. {currentDialogSession.outcome.error?.message} A tarefa
-            só mudará após nova confirmação.
-          </p>
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-chart-3/40 bg-chart-3/10 py-2.5"
+          >
+            <AlertDescription className="text-xs text-foreground">
+              Tempo salvo. {currentDialogSession.outcome.error?.message} A
+              tarefa só mudará após nova confirmação.
+            </AlertDescription>
+          </Alert>
         )}
       </Modal>
     </div>
