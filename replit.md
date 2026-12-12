@@ -10,8 +10,8 @@ Base integrada no Replit (`gerenciador-neural`, `matheusofbafome/Imperador-V2FUT
 - Interface ativa: `artifacts/imperador-cockpit`, React/TypeScript/Vite.
 - API ativa: `artifacts/api-server/src/v1`, HTTP nativo do Node e executor transacional de comandos. `src/index.ts` serve também o cockpit compilado, na mesma origem. No workflow de preview de desenvolvimento (`artifacts/api-server: API Server`), o script `dev` roda em modo local com PGlite descartável (`/tmp/imperador-v2-replit-preview`), preservando a validação estrita de `DATABASE_URL` no runtime hospedado (`src/index.ts`).
 - Contratos e validação: `lib/imperador-contracts` e `lib/imperador-domain`. `openapi.local.json` descreve operações implementadas. `openapi.yaml` é catálogo planejado, sem comprovação de publicação.
-- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes e no preview de dev, PostgreSQL com TLS verificado no modo hospedado. Migrações aplicadas pelo `createStore`, versão esperada **72**. Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
-- `.migration-backup` é material histórico, não aplicação ativa. Não reinstalar módulos removidos a partir desse diretório.
+- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes e no preview de dev, PostgreSQL com TLS verificado em produção. Migrações aplicadas pelo `createStore`, versão esperada **73** (`073_oauth_consent_permissions.sql`). Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
+- Sistema visual ativo: `artifacts/imperador-design-system` (tokens e componentes usados por `artifacts/imperador-cockpit`). O diretório histórico `.migration-backup` foi removido; `pnpm run check:no-migration-backup` impede regressões de import.
 
 ## Instalar, validar e compilar
 
@@ -44,16 +44,17 @@ Use a porta informada no terminal. Cada execução cria um banco novo, mantém o
 
 O Pull da entrega V2 já foi integrado na `main` do projeto `gerenciador-neural` no Replit, preservando os commits locais anteriores no histórico.
 
-Estado confirmado no ambiente Replit em 10/12/2026:
-- **Publicação vigente atual:** ativa em `https://Imperadorv1.replit.app`, tipo `autoscale`, visibilidade `private`, operando atualmente em `mode: "local"` com PGlite local (sem PostgreSQL de produção provisionado).
-- **Banco de desenvolvimento (`DATABASE_URL`):** PostgreSQL Replit provisionado em desenvolvimento com `0` tabelas em `public` (não utilizado pelo preview descartável).
-- **Banco de produção:** ausente (nenhum PostgreSQL de produção provisionado no projeto).
-- **Secrets/Variáveis:** apenas `SESSION_SECRET` configurado; `V1_MODE`, `V1_SECRET_KEY` e `V1_PUBLIC_ORIGIN` ainda não estão definidos.
+Estado confirmado no ambiente Replit em 12/12/2026:
+- **Publicação vigente atual:** ativa em `https://Imperadorv1.replit.app`, tipo `autoscale`, geografia `europe` (região `europe-west1`), visibilidade `public`. As rotas `/api/v1/*` exigem autenticação de conta (`LOGIN_REQUIRED` sem login), enquanto o endpoint legado `/api/session` ainda reporta `mode: "local"`.
+- **MCP em produção:** OAuth 2.1 ativo em `https://imperadorv1.replit.app/api/mcp` e rotas `/.well-known/*`, com clientes OAuth, refresh token e credencial de agente registrados no banco de produção.
+- **Banco de produção:** PostgreSQL Replit gerenciado (Neon / `neondb`) provisionado e ativo com `103` tabelas em `public` e `schema_version = 73`. `replitManagedMigrations = false` em `.replit` (migrações SQL aplicadas pela própria API ao iniciar).
+- **Banco de desenvolvimento (`DATABASE_URL`):** PostgreSQL Replit gerenciado (Helium / `heliumdb`) com `103` tabelas em `public` e `schema_version = 72` (não utilizado pelo workflow de preview local, que usa PGlite em `/tmp/imperador-v2-replit-preview`).
+- **Secrets/Variáveis:** apenas `SESSION_SECRET` configurado; `V1_MODE`, `V1_SECRET_KEY` e `V1_PUBLIC_ORIGIN` não estão definidos.
 
-Para publicar o V2 em modo hospedado (`V1_MODE=hosted`), é necessário primeiro:
+Para publicar em modo hospedado estrito (`V1_MODE=hosted`) ou mudar a arquitetura da máquina, é necessário:
 1. Aprovação visual de Matheus após inspeção no Preview.
-2. Decisão de infraestrutura (provisionar PostgreSQL de produção + migrar para **Reserved VM, uma única instância**, ou manter execução local), sem alterar plano, custo, domínio ou visibilidade sem autorização explícita.
-3. Configurar os Secrets/variáveis necessários antes de acionar **Publish/Republish**.
+2. Decisão de infraestrutura (migrar de `autoscale` para **Reserved VM, uma única instância**, ou manter `autoscale` atual), sem alterar plano, custo, domínio ou visibilidade sem autorização explícita.
+3. Configurar os Secrets/variáveis necessários (`V1_MODE`, `V1_SECRET_KEY`, `V1_PUBLIC_ORIGIN`) antes de acionar **Publish/Republish** se optar por `V1_MODE=hosted`.
 
 
 A configuração `.replit` prepara build e execução explícitos conforme a [documentação do Replit](https://docs.replit.com/features/project-setup/configuration). O destino indicado é **Reserved VM, uma única instância**, porque este runtime usa lock de processo e agendamento contínuo. Autoscale com múltiplas instâncias requer outra estratégia de serialização e agendamento; não foi preparado nem validado nesta entrega. A alteração do arquivo local não contrata nem publica uma máquina.
