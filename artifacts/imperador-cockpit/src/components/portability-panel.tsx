@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Database, Download, RotateCcw, Upload } from "lucide-react";
+import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@workspace/imperador-design-system/components/ui/card";
+import { Separator } from "@workspace/imperador-design-system/components/ui/separator";
 import {
   EXPORT_MODULES,
   type ExportFile,
@@ -11,7 +15,7 @@ import {
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
 import { fmtDateTime, messageOf, postJson, request } from "@/lib/v1-api";
-import { Checkbox, ErrorState, Field } from "@/components/kit";
+import { Checkbox, ErrorState, Field, ToneBadge } from "@/components/kit";
 
 const labels: Record<ExportModule, string> = {
   projects: "Projetos e acompanhamentos",
@@ -70,6 +74,7 @@ export function PortabilityPanel() {
   const trash = useV1Query<TrashPage>(
     `/api/v1/portability/trash?scope=${scope}&offset=${offset}&limit=25`,
   );
+
   useEffect(() => {
     fileGeneration.current++;
     setModules([]);
@@ -83,6 +88,7 @@ export function PortabilityPanel() {
     setOffset(0);
     operation.current = crypto.randomUUID();
   }, [scope]);
+
   const work = async (fn: (s: typeof scope) => Promise<void>) => {
     const s = scope;
     setBusy(true);
@@ -95,6 +101,7 @@ export function PortabilityPanel() {
       setBusy(false);
     }
   };
+
   const prepareExport = () =>
     work(async (s) => {
       const result = await request<ExportFile>(
@@ -102,6 +109,7 @@ export function PortabilityPanel() {
       );
       if (currentScope.current === s) setExported(result);
     });
+
   const download = () => {
     if (!exported) return;
     const url = URL.createObjectURL(
@@ -115,6 +123,7 @@ export function PortabilityPanel() {
     a.click();
     URL.revokeObjectURL(url);
   };
+
   const previewImport = () =>
     work(async (s) => {
       const result = await postJson<PortabilityPreview>(
@@ -128,6 +137,7 @@ export function PortabilityPanel() {
         operation.current = crypto.randomUUID();
       }
     });
+
   const importFile = () =>
     work(async (s) => {
       if (!file || !preview || !confirmed) return;
@@ -147,6 +157,7 @@ export function PortabilityPanel() {
         toast("Importação confirmada e conteúdo verificado.");
       }
     });
+
   const previewRestore = (table: string, id: string) =>
     work(async (s) => {
       const result = await postJson<TrashRestorePreview>(
@@ -159,6 +170,7 @@ export function PortabilityPanel() {
         operation.current = crypto.randomUUID();
       }
     });
+
   const restoreItem = () =>
     work(async (s) => {
       if (!restore) return;
@@ -182,310 +194,342 @@ export function PortabilityPanel() {
         toast("Registro restaurado e vínculos verificados.");
       }
     });
+
   return (
-    <section className="c-card c-pad c-section" data-testid="panel-portability">
-      <div className="c-panel-title">
-        <div className="c-panel-heading">
-          <Database size={14} color="var(--sky)" />
-          <h3>Seus dados · {scope === "pessoal" ? "Pessoal" : "Profissional"}</h3>
+    <Card className="min-w-0 border-border bg-card" data-testid="panel-portability">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+        <div className="flex items-center gap-2">
+          <Database className="h-4 w-4 shrink-0 text-chart-4" />
+          <CardTitle className="text-sm font-semibold text-foreground">
+            Seus dados · {scope === "pessoal" ? "Pessoal" : "Profissional"}
+          </CardTitle>
         </div>
-        <span className="c-panel-sub">Portabilidade</span>
-      </div>
-      <p className="c-note">
-        Exporte uma cópia ou confira um arquivo antes de importar. IDs, versões
-        e histórico são preservados. Credenciais e conteúdo de anexos ficam fora
-        do arquivo.
-      </p>
-      {error && (
-        <div role="alert" className="c-error" style={{ marginBottom: 12 }}>
-          {error}
-        </div>
-      )}
-      <div className="c-grid2" style={{ alignItems: "start" }}>
-        <div style={{ display: "grid", gap: 12 }}>
-          <h4 className="c-subhead">Exportar</h4>
-          <p className="c-note">
-            Sem seleção, exporta todo o âmbito. Registros vinculados aos módulos
-            escolhidos são incluídos para preservar as relações.
-          </p>
-          <fieldset disabled={busy} className="c-check-grid">
-            {EXPORT_MODULES.filter(
-              (m) => scope === "pessoal" || m !== "studies",
-            ).map((m) => (
-              <Checkbox
-                key={m}
-                checked={modules.includes(m)}
-                onChange={(v) => {
-                  setModules(
-                    v ? [...modules, m] : modules.filter((x) => x !== m),
-                  );
-                  setExported(null);
-                }}
-                label={labels[m]}
-              />
-            ))}
-          </fieldset>
-          <button
-            className="c-secondary"
-            disabled={busy}
-            onClick={() => void prepareExport()}
-            data-testid="button-prepare-export"
-          >
-            <Download size={13} /> Preparar{" "}
-            {modules.length ? "seleção" : "exportação integral"}
-          </button>
-          {exported && (
-            <div className="c-sync" style={{ margin: 0 }}>
-              <p>
-                {exported.manifest.total} registros em{" "}
-                {Object.keys(exported.manifest.counts).length} grupos.
-              </p>
-              {!!Object.keys(exported.manifest.dependencies ?? {}).length && (
+        <ToneBadge tone="neutral">Portabilidade</ToneBadge>
+      </CardHeader>
+
+      <CardContent className="space-y-5 pt-0">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Exporte uma cópia ou confira um arquivo antes de importar. IDs, versões e histórico são
+          preservados. Credenciais e conteúdo de anexos ficam fora do arquivo.
+        </p>
+
+        {error ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-3 rounded-xl border border-border bg-muted/30 p-4">
+            <h4 className="text-sm font-semibold text-foreground">Exportar</h4>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Sem seleção, exporta todo o âmbito. Registros vinculados aos módulos escolhidos são
+              incluídos para preservar as relações.
+            </p>
+            <fieldset disabled={busy} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {EXPORT_MODULES.filter((m) => scope === "pessoal" || m !== "studies").map((m) => (
+                <Checkbox
+                  key={m}
+                  checked={modules.includes(m)}
+                  onChange={(v) => {
+                    setModules(v ? [...modules, m] : modules.filter((x) => x !== m));
+                    setExported(null);
+                  }}
+                  label={labels[m]}
+                />
+              ))}
+            </fieldset>
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => void prepareExport()}
+              data-testid="button-prepare-export"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Preparar {modules.length ? "seleção" : "exportação integral"}
+            </Button>
+
+            {exported ? (
+              <div className="grid gap-2.5 rounded-lg border border-chart-2/30 bg-chart-2/5 p-3 text-xs text-foreground">
                 <p>
-                  Vínculos incluídos:{" "}
-                  {Object.entries(exported.manifest.dependencies ?? {})
-                    .map(([table, count]) => `${name(table)} (${count})`)
+                  <strong>{exported.manifest.total}</strong> registros em{" "}
+                  {Object.keys(exported.manifest.counts).length} grupos.
+                </p>
+                {Object.keys(exported.manifest.dependencies ?? {}).length > 0 ? (
+                  <p className="text-muted-foreground break-words">
+                    Vínculos incluídos:{" "}
+                    {Object.entries(exported.manifest.dependencies ?? {})
+                      .map(([table, count]) => `${name(table)} (${count})`)
+                      .join(", ")}
+                    .
+                  </p>
+                ) : null}
+                <Button
+                  type="button"
+                  onClick={download}
+                  data-testid="button-download-export"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Baixar arquivo JSON
+                </Button>
+              </div>
+            ) : null}
+          </div>
+
+          <div className="grid min-w-0 gap-3 rounded-xl border border-border bg-muted/30 p-4">
+            <h4 className="text-sm font-semibold text-foreground">Importar uma cópia</h4>
+            <Field label="Arquivo de exportação do Imperador">
+              <input
+                key={scope}
+                type="file"
+                accept=".json,application/json"
+                disabled={busy}
+                data-testid="input-portability-file"
+                className="w-full cursor-pointer rounded-lg border border-dashed border-input bg-background px-3 py-2.5 text-xs text-muted-foreground transition-colors hover:border-primary file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-card file:px-3 file:text-xs file:font-medium file:text-foreground hover:file:border-primary"
+                onChange={(e) => {
+                  const generation = ++fileGeneration.current;
+                  const chosen = e.target.files?.[0];
+                  setFile(null);
+                  setFilename(chosen?.name ?? "");
+                  setPreview(null);
+                  setConfirmed(false);
+                  setError("");
+                  if (!chosen) return;
+                  const s = scope;
+                  if (chosen.size > 19 * 1024 * 1024) {
+                    setError(
+                      "Use um arquivo de até 19 MB; para arquivos maiores, exporte por módulos.",
+                    );
+                    return;
+                  }
+                  void chosen
+                    .text()
+                    .then((text) => {
+                      if (
+                        currentScope.current !== s ||
+                        generation !== fileGeneration.current
+                      )
+                        return;
+                      try {
+                        setFile(JSON.parse(text) as ExportFile);
+                      } catch {
+                        setError("O arquivo não contém JSON válido.");
+                      }
+                    })
+                    .catch(() => {
+                      if (generation === fileGeneration.current)
+                        setError("Não foi possível ler o arquivo.");
+                    });
+                }}
+              />
+            </Field>
+
+            {filename ? (
+              <p className="font-mono text-[11px] text-muted-foreground break-all">{filename}</p>
+            ) : null}
+
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy || !file}
+              onClick={() => void previewImport()}
+              data-testid="button-preview-import"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Conferir arquivo
+            </Button>
+
+            {preview ? (
+              <div className="grid gap-3 rounded-lg border border-border bg-card p-3.5 text-xs">
+                <p className="text-foreground">
+                  <strong>{preview.newRecords} novos</strong> · {preview.identicalRecords} já
+                  presentes · {preview.conflicts.length} conflitos · {preview.errors.length} erros.
+                </p>
+                <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
+                  {preview.tables
+                    .filter((t) => t.newRecords || t.identicalRecords || t.conflicts)
+                    .map((t) => (
+                      <li key={t.table}>
+                        {name(t.table)}: {t.newRecords} novos, {t.identicalRecords} idênticos
+                        {t.conflicts ? `, ${t.conflicts} conflitos` : ""}.
+                      </li>
+                    ))}
+                </ul>
+                {preview.warnings.map((w) => (
+                  <p key={w} className="text-chart-3">
+                    {w}
+                  </p>
+                ))}
+                {[...preview.errors, ...preview.conflicts].map((p, i) => (
+                  <p key={i} role="alert" className="text-destructive">
+                    {p.table ? `${name(p.table)}: ` : ""}
+                    {p.message}
+                  </p>
+                ))}
+                {preview.canImport ? (
+                  <div className="grid gap-3 border-t border-border pt-3">
+                    <Checkbox
+                      checked={confirmed}
+                      onChange={setConfirmed}
+                      label="Conferi o conteúdo e os vínculos desta prévia."
+                      testId="checkbox-confirm-import"
+                    />
+                    <Button
+                      type="button"
+                      disabled={busy || !confirmed}
+                      onClick={() => void importFile()}
+                      data-testid="button-confirm-import"
+                    >
+                      Confirmar importação
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <Separator />
+
+        <div className="space-y-3">
+          <div>
+            <h4 className="text-sm font-semibold text-foreground">Lixeira</h4>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              A restauração recupera o mesmo registro. Dependências excluídas precisam ser
+              restauradas primeiro.
+            </p>
+          </div>
+
+          {trash.isError ? (
+            <ErrorState error={trash.error} onRetry={() => void trash.refetch()} />
+          ) : trash.isLoading ? (
+            <p className="text-xs text-muted-foreground">Carregando…</p>
+          ) : !trash.data?.total ? (
+            <p className="text-xs text-muted-foreground">
+              Nenhum registro recuperável neste âmbito.
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-2">
+                {trash.data.items.map((item) => (
+                  <div
+                    key={`${item.table}:${item.id}`}
+                    className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-semibold text-foreground break-words">
+                        {item.title}
+                      </div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {name(item.table)} · excluído {fmtDateTime(item.deletedAt)}
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 shrink-0"
+                      disabled={busy}
+                      onClick={() => void previewRestore(item.table, item.id)}
+                      data-testid={`button-restore-${item.id}`}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      Conferir restauração
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              {trash.data.total > 25 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!offset || busy}
+                    onClick={() => setOffset(Math.max(0, offset - 25))}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    {offset + 1}–{Math.min(offset + 25, trash.data.total)} de {trash.data.total}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={trash.data.nextOffset === null || busy}
+                    onClick={() => setOffset(trash.data?.nextOffset ?? offset)}
+                  >
+                    Próxima
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+
+          {restore ? (
+            <div className="grid gap-2.5 rounded-xl border border-border bg-muted/40 p-4 text-xs">
+              <h4 className="text-sm font-semibold text-foreground break-words">
+                Restaurar {restore.item.title}
+              </h4>
+              <p className="text-muted-foreground">
+                Versão atual: {restore.item.version}. Os vínculos serão mantidos.
+              </p>
+              {restore.dependencies.length > 0 ? (
+                <p className="text-muted-foreground break-words">
+                  Vínculos:{" "}
+                  {restore.dependencies
+                    .map((d) => `${d.title} (${name(d.table)})`)
                     .join(", ")}
                   .
                 </p>
-              )}
-              <button
-                className="c-primary"
-                onClick={download}
-                data-testid="button-download-export"
-              >
-                <Download size={13} /> Baixar arquivo JSON
-              </button>
-            </div>
-          )}
-        </div>
-        <div style={{ display: "grid", gap: 12 }}>
-          <h4 className="c-subhead">Importar uma cópia</h4>
-          <Field label="Arquivo de exportação do Imperador">
-            <input
-              key={scope}
-              className="c-file-input"
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              data-testid="input-portability-file"
-              onChange={(e) => {
-                const generation = ++fileGeneration.current;
-                const chosen = e.target.files?.[0];
-                setFile(null);
-                setFilename(chosen?.name ?? "");
-                setPreview(null);
-                setConfirmed(false);
-                setError("");
-                if (!chosen) return;
-                const s = scope;
-                if (chosen.size > 19 * 1024 * 1024) {
-                  setError(
-                    "Use um arquivo de até 19 MB; para arquivos maiores, exporte por módulos.",
-                  );
-                  return;
-                }
-                void chosen
-                  .text()
-                  .then((text) => {
-                    if (
-                      currentScope.current !== s ||
-                      generation !== fileGeneration.current
-                    )
-                      return;
-                    try {
-                      setFile(JSON.parse(text) as ExportFile);
-                    } catch {
-                      setError("O arquivo não contém JSON válido.");
-                    }
-                  })
-                  .catch(() => {
-                    if (generation === fileGeneration.current)
-                      setError("Não foi possível ler o arquivo.");
-                  });
-              }}
-            />
-          </Field>
-          {filename && <span className="c-panel-sub">{filename}</span>}
-          <button
-            className="c-secondary"
-            disabled={busy || !file}
-            onClick={() => void previewImport()}
-            data-testid="button-preview-import"
-          >
-            <Upload size={13} /> Conferir arquivo
-          </button>
-          {preview && (
-            <div className="c-sync" style={{ margin: 0 }}>
-              <p>
-                <b>{preview.newRecords} novos</b> · {preview.identicalRecords}{" "}
-                já presentes · {preview.conflicts.length} conflitos ·{" "}
-                {preview.errors.length} erros.
-              </p>
-              <ul>
-                {preview.tables
-                  .filter(
-                    (t) => t.newRecords || t.identicalRecords || t.conflicts,
-                  )
-                  .map((t) => (
-                    <li key={t.table}>
-                      {name(t.table)}: {t.newRecords} novos,{" "}
-                      {t.identicalRecords} idênticos
-                      {t.conflicts ? `, ${t.conflicts} conflitos` : ""}.
-                    </li>
-                  ))}
-              </ul>
-              {preview.warnings.map((w) => (
-                <p key={w}>{w}</p>
-              ))}
-              {[...preview.errors, ...preview.conflicts].map((p, i) => (
-                <p key={i} role="alert">
-                  {p.table ? `${name(p.table)}: ` : ""}
-                  {p.message}
+              ) : null}
+              {restore.taskEffect ? (
+                <p className="text-muted-foreground">
+                  A tarefa vinculada ficará{" "}
+                  {(
+                    {
+                      completed: "concluída",
+                      in_progress: "em andamento",
+                      open: "aberta",
+                      inbox: "na entrada",
+                      waiting: "aguardando",
+                      cancelled: "cancelada",
+                    } as Record<string, string>
+                  )[restore.taskEffect.status] ?? restore.taskEffect.status}
+                  .
+                </p>
+              ) : null}
+              {restore.problems.map((p) => (
+                <p role="alert" key={p} className="text-destructive">
+                  {p}
                 </p>
               ))}
-              {preview.canImport && (
-                <>
-                  <Checkbox
-                    checked={confirmed}
-                    onChange={setConfirmed}
-                    label="Conferi o conteúdo e os vínculos desta prévia."
-                    testId="checkbox-confirm-import"
-                  />
-                  <button
-                    className="c-primary"
-                    disabled={busy || !confirmed}
-                    onClick={() => void importFile()}
-                    data-testid="button-confirm-import"
-                  >
-                    Confirmar importação
-                  </button>
-                </>
-              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button
+                  type="button"
+                  disabled={busy || !restore.canRestore}
+                  onClick={() => void restoreItem()}
+                  data-testid="button-confirm-restore"
+                >
+                  Confirmar restauração
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setRestore(null)}
+                >
+                  Cancelar
+                </Button>
+              </div>
             </div>
-          )}
+          ) : null}
         </div>
-      </div>
-      <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--line)" }}>
-        <h4 className="c-subhead">Lixeira</h4>
-        <p className="c-note">
-          A restauração recupera o mesmo registro. Dependências excluídas
-          precisam ser restauradas primeiro.
-        </p>
-        {trash.isError ? (
-          <ErrorState
-            error={trash.error}
-            onRetry={() => void trash.refetch()}
-          />
-        ) : trash.isLoading ? (
-          <p className="c-note">Carregando…</p>
-        ) : !trash.data?.total ? (
-          <p className="c-note">
-            Nenhum registro recuperável neste âmbito.
-          </p>
-        ) : (
-          <>
-            <div style={{ display: "grid", gap: 8 }}>
-              {trash.data.items.map((item) => (
-                <div key={`${item.table}:${item.id}`} className="c-kv">
-                  <span>
-                    {item.title}
-                    <small style={{ display: "block" }}>
-                      {name(item.table)} · excluído{" "}
-                      {fmtDateTime(item.deletedAt)}
-                    </small>
-                  </span>
-                  <button
-                    className="c-secondary"
-                    disabled={busy}
-                    onClick={() => void previewRestore(item.table, item.id)}
-                    data-testid={`button-restore-${item.id}`}
-                  >
-                    <RotateCcw size={13} /> Conferir restauração
-                  </button>
-                </div>
-              ))}
-            </div>
-            {trash.data.total > 25 && (
-            <div className="c-row" style={{ marginTop: 12 }}>
-              <button
-                className="c-secondary"
-                disabled={!offset || busy}
-                onClick={() => setOffset(Math.max(0, offset - 25))}
-              >
-                Anterior
-              </button>
-              <span>
-                {offset + 1}–{Math.min(offset + 25, trash.data.total)} de{" "}
-                {trash.data.total}
-              </span>
-              <button
-                className="c-secondary"
-                disabled={trash.data.nextOffset === null || busy}
-                onClick={() => setOffset(trash.data?.nextOffset ?? offset)}
-              >
-                Próxima
-              </button>
-            </div>
-            )}
-          </>
-        )}
-        {restore && (
-          <div className="c-sync" style={{ marginTop: 14 }}>
-            <h4>Restaurar {restore.item.title}</h4>
-            <p>
-              Versão atual: {restore.item.version}. Os vínculos serão mantidos.
-            </p>
-            {restore.dependencies.length > 0 && (
-              <p>
-                Vínculos:{" "}
-                {restore.dependencies
-                  .map((d) => `${d.title} (${name(d.table)})`)
-                  .join(", ")}
-                .
-              </p>
-            )}
-            {restore.taskEffect && (
-              <p>
-                A tarefa vinculada ficará{" "}
-                {(
-                  {
-                    completed: "concluída",
-                    in_progress: "em andamento",
-                    open: "aberta",
-                    inbox: "na entrada",
-                    waiting: "aguardando",
-                    cancelled: "cancelada",
-                  } as Record<string, string>
-                )[restore.taskEffect.status] ?? restore.taskEffect.status}
-                .
-              </p>
-            )}
-            {restore.problems.map((p) => (
-              <p role="alert" key={p}>
-                {p}
-              </p>
-            ))}
-            <div className="c-row">
-              <button
-                className="c-primary"
-                disabled={busy || !restore.canRestore}
-                onClick={() => void restoreItem()}
-                data-testid="button-confirm-restore"
-              >
-                Confirmar restauração
-              </button>
-              <button
-                className="c-secondary"
-                disabled={busy}
-                onClick={() => setRestore(null)}
-              >
-                Cancelar
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }

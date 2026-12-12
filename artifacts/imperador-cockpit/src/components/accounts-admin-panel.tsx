@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { Check, Copy, Plus, Ticket, Trash2, Users } from 'lucide-react';
+import { Button } from '@workspace/imperador-design-system/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@workspace/imperador-design-system/components/ui/card';
+import { Input } from '@workspace/imperador-design-system/components/ui/input';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { fmtDateTime } from '@/lib/v1-api';
-import { Empty, ErrorState, Field, Skeleton } from '@/components/kit';
+import { Empty, ErrorState, Field, Skeleton, ToneBadge, type Tone } from '@/components/kit';
 import type { AccountInfo } from '@/components/auth-gate';
 
 interface InviteSummary {
@@ -24,11 +27,11 @@ interface InvitesResponse {
   accounts: AccountInfo[];
 }
 
-const statusTag: Record<InviteSummary['status'], { label: string; tone: string }> = {
+const statusTag: Record<InviteSummary['status'], { label: string; tone: Tone }> = {
   active: { label: 'Ativo', tone: 'mint' },
   used: { label: 'Usado', tone: 'sky' },
   revoked: { label: 'Revogado', tone: 'rose' },
-  expired: { label: 'Expirado', tone: 'muted' },
+  expired: { label: 'Expirado', tone: 'neutral' },
 };
 
 export function AccountsAdminPanel() {
@@ -74,166 +77,179 @@ export function AccountsAdminPanel() {
   };
 
   return (
-    <section className="c-card c-pad c-section" data-testid="panel-accounts-admin">
-      <div className="c-panel-title">
-        <div className="c-panel-heading">
-          <Users size={15} color="var(--mint)" />
-          <h2>Contas e convites</h2>
+    <Card className="min-w-0 border-border bg-card" data-testid="panel-accounts-admin">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-3">
+        <div className="flex items-center gap-2">
+          <Users className="h-4 w-4 shrink-0 text-chart-2" />
+          <CardTitle className="text-sm font-semibold text-foreground">Contas e convites</CardTitle>
         </div>
-        <span className="c-panel-sub">
+        <ToneBadge tone="neutral">
           {query.data ? `${query.data.accounts.length} conta(s)` : 'Admin'}
-        </span>
-      </div>
-      <p className="c-note">
-        Cada conta convidada recebe seu próprio banco isolado e seu próprio endpoint MCP exclusivo. Gere um código de uso único abaixo para convidar alguém.
-      </p>
+        </ToneBadge>
+      </CardHeader>
 
-      <div className="c-grid2" style={{ alignItems: 'start', gap: 16 }}>
-        <div className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-          <div className="c-panel-title" style={{ marginBottom: 0 }}>
-            <div className="c-panel-heading">
-              <Ticket size={14} color="var(--gold)" />
+      <CardContent className="space-y-4 pt-0">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Cada conta convidada recebe seu próprio banco isolado e seu próprio endpoint MCP
+          exclusivo. Gere um código de uso único abaixo para convidar alguém.
+        </p>
+
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <div className="grid min-w-0 gap-3 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Ticket className="h-4 w-4 shrink-0 text-chart-3" />
               <h3>Gerar novo convite</h3>
             </div>
-          </div>
-          <div className="c-row">
-            <Field label="Identificação (opcional)">
-              <input
-                className="c-input"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Ex.: Maria, Sócio, Teste..."
-                data-testid="input-invite-label"
-              />
-            </Field>
-            <Field label="Validade (dias)">
-              <input
-                className="c-input"
-                type="number"
-                min={1}
-                max={90}
-                value={expiresInDays}
-                onChange={(e) => setExpiresInDays(e.target.value)}
-              />
-            </Field>
-          </div>
-          <button
-            type="button"
-            className="c-primary"
-            disabled={pending}
-            onClick={() => void createInvite()}
-            data-testid="button-create-invite"
-          >
-            <Plus size={14} /> Gerar código de convite
-          </button>
 
-          {freshCode && (
-            <div
-              className="c-card c-pad"
-              style={{ borderColor: 'var(--mint-line)', background: '#0f2018', display: 'grid', gap: 8 }}
-              data-testid="box-fresh-invite-code"
-            >
-              <div className="c-panel-sub" style={{ color: 'var(--mint)' }}>
-                Código gerado (exibido apenas uma vez)
-              </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input
-                  className="c-input c-mono"
-                  readOnly
-                  value={freshCode}
-                  data-testid="input-fresh-invite-code"
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Identificação (opcional)">
+                <Input
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="Ex.: Maria, Sócio, Teste..."
+                  data-testid="input-invite-label"
                 />
-                <button
-                  type="button"
-                  className="c-secondary"
-                  onClick={() => void copyCode(freshCode)}
-                >
-                  {copied ? <Check size={13} color="var(--mint)" /> : <Copy size={13} />} Copiar
-                </button>
-              </div>
+              </Field>
+              <Field label="Validade (dias)">
+                <Input
+                  type="number"
+                  min={1}
+                  max={90}
+                  value={expiresInDays}
+                  onChange={(e) => setExpiresInDays(e.target.value)}
+                />
+              </Field>
             </div>
-          )}
 
-          {query.isLoading ? (
-            <Skeleton rows={2} />
-          ) : query.isError ? (
-            <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-          ) : !query.data?.invites.length ? (
-            <Empty icon={<Ticket size={16} />} title="Nenhum convite emitido">
-              Gere um código acima para permitir o cadastro de um novo usuário.
-            </Empty>
-          ) : (
-            <div className="c-list">
-              {query.data.invites.map((inv) => {
-                const st = statusTag[inv.status];
-                return (
-                  <div className="c-item" key={inv.id}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">
-                        <span className="c-mono">{inv.codePrefix}…</span>{' '}
-                        {inv.label && <span>· {inv.label}</span>}{' '}
-                        <span className="c-tag" data-tone={st.tone}>
-                          {st.label}
-                        </span>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => void createInvite()}
+              data-testid="button-create-invite"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Gerar código de convite
+            </Button>
+
+            {freshCode ? (
+              <div
+                className="grid gap-2 rounded-lg border border-chart-2/30 bg-chart-2/5 p-3"
+                data-testid="box-fresh-invite-code"
+              >
+                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-chart-2">
+                  Código gerado (exibido apenas uma vez)
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    className="min-w-0 flex-1 font-mono text-xs"
+                    readOnly
+                    value={freshCode}
+                    data-testid="input-fresh-invite-code"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-9 shrink-0"
+                    onClick={() => void copyCode(freshCode)}
+                  >
+                    {copied ? (
+                      <Check className="h-3.5 w-3.5 text-chart-2" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    Copiar
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            {query.isLoading ? (
+              <Skeleton rows={2} />
+            ) : query.isError ? (
+              <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+            ) : !query.data?.invites.length ? (
+              <Empty icon={<Ticket className="h-4 w-4" />} title="Nenhum convite emitido">
+                Gere um código acima para permitir o cadastro de um novo usuário.
+              </Empty>
+            ) : (
+              <div className="grid gap-2">
+                {query.data.invites.map((inv) => {
+                  const st = statusTag[inv.status];
+                  return (
+                    <div
+                      key={inv.id}
+                      className="flex flex-col gap-2 rounded-lg border border-border bg-card px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
+                          <span className="font-mono">{inv.codePrefix}…</span>
+                          {inv.label ? <span className="break-words">· {inv.label}</span> : null}
+                          <ToneBadge tone={st.tone}>{st.label}</ToneBadge>
+                        </div>
+                        <p className="text-xs text-muted-foreground break-words">
+                          {inv.usedByEmail
+                            ? `Usado por ${inv.usedByEmail} em ${fmtDateTime(inv.usedAt)}`
+                            : inv.expiresAt
+                              ? `Expira em ${fmtDateTime(inv.expiresAt)}`
+                              : `Criado em ${fmtDateTime(inv.createdAt)}`}
+                        </p>
                       </div>
-                      <div className="c-item-sub">
-                        {inv.usedByEmail
-                          ? `Usado por ${inv.usedByEmail} em ${fmtDateTime(inv.usedAt)}`
-                          : inv.expiresAt
-                            ? `Expira em ${fmtDateTime(inv.expiresAt)}`
-                            : `Criado em ${fmtDateTime(inv.createdAt)}`}
-                      </div>
-                    </div>
-                    {inv.status === 'active' && (
-                      <div className="c-item-actions">
-                        <button
+
+                      {inv.status === 'active' ? (
+                        <Button
                           type="button"
-                          className="c-secondary c-sm"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 shrink-0"
                           disabled={pending}
                           onClick={() => void revokeInvite(inv.id)}
                         >
-                          <Trash2 size={12} /> Revogar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Revogar
+                        </Button>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
-        <div className="c-card c-pad" style={{ display: 'grid', gap: 12 }}>
-          <div className="c-panel-title" style={{ marginBottom: 0 }}>
-            <div className="c-panel-heading">
-              <Users size={14} color="var(--sky)" />
+          <div className="grid min-w-0 gap-3 rounded-xl border border-border bg-muted/30 p-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <Users className="h-4 w-4 shrink-0 text-chart-4" />
               <h3>Contas cadastradas</h3>
             </div>
-          </div>
-          {query.isLoading ? (
-            <Skeleton rows={2} />
-          ) : query.isError ? (
-            <ErrorState error={query.error} onRetry={() => void query.refetch()} />
-          ) : (
-            <div className="c-list">
-              {query.data?.accounts.map((acc) => (
-                <div className="c-item" key={acc.id}>
-                  <div className="c-item-main">
-                    <div className="c-item-title">
-                      {acc.name}{' '}
-                      <span className="c-tag" data-tone={acc.role === 'admin' ? 'mint' : 'sky'}>
+
+            {query.isLoading ? (
+              <Skeleton rows={2} />
+            ) : query.isError ? (
+              <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+            ) : (
+              <div className="grid gap-2">
+                {query.data?.accounts.map((acc) => (
+                  <div
+                    key={acc.id}
+                    className="rounded-lg border border-border bg-card px-3.5 py-2.5 space-y-0.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
+                      <span className="break-words">{acc.name}</span>
+                      <ToneBadge tone={acc.role === 'admin' ? 'mint' : 'sky'}>
                         {acc.role === 'admin' ? 'Admin' : 'Membro'}
-                      </span>
+                      </ToneBadge>
                     </div>
-                    <div className="c-item-sub">{acc.email}</div>
-                    <div className="c-item-sub c-mono">MCP: {acc.mcpPath}</div>
+                    <p className="text-xs text-muted-foreground break-all">{acc.email}</p>
+                    <p className="font-mono text-[11px] text-muted-foreground break-all">
+                      MCP: {acc.mcpPath}
+                    </p>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }
