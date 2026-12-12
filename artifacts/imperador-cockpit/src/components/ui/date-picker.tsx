@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { FloatingPopover } from './floating-popover';
+import {
+  fieldCls, leadIconCls, clearCls, triggerCls, triggerSize, labelCls, calPopCls, calHeadCls, calNavCls, calWkCls, calDaysCls, calDayCls, calFootCls, calActionCls, monthGridCls, monthCellCls,
+} from './picker-styles';
 
 const MONTHS = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -112,12 +115,11 @@ export function DatePicker({
   const display = formatBrDate(value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style}>
+    <div className={fieldCls} ref={rootRef} style={style}>
       <button
         ref={triggerRef}
         type="button"
-        className="c-dselect-btn"
-        data-compact={compact}
+        className={`${triggerCls} ${triggerSize(compact)}`}
         data-open={open}
         disabled={disabled}
         aria-label={ariaLabel}
@@ -129,15 +131,15 @@ export function DatePicker({
           if (!disabled) setOpen((o) => !o);
         }}
       >
-        <Calendar size={compact ? 13 : 14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label font-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
+        <Calendar size={compact ? 13 : 14} className={leadIconCls} />
+        <span className={`${labelCls} font-mono`} style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>
       {clearable && value && !disabled && (
         <button
           type="button"
-          className="c-ui-clear c-ui-clear-button"
+          className={clearCls}
           aria-label="Limpar data"
           onClick={(e) => {
             e.preventDefault();
@@ -156,14 +158,14 @@ export function DatePicker({
         rootRef={rootRef}
         onClose={close}
         minWidth={272}
-        className="c-cal-pop c-pop-in"
+        className={calPopCls}
         role="dialog"
         ariaLabel="Selecionar data"
       >
-        <div className="c-cal-pop-head">
+        <div className={calHeadCls}>
           <button
             type="button"
-            className="c-cal-nav"
+            className={calNavCls}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -173,10 +175,10 @@ export function DatePicker({
           >
             <ChevronLeft size={14} />
           </button>
-          <strong>{MONTHS[viewMonth]} {viewYear}</strong>
+          <strong className="text-[13px] font-semibold text-popover-foreground">{MONTHS[viewMonth]} {viewYear}</strong>
           <button
             type="button"
-            className="c-cal-nav"
+            className={calNavCls}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -187,17 +189,17 @@ export function DatePicker({
             <ChevronRight size={14} />
           </button>
         </div>
-        <div className="c-cal-pop-wk">
+        <div className={calWkCls}>
           {WEEKDAYS.map((w, i) => <span key={i}>{w}</span>)}
         </div>
-        <div className="c-cal-pop-days">
+        <div className={calDaysCls}>
           {cells.map((c) => (
             <button
               key={c.iso}
               type="button"
-              className="c-cal-pop-day"
+              className={calDayCls}
               data-muted={c.muted}
-              data-today={c.iso === today}
+              data-today={c.iso === today && c.iso !== value}
               data-selected={c.iso === value}
               aria-label={new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' }).format(new Date(`${c.iso}T12:00:00`))}
               aria-current={c.iso === today ? 'date' : undefined}
@@ -213,10 +215,10 @@ export function DatePicker({
             </button>
           ))}
         </div>
-        <div className="c-cal-pop-foot">
+        <div className={calFootCls}>
           <button
             type="button"
-            className="c-cal-pop-action"
+            className={calActionCls}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -229,7 +231,7 @@ export function DatePicker({
           {clearable && value && (
             <button
               type="button"
-              className="c-cal-pop-action"
+              className={calActionCls}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -276,11 +278,11 @@ export function MonthPicker({
   const display = formatBrMonth(value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style}>
+    <div className={fieldCls} ref={rootRef} style={style}>
       <button
         ref={triggerRef}
         type="button"
-        className="c-dselect-btn"
+        className={`${triggerCls} ${triggerSize(false)}`}
         data-open={open}
         disabled={disabled}
         aria-label={ariaLabel}
@@ -292,15 +294,15 @@ export function MonthPicker({
           if (!disabled) setOpen((o) => !o);
         }}
       >
-        <Calendar size={14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label font-mono" style={{ fontSize: 12.5 }} data-placeholder={!display}>
+        <Calendar size={14} className={leadIconCls} />
+        <span className={`${labelCls} font-mono`} style={{ fontSize: 12.5 }} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>
       {value && !disabled && (
         <button
           type="button"
-          className="c-ui-clear c-ui-clear-button"
+          className={clearCls}
           aria-label="Limpar mês"
           onClick={(e) => {
             e.preventDefault();
@@ -319,14 +321,14 @@ export function MonthPicker({
         rootRef={rootRef}
         onClose={close}
         minWidth={240}
-        className="c-cal-pop c-pop-in"
+        className={calPopCls}
         role="dialog"
         ariaLabel="Selecionar mês"
       >
-        <div className="c-cal-pop-head">
+        <div className={calHeadCls}>
           <button
             type="button"
-            className="c-cal-nav"
+            className={calNavCls}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -336,10 +338,10 @@ export function MonthPicker({
           >
             <ChevronLeft size={14} />
           </button>
-          <strong>{year}</strong>
+          <strong className="text-[13px] font-semibold text-popover-foreground">{year}</strong>
           <button
             type="button"
-            className="c-cal-nav"
+            className={calNavCls}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -350,14 +352,14 @@ export function MonthPicker({
             <ChevronRight size={14} />
           </button>
         </div>
-        <div className="c-month-grid">
+        <div className={monthGridCls}>
           {MONTHS_SHORT.map((m, idx) => {
             const ym = `${year}-${pad2(idx + 1)}`;
             return (
               <button
                 key={ym}
                 type="button"
-                className="c-month-cell"
+                className={monthCellCls}
                 data-selected={ym === value}
                 aria-label={`${MONTHS_SHORT[idx]} ${year}`}
                 aria-pressed={ym === value}

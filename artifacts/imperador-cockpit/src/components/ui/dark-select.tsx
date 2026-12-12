@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { FloatingPopover } from './floating-popover';
+import {
+  fieldCls, triggerCls, triggerSize, labelCls, menuCls, optCls,
+} from './picker-styles';
 
 export interface SelectOption {
   value: string;
@@ -81,11 +84,11 @@ export function Select({
   const current = options.find((o) => o.value === value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style} onKeyDown={onKeyDown}>
+    <div className={fieldCls} ref={rootRef} style={style} onKeyDown={onKeyDown}>
       <button
         ref={triggerRef}
         type="button"
-        className="c-dselect-btn"
+        className={`${triggerCls} ${triggerSize(compact)}`}
         data-compact={compact}
         data-open={open}
         disabled={disabled}
@@ -101,10 +104,10 @@ export function Select({
           if (!disabled) setOpen((o) => !o);
         }}
       >
-        <span className="c-dselect-label" data-placeholder={!current}>
+        <span className={labelCls} data-placeholder={!current}>
           {current ? current.label : placeholder}
         </span>
-        <ChevronDown size={compact ? 13 : 14} className="c-dselect-chev" />
+        <ChevronDown size={compact ? 13 : 14} className="flex-none text-muted-foreground transition-transform duration-150 group-data-[open=true]:rotate-180 group-data-[open=true]:text-primary" />
       </button>
       <FloatingPopover
         open={open}
@@ -113,7 +116,7 @@ export function Select({
         onClose={close}
         matchWidth
         minWidth={160}
-        className="c-dselect-menu c-pop-in"
+        className={menuCls}
         id={listboxId}
         role="listbox"
         ariaLabelledBy={triggerId}
@@ -128,7 +131,7 @@ export function Select({
               role="option"
               tabIndex={-1}
               aria-selected={active}
-              className="c-dselect-opt w-full border-0 bg-transparent text-left"
+              className={optCls}
               data-active={active}
               data-hl={highlight === idx}
               onMouseEnter={() => setHighlight(idx)}
@@ -140,8 +143,8 @@ export function Select({
                 window.requestAnimationFrame(() => triggerRef.current?.focus());
               }}
             >
-              <span className="c-dselect-opt-text">{opt.label}</span>
-              {active && <Check size={13} className="c-dselect-check" />}
+              <span className="truncate">{opt.label}</span>
+              {active && <Check size={13} className="flex-none text-primary" />}
             </button>
           );
         })}

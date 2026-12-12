@@ -1,6 +1,9 @@
 import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { Clock, X } from 'lucide-react';
 import { FloatingPopover } from './floating-popover';
+import {
+  fieldCls, leadIconCls, clearCls, triggerCls, triggerSize, labelCls, timePopCls, timePresetsCls, timePresetCls, timeColsCls, timeColHeadCls, timeListCls, timeCellCls,
+} from './picker-styles';
 
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
 const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
@@ -39,11 +42,11 @@ export function TimePicker({
   const [hh, mm] = /^\d{2}:\d{2}$/.test(value) ? value.split(':') : ['09', '00'];
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style}>
+    <div className={fieldCls} ref={rootRef} style={style}>
       <button
         ref={triggerRef}
         type="button"
-        className="c-dselect-btn"
+        className={`${triggerCls} ${triggerSize(compact)}`}
         data-compact={compact}
         data-open={open}
         disabled={disabled}
@@ -56,15 +59,15 @@ export function TimePicker({
           if (!disabled) setOpen((o) => !o);
         }}
       >
-        <Clock size={compact ? 13 : 14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label font-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!value}>
+        <Clock size={compact ? 13 : 14} className={leadIconCls} />
+        <span className={`${labelCls} font-mono`} style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!value}>
           {value || placeholder}
         </span>
       </button>
       {clearable && value && !disabled && (
         <button
           type="button"
-          className="c-ui-clear c-ui-clear-button"
+          className={clearCls}
           aria-label="Limpar horário"
           onClick={(e) => {
             e.preventDefault();
@@ -83,16 +86,16 @@ export function TimePicker({
         rootRef={rootRef}
         onClose={close}
         minWidth={240}
-        className="c-time-pop c-pop-in"
+        className={timePopCls}
         role="dialog"
         ariaLabel="Selecionar horário"
       >
-        <div className="c-time-presets">
+        <div className={timePresetsCls}>
           {PRESETS.map((p) => (
             <button
               key={p}
               type="button"
-              className="c-time-preset"
+              className={timePresetCls}
               data-selected={value === p}
               aria-pressed={value === p}
               onClick={(e) => {
@@ -106,15 +109,15 @@ export function TimePicker({
             </button>
           ))}
         </div>
-        <div className="c-time-cols">
+        <div className={timeColsCls}>
           <div role="group" aria-label="Selecionar hora">
-            <div className="c-time-col-head">Hora</div>
-            <div className="c-time-list">
+            <div className={timeColHeadCls}>Hora</div>
+            <div className={timeListCls}>
               {HOURS.map((h) => (
                 <button
                   key={h}
                   type="button"
-                  className="c-time-cell"
+                  className={timeCellCls}
                   data-selected={value ? hh === h : false}
                   aria-label={`${Number(h)} horas`}
                   aria-pressed={value ? hh === h : false}
@@ -130,13 +133,13 @@ export function TimePicker({
             </div>
           </div>
           <div role="group" aria-label="Selecionar minutos">
-            <div className="c-time-col-head">Min</div>
-            <div className="c-time-list">
+            <div className={timeColHeadCls}>Min</div>
+            <div className={timeListCls}>
               {MINUTES.map((m) => (
                 <button
                   key={m}
                   type="button"
-                  className="c-time-cell"
+                  className={timeCellCls}
                   data-selected={value ? mm === m : false}
                   aria-label={`${Number(m)} minutos`}
                   aria-pressed={value ? mm === m : false}

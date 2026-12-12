@@ -1242,17 +1242,17 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           aria-modal="true"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
-            if (document.querySelector('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if (document.querySelector('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}
           onPointerDownOutside={(event) => {
-            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if ((event.target as HTMLElement | null)?.closest('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}
           onFocusOutside={(event) => {
-            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if ((event.target as HTMLElement | null)?.closest('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}
@@ -2370,17 +2370,17 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
           aria-modal="true"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
-            if (document.querySelector('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if (document.querySelector('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}
           onPointerDownOutside={(event) => {
-            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if ((event.target as HTMLElement | null)?.closest('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}
           onFocusOutside={(event) => {
-            if ((event.target as HTMLElement | null)?.closest('.c-cal-pop, .c-time-pop, .c-dselect-menu')) {
+            if ((event.target as HTMLElement | null)?.closest('[data-floating-popover]')) {
               event.preventDefault();
             }
           }}

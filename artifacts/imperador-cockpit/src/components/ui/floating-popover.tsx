@@ -126,6 +126,7 @@ export function FloatingPopover({
     <div
       ref={popRef}
       id={id}
+      data-floating-popover=""
       role={role}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}

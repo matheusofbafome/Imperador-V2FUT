@@ -298,7 +298,7 @@ export function Modal({
         className="max-w-[640px] gap-0 overflow-hidden border-border bg-popover p-0 text-popover-foreground shadow-xl [&>button]:hidden"
         onEscapeKeyDown={(event) => {
           if (
-            document.querySelector('.c-cal-pop, .c-time-pop, .c-dselect-menu')
+            document.querySelector('[data-floating-popover]')
           ) {
             event.preventDefault();
           }
@@ -306,7 +306,7 @@ export function Modal({
         onPointerDownOutside={(event) => {
           if (
             (event.target as HTMLElement | null)?.closest(
-              '.c-cal-pop, .c-time-pop, .c-dselect-menu',
+              '[data-floating-popover]',
             )
           ) {
             event.preventDefault();
@@ -315,7 +315,7 @@ export function Modal({
         onFocusOutside={(event) => {
           if (
             (event.target as HTMLElement | null)?.closest(
-              '.c-cal-pop, .c-time-pop, .c-dselect-menu',
+              '[data-floating-popover]',
             )
           ) {
             event.preventDefault();
