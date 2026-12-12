@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Archive, Link2Off, Trash2 } from "lucide-react";
 import type {
@@ -60,6 +60,16 @@ export function DeletionImpactDialog({
 }: DeletionImpactDialogProps) {
   const [ackCascade, setAckCascade] = useState(false);
   const [typedName, setTypedName] = useState("");
+  const wasOpen = useRef(open);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  if (open && !wasOpen.current) {
+    returnFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  }
+  wasOpen.current = open;
 
   useEffect(() => {
     if (open) {
@@ -97,7 +107,18 @@ export function DeletionImpactDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-lg" data-testid="deletion-impact-dialog">
+      <DialogContent
+        className="sm:max-w-lg"
+        data-testid="deletion-impact-dialog"
+        onCloseAutoFocus={(event) => {
+          const returnFocus = returnFocusRef.current;
+          if (returnFocus?.isConnected) {
+            event.preventDefault();
+            returnFocus.focus({ preventScroll: true });
+          }
+          returnFocusRef.current = null;
+        }}
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <Trash2 className="h-4 w-4 text-destructive" />

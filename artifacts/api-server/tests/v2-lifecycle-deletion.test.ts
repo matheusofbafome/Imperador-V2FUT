@@ -420,6 +420,58 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("esvazia a lixeira de projeto sem apagar o histórico de eventos protegido", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto com histórico de auditoria",
+      });
+      const task = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Tarefa vinculada ao projeto",
+      });
+
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto com histórico de auditoria",
+      });
+
+      const before = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(before.items.some((item) => item.table === "projects"));
+      assert.ok(before.items.some((item) => item.table === "tasks" && item.id === task.receipt.entityId));
+
+      await f.run({
+        type: "portability.purgeAll",
+        scope: "pessoal",
+        confirm: "ESVAZIAR_LIXEIRA",
+      });
+
+      const after = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(after.total, 0);
+
+      const events = await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100);
+      const projectEvent = events.items.find(
+        (item) => item.type === "project.created" && item.entityId === project.receipt.entityId,
+      );
+      const taskEvent = events.items.find(
+        (item) => item.type === "task.created" && item.entityId === task.receipt.entityId,
+      );
+      assert.ok(projectEvent, "project audit event should remain after purge");
+      assert.ok(taskEvent, "task audit event should remain after purge");
+      assert.equal(projectEvent.projectId, null);
+      assert.equal(taskEvent.projectId, null);
+    } finally {
+      await f.close();
+    }
+  });
+
   it("bloqueia GET /api/v1/deletion-impact para credenciais de agente e conta subtarefas recursivas", async () => {
     const f = await fixture();
     const server = createServer();

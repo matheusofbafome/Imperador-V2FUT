@@ -925,15 +925,27 @@ async function hardDeleteRow(
   const incoming = schema.fks.filter((f) => f.target === table.name);
   for (const fk of incoming) {
     const childTable = schema.tables.get(fk.table);
-    if (!childTable || PURGE_PROTECTED_TABLES.has(childTable.name)) continue;
-    if (PURGE_PROTECTED_PREFIXES.some((p) => childTable.name.startsWith(p)))
-      continue;
+    if (!childTable) continue;
     const matchValues = fk.targetColumns.map((tc) => row[tc]);
     if (matchValues.some((v) => v === null || v === undefined)) continue;
 
     const where = fk.columns
       .map((c, i) => `${qi(c)}=$${i + 1}`)
       .join(" AND ");
+    if (PURGE_PROTECTED_TABLES.has(childTable.name)) {
+      // Keep audit history, but detach its nullable project reference before
+      // purging that project. Protected records must never be recursively deleted.
+      if (childTable.name === "domain_events" && fk.columns.includes("project_id")) {
+        await tx.query(
+          `UPDATE ${qi(childTable.name)} SET "project_id"=NULL WHERE ${where}`,
+          matchValues,
+        );
+      }
+      continue;
+    }
+    if (PURGE_PROTECTED_PREFIXES.some((p) => childTable.name.startsWith(p)))
+      continue;
+
     const children = (
       await tx.query<{ row: Row }>(
         `SELECT to_jsonb(t) row FROM ${qi(childTable.name)} t WHERE ${where}`,
