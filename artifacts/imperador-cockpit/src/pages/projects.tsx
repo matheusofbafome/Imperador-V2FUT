@@ -920,7 +920,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               variant="ghost"
                               size="sm"
                               className="h-8 justify-start text-destructive hover:text-destructive"
-                              onClick={() => { setDiscardConfirm(''); setDiscardOpen(true); }}
+                              onClick={() => setDiscardOpen(true)}
                               data-testid="button-discard-project"
                             >
                               <Trash2 className="h-3.5 w-3.5" />

@@ -744,13 +744,18 @@ export async function createMultiUserManager({
       await requireAdmin(adminAccountId);
       const cleanLabel = typeof label === 'string' ? label.trim().slice(0, 80) : '';
       const days =
-        typeof expiresInDays === 'number' && Number.isFinite(expiresInDays) && expiresInDays > 0
-          ? Math.min(90, Math.round(expiresInDays))
-          : 7;
+        expiresInDays === null
+          ? null
+          : typeof expiresInDays === 'number' &&
+              Number.isFinite(expiresInDays) &&
+              expiresInDays > 0
+            ? Math.min(90, Math.round(expiresInDays))
+            : 7;
       const { raw, prefix, hash } = formatInviteCode();
       const id = randomUUID();
       const now = new Date();
-      const expiresAt = new Date(now.getTime() + days * 86_400_000).toISOString();
+      const expiresAt =
+        days === null ? null : new Date(now.getTime() + days * 86_400_000).toISOString();
       await db.query(
         `INSERT INTO invite_codes (id, code_hash, code_prefix, label, created_by, expires_at, created_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7)`,

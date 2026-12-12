@@ -3,6 +3,13 @@ import { Check, Copy, Plus, Ticket, Trash2, Users } from 'lucide-react';
 import { Button } from '@workspace/imperador-design-system/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@workspace/imperador-design-system/components/ui/card';
 import { Input } from '@workspace/imperador-design-system/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@workspace/imperador-design-system/components/ui/select';
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { fmtDateTime } from '@/lib/v1-api';
 import { Empty, ErrorState, Field, Skeleton, ToneBadge, type Tone } from '@/components/kit';
@@ -40,17 +47,21 @@ export function AccountsAdminPanel() {
   const query = useV1Query<InvitesResponse>(isAdmin ? '/api/accounts/invites' : null);
 
   const [label, setLabel] = useState('');
-  const [expiresInDays, setExpiresInDays] = useState('7');
+  const [inviteExpiry, setInviteExpiry] = useState('7');
+  const [customExpiryDays, setCustomExpiryDays] = useState('7');
   const [freshCode, setFreshCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   if (!isAdmin) return null;
 
   const createInvite = async () => {
-    const days = Number(expiresInDays);
+    const expiresInDays =
+      inviteExpiry === 'unlimited'
+        ? null
+        : Number(inviteExpiry === 'custom' ? customExpiryDays : inviteExpiry);
     const res = await post<{ invite: InviteSummary; code: string }>(
       '/api/accounts/invites',
-      { label: label.trim(), expiresInDays: Number.isFinite(days) && days > 0 ? days : 7 },
+      { label: label.trim(), expiresInDays },
       'Código de convite gerado.',
     );
     if (res?.code) {
@@ -110,16 +121,38 @@ export function AccountsAdminPanel() {
                   data-testid="input-invite-label"
                 />
               </Field>
-              <Field label="Validade (dias)">
+              <Field label="Prazo para usar o convite">
+                <Select value={inviteExpiry} onValueChange={setInviteExpiry}>
+                  <SelectTrigger aria-label="Prazo para usar o convite">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7">7 dias</SelectItem>
+                    <SelectItem value="30">30 dias</SelectItem>
+                    <SelectItem value="90">90 dias</SelectItem>
+                    <SelectItem value="custom">Outro prazo</SelectItem>
+                    <SelectItem value="unlimited">Ilimitado</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+            {inviteExpiry === 'custom' ? (
+              <Field label="Outro prazo (dias)">
                 <Input
                   type="number"
                   min={1}
                   max={90}
-                  value={expiresInDays}
-                  onChange={(e) => setExpiresInDays(e.target.value)}
+                  value={customExpiryDays}
+                  onChange={(e) => setCustomExpiryDays(e.target.value)}
+                  data-testid="input-invite-expiry-days"
                 />
               </Field>
-            </div>
+            ) : null}
+            {inviteExpiry === 'unlimited' ? (
+              <p className="text-xs text-muted-foreground">
+                Este código não expira até ser usado ou revogado.
+              </p>
+            ) : null}
 
             <Button
               type="button"
@@ -192,7 +225,7 @@ export function AccountsAdminPanel() {
                             ? `Usado por ${inv.usedByEmail} em ${fmtDateTime(inv.usedAt)}`
                             : inv.expiresAt
                               ? `Expira em ${fmtDateTime(inv.expiresAt)}`
-                              : `Criado em ${fmtDateTime(inv.createdAt)}`}
+                              : `Sem prazo de validade · criado em ${fmtDateTime(inv.createdAt)}`}
                         </p>
                       </div>
 
