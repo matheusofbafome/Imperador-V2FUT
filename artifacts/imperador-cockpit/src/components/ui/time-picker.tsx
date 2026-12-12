@@ -57,7 +57,7 @@ export function TimePicker({
         }}
       >
         <Clock size={compact ? 13 : 14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label c-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!value}>
+        <span className="c-dselect-label font-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!value}>
           {value || placeholder}
         </span>
       </button>
@@ -107,7 +107,7 @@ export function TimePicker({
           ))}
         </div>
         <div className="c-time-cols">
-          <div className="c-time-col" role="group" aria-label="Selecionar hora">
+          <div role="group" aria-label="Selecionar hora">
             <div className="c-time-col-head">Hora</div>
             <div className="c-time-list">
               {HOURS.map((h) => (
@@ -129,7 +129,7 @@ export function TimePicker({
               ))}
             </div>
           </div>
-          <div className="c-time-col" role="group" aria-label="Selecionar minutos">
+          <div role="group" aria-label="Selecionar minutos">
             <div className="c-time-col-head">Min</div>
             <div className="c-time-list">
               {MINUTES.map((m) => (

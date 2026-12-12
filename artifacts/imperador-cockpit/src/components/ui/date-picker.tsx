@@ -130,14 +130,14 @@ export function DatePicker({
         }}
       >
         <Calendar size={compact ? 13 : 14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label c-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
+        <span className="c-dselect-label font-mono" style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>
       {clearable && value && !disabled && (
         <button
           type="button"
-          className="c-ui-clear c-ui-clear-button c-ui-clear-before-chevron"
+          className="c-ui-clear c-ui-clear-button"
           aria-label="Limpar data"
           onClick={(e) => {
             e.preventDefault();
@@ -293,7 +293,7 @@ export function MonthPicker({
         }}
       >
         <Calendar size={14} className="c-ui-lead-icon" />
-        <span className="c-dselect-label c-mono" style={{ fontSize: 12.5 }} data-placeholder={!display}>
+        <span className="c-dselect-label font-mono" style={{ fontSize: 12.5 }} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>

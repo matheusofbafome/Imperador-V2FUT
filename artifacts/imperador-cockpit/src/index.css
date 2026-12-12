@@ -1,17 +1,12 @@
 @import "@workspace/imperador-design-system/styles.css";
 
 @layer base {
-  html,
-  body {
+  html {
     background: hsl(var(--background));
     color: hsl(var(--foreground));
   }
 
   .cockpit {
-    min-height: 100dvh;
-    background: hsl(var(--background));
-    color: hsl(var(--foreground));
-    font-family: var(--app-font-sans);
     font-feature-settings: "ss01" on;
   }
 
@@ -61,24 +56,11 @@
   .cockpit ::-webkit-scrollbar-thumb:hover {
     background: hsl(var(--ring) / 0.55);
   }
-
-  @media (prefers-reduced-motion: reduce) {
-    .cockpit * {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
-    }
-  }
 }
 
 /* Custom portal pickers (Select, DatePicker, MonthPicker, TimePicker, Checkbox) styled via Design System tokens */
 @layer components {
-  .c-mono {
-    font-family: var(--app-font-mono);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .c-ui-field,
-  .c-dselect {
+  .c-ui-field {
     position: relative;
     min-width: 0;
     width: 100%;
@@ -113,14 +95,8 @@
     background: transparent;
     transform: translateY(-50%);
   }
-  .c-ui-clear-before-chevron {
-    right: 34px;
-  }
   .c-dselect-btn:has(+ .c-ui-clear-button) {
     padding-right: 36px;
-  }
-  .c-dselect-btn:has(+ .c-ui-clear-before-chevron) {
-    padding-right: 50px;
   }
 
   .c-dselect-btn {
@@ -195,14 +171,9 @@
   }
 
   .c-dselect-menu {
-    position: absolute;
-    top: calc(100% + 5px);
-    left: 0;
-    right: 0;
     min-width: 180px;
     max-height: 250px;
     overflow-y: auto;
-    z-index: 95;
     padding: 4px;
     border: 1px solid hsl(var(--border));
     border-radius: 8px;
@@ -253,10 +224,6 @@
   }
 
   .c-cal-pop {
-    position: absolute;
-    top: calc(100% + 5px);
-    left: 0;
-    z-index: 96;
     width: 272px;
     padding: 12px;
     border: 1px solid hsl(var(--border));
@@ -386,10 +353,6 @@
   }
 
   .c-time-pop {
-    position: absolute;
-    top: calc(100% + 5px);
-    left: 0;
-    z-index: 96;
     width: 236px;
     padding: 10px;
     border: 1px solid hsl(var(--border));
