@@ -10,7 +10,7 @@ Base integrada no Replit (`gerenciador-neural`, `matheusofbafome/Imperador-V2FUT
 - Interface ativa: `artifacts/imperador-cockpit`, React/TypeScript/Vite.
 - API ativa: `artifacts/api-server/src/v1`, HTTP nativo do Node e executor transacional de comandos. `src/index.ts` serve também o cockpit compilado, na mesma origem. No workflow de preview de desenvolvimento (`artifacts/api-server: API Server`), o script `dev` roda em modo local com PGlite descartável (`/tmp/imperador-v2-replit-preview`), preservando a validação estrita de `DATABASE_URL` no runtime hospedado (`src/index.ts`).
 - Contratos e validação: `lib/imperador-contracts` e `lib/imperador-domain`. `openapi.local.json` descreve operações implementadas. `openapi.yaml` é catálogo planejado, sem comprovação de publicação.
-- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes e no preview de dev, PostgreSQL com TLS verificado em produção. Migrações aplicadas pelo `createStore`, versão esperada **73** (`073_oauth_consent_permissions.sql`). Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
+- Banco: SQL versionado em `artifacts/api-server/database`; PGlite descartável nos testes e no preview de dev, PostgreSQL com TLS verificado em produção. Migrações aplicadas pelo `createStore`, versão esperada **74** (`074_v251_lifecycle_deletion.sql`). Não usar `db push` ou migrar pelo esquema Drizzle de outro artefato.
 - Sistema visual ativo: `artifacts/imperador-design-system` (tokens e componentes usados por `artifacts/imperador-cockpit`). O diretório histórico `.migration-backup` foi removido; `pnpm run check:no-migration-backup` impede regressões de import.
 
 ## Instalar, validar e compilar
@@ -53,11 +53,11 @@ Estado confirmado no ambiente Replit em 12/12/2026:
 
 Para publicar em modo hospedado estrito (`V1_MODE=hosted`) ou mudar a arquitetura da máquina, é necessário:
 1. Aprovação visual de Matheus após inspeção no Preview.
-2. Decisão de infraestrutura (migrar de `autoscale` para **Reserved VM, uma única instância**, ou manter `autoscale` atual), sem alterar plano, custo, domínio ou visibilidade sem autorização explícita.
+2. O usuário escolheu **Reserved VM, uma única instância**. A configuração local está preparada, mas a publicação ativa continua em `autoscale` até o usuário iniciar **Change deployment type** em Publishing. Essa troca retira a publicação atual, remove o domínio `.replit.app` e o histórico, desconecta domínios personalizados e remove secrets exclusivos do deployment; a aplicação fica offline até novo Publish. Não iniciar essa ação sem autorização explícita.
 3. Configurar os Secrets/variáveis necessários (`V1_MODE`, `V1_SECRET_KEY`, `V1_PUBLIC_ORIGIN`) antes de acionar **Publish/Republish** se optar por `V1_MODE=hosted`.
 
 
-A configuração `.replit` prepara build e execução explícitos conforme a [documentação do Replit](https://docs.replit.com/features/project-setup/configuration). O destino indicado é **Reserved VM, uma única instância**, porque este runtime usa lock de processo e agendamento contínuo. Autoscale com múltiplas instâncias requer outra estratégia de serialização e agendamento; não foi preparado nem validado nesta entrega. A alteração do arquivo local não contrata nem publica uma máquina.
+A configuração `.replit` prepara build e execução explícitos conforme a [documentação do Replit](https://docs.replit.com/features/project-setup/configuration). O destino escolhido é **Reserved VM, uma única instância**, porque este runtime usa lock de processo e agendamento contínuo. A alteração local não contrata nem publica uma máquina; a publicação vigente permanece em `autoscale` até a troca explícita de tipo no Replit.
 
 `corepack pnpm run start:replit` exige `V1_MODE=hosted`; falha antes de abrir o servidor se isso não estiver definido. A configuração central valida, sem imprimir valores secretos:
 
@@ -68,7 +68,7 @@ A configuração `.replit` prepara build e execução explícitos conforme a [do
 - `V1_TRUST_PROXY`: configurar de acordo com o proxy TLS real; `V1_REQUIRE_MFA` de acordo com a política vigente. Não desativar proteções para contornar um erro de configuração.
 - `PORT`: fornecida pelo ambiente, padrão do wrapper 5000. `MCP_PUBLIC_ORIGIN` assume a origem HTTPS validada quando ausente.
 
-O servidor hospedado requer PostgreSQL; o modo local só escuta `127.0.0.1`. `DATABASE_URL` nunca é descartada silenciosamente. O banco operacional e a versão efetiva do Replit não foram consultados/migrados nesta entrega.
+O servidor hospedado requer PostgreSQL; o modo local só escuta `127.0.0.1`. `DATABASE_URL` nunca é descartada silenciosamente. A versão do schema de produção foi consultada somente para leitura e está em **73**; o código espera **74**. Nenhuma migração de produção foi aplicada.
 
 Antes de aplicar em produção: comparar o código atual do Replit com a base acima, preservar mudanças remotas, confirmar backend e schema, fazer backup e testar sua restauração em banco separado. Aplicar código/API/contratos/interface/migrações juntos, primeiro em ambiente de homologação. O export JSON preserva relações, mas **não inclui credenciais nem conteúdo binário de anexos**, portanto não substitui backup integral do banco e do armazenamento. Migrações são para frente; rollback operacional exige o backup compatível, não apenas trocar o bundle.
 
