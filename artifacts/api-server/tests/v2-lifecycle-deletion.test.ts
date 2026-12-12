@@ -420,6 +420,238 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("mostra exatamente os registros em cascata que uma purga seletiva removerá", async () => {
+    const f = await fixture();
+    try {
+      const parent = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto principal na lixeira",
+      });
+      const child = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: parent.receipt.entityId,
+        title: "Tarefa que será removida junto",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: parent.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto principal na lixeira",
+      });
+
+      const preview = await f.read<{
+        scope: Scope;
+        items: Array<{ table: string; id: string; title: string }>;
+      }>({
+        view: "portabilityPurgePreview",
+        items: [{ table: "projects", id: parent.receipt.entityId }],
+      });
+      assert.deepEqual(preview.items, [
+        {
+          table: "tasks",
+          id: child.receipt.entityId,
+          title: "Tarefa que será removida junto",
+        },
+      ]);
+
+      const isolated = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa sem dependências",
+      });
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: isolated.receipt.entityId,
+        expectedVersion: 1,
+      });
+      const noDependencies = await f.read<{ items: unknown[] }>({
+        view: "portabilityPurgePreview",
+        items: [{ table: "tasks", id: isolated.receipt.entityId }],
+      });
+      assert.deepEqual(noDependencies.items, []);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("falha integralmente um lote com item não permitido, preservando o item válido na Lixeira", async () => {
+    const f = await fixture();
+    try {
+      const task = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Item válido que deve permanecer",
+      });
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: task.receipt.entityId,
+        expectedVersion: 1,
+      });
+      const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
+      const protectedEvent = (await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100))
+        .items.find((event) => event.entityId === task.receipt.entityId);
+      assert.ok(protectedEvent);
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purgeAll",
+            scope: "pessoal",
+            confirm: "ESVAZIAR_LIXEIRA",
+            items: [
+              { table: "tasks", id: task.receipt.entityId },
+              { table: "domain_events", id: protectedEvent.id },
+            ],
+          }),
+        isCode("VALIDATION_ERROR"),
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(trashAfter.items.some((item) => item.table === "tasks" && item.id === task.receipt.entityId));
+      assert.ok(
+        (await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100)).items.some(
+          (event) => event.id === protectedEvent.id,
+        ),
+      );
+      assert.equal(trashAfter.total, trashBefore.total);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("falha integralmente se um dos itens do lote já não estiver na Lixeira", async () => {
+    const f = await fixture();
+    try {
+      const trashed = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Item válido do lote",
+      });
+      const active = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Item que já não está na Lixeira",
+      });
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: trashed.receipt.entityId,
+        expectedVersion: 1,
+      });
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purgeAll",
+            scope: "pessoal",
+            confirm: "ESVAZIAR_LIXEIRA",
+            items: [
+              { table: "tasks", id: trashed.receipt.entityId },
+              { table: "tasks", id: active.receipt.entityId },
+            ],
+          }),
+        isCode("NOT_FOUND"),
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(trashAfter.items.some((item) => item.id === trashed.receipt.entityId));
+      assert.ok(!trashAfter.items.some((item) => item.id === active.receipt.entityId));
+      assert.ok(
+        (await f.store.getState(f.store.owner.id, "pessoal")).tasks.some(
+          (item) => item.id === active.receipt.entityId,
+        ),
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("serve a prévia de purga seletiva somente para sessão do proprietário", async () => {
+    const f = await fixture();
+    const server = createServer();
+    server.on(
+      "request",
+      createRequestHandler(
+        { store: f.store },
+        { localPort: () => (server.address() as AddressInfo).port },
+      ),
+    );
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto da prévia HTTP",
+      });
+      const task = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Tarefa dependente na lixeira",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto da prévia HTTP",
+      });
+      const items = [{ table: "projects", id: project.receipt.entityId }];
+      const path = "/api/v1/portability/purge-all/preview?scope=pessoal";
+
+      const unauthenticated = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      assert.equal(unauthenticated.status, 401);
+
+      const sessionResponse = await fetch(`${base}/api/session`);
+      assert.equal(sessionResponse.status, 200);
+      const session = (await sessionResponse.json()) as { csrfToken: string };
+      const cookie = sessionResponse.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(cookie);
+
+      const previewResponse = await fetch(`${base}${path}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookie,
+          Origin: base,
+          "X-CSRF-Token": session.csrfToken,
+        },
+        body: JSON.stringify({ items }),
+      });
+      const previewText = await previewResponse.text();
+      assert.equal(previewResponse.status, 200, `Prévia recusada: ${previewText}`);
+      const preview = JSON.parse(previewText) as {
+        scope: Scope;
+        items: Array<{ table: string; id: string; title: string }>;
+      };
+      assert.equal(preview.scope, "pessoal");
+      assert.deepEqual(preview.items, [
+        {
+          table: "tasks",
+          id: task.receipt.entityId,
+          title: "Tarefa dependente na lixeira",
+        },
+      ]);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await f.close();
+    }
+  });
+
   it("esvazia a lixeira de projeto sem apagar o histórico de eventos protegido", async () => {
     const f = await fixture();
     try {

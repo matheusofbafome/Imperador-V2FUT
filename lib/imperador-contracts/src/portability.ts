@@ -58,6 +58,10 @@ export interface TrashRestorePreview {
   dependencies: Array<{ table: string; id: string; title: string }>;
   taskEffect?: { id: string; status: string; version: number };
 }
+export interface TrashPurgePreview {
+  scope: Scope;
+  items: Array<{ table: string; id: string; title: string }>;
+}
 export type DeletionImpactEntity =
   | "task"
   | "project"

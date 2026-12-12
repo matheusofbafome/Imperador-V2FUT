@@ -21,6 +21,7 @@ import {
   type PortabilityPreview,
   type TrashItem,
   type TrashPage,
+  type TrashPurgePreview,
   type TrashRestorePreview,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
@@ -81,6 +82,9 @@ export function PortabilityPanel() {
   const [selectedTrashItems, setSelectedTrashItems] = useState<TrashItem[]>([]);
   const [purgeSelectedOpen, setPurgeSelectedOpen] = useState(false);
   const [purgeSelectedConfirmed, setPurgeSelectedConfirmed] = useState(false);
+  const [purgeSelectedPreview, setPurgeSelectedPreview] = useState<
+    (TrashPurgePreview & { selectedItems: Array<{ table: string; id: string }> }) | null
+  >(null);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -105,6 +109,7 @@ export function PortabilityPanel() {
     setSelectedTrashItems([]);
     setPurgeSelectedOpen(false);
     setPurgeSelectedConfirmed(false);
+    setPurgeSelectedPreview(null);
     setPreview(null);
     setRestore(null);
     setConfirmed(false);
@@ -273,8 +278,8 @@ export function PortabilityPanel() {
 
   const purgeSelectedItems = () =>
     work(async (s) => {
-      const items = selectedTrashItems.map(({ table, id }) => ({ table, id }));
-      if (!items.length || items.length > MAX_PURGE_ITEMS) return;
+      const items = purgeSelectedPreview?.selectedItems;
+      if (!items || !items.length || items.length > MAX_PURGE_ITEMS) return;
       await request(`/api/v1/portability/purge-all?scope=${s}`, {
         method: "POST",
         headers: {
@@ -290,8 +295,25 @@ export function PortabilityPanel() {
         setSelectedTrashItems([]);
         setPurgeSelectedOpen(false);
         setPurgeSelectedConfirmed(false);
+        setPurgeSelectedPreview(null);
         setOffset(0);
         toast(`${items.length} ${items.length === 1 ? "registro excluído" : "registros excluídos"} permanentemente.`);
+      }
+    });
+
+  const previewPurgeSelectedItems = () =>
+    work(async (s) => {
+      const items = selectedTrashItems.map(({ table, id }) => ({ table, id }));
+      if (!items.length || items.length > MAX_PURGE_ITEMS) return;
+      const result = await postJson<TrashPurgePreview>(
+        session.csrfToken,
+        `/api/v1/portability/purge-all/preview?scope=${s}`,
+        { items },
+      );
+      if (currentScope.current === s) {
+        setPurgeSelectedPreview({ ...result, selectedItems: items });
+        setPurgeSelectedConfirmed(false);
+        setPurgeSelectedOpen(true);
       }
     });
 
@@ -594,10 +616,7 @@ export function PortabilityPanel() {
                     size="sm"
                     className="min-h-10"
                     disabled={busy}
-                    onClick={() => {
-                      setPurgeSelectedConfirmed(false);
-                      setPurgeSelectedOpen(true);
-                    }}
+                    onClick={() => void previewPurgeSelectedItems()}
                     data-testid="button-purge-selected-trash"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -817,23 +836,48 @@ export function PortabilityPanel() {
 
       <Dialog
         open={purgeSelectedOpen}
-        onOpenChange={(open) => !open && !busy && setPurgeSelectedOpen(false)}
+        onOpenChange={(open) => {
+          if (!open && !busy) {
+            setPurgeSelectedOpen(false);
+            setPurgeSelectedPreview(null);
+          }
+        }}
       >
-        <DialogContent className="sm:max-w-md" data-testid="dialog-confirm-purge-selected">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg" data-testid="dialog-confirm-purge-selected">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <AlertTriangle className="h-4 w-4 text-destructive" />
               Excluir itens selecionados
             </DialogTitle>
             <DialogDescription>
-              {selectedTrashItems.length}{" "}
-              {selectedTrashItems.length === 1 ? "registro selecionado" : "registros selecionados"}{" "}
+              {purgeSelectedPreview?.selectedItems.length ?? selectedTrashItems.length}{" "}
+              {(purgeSelectedPreview?.selectedItems.length ?? selectedTrashItems.length) === 1 ? "registro selecionado" : "registros selecionados"}{" "}
               na lixeira do âmbito {scope === "pessoal" ? "Pessoal" : "Profissional"} serão
-              removidos definitivamente. Dependências já na Lixeira podem ser removidas junto com
-              eles; registros ativos e financeiros permanecem protegidos.
+              removidos definitivamente. A prévia abaixo lista os registros adicionais que também
+              serão removidos; registros ativos e financeiros permanecem protegidos.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-1">
+            <div className="grid gap-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
+              <p className="font-semibold text-foreground">
+                Registros adicionais removidos pelos vínculos
+              </p>
+              {purgeSelectedPreview?.items.length ? (
+                <ul className="max-h-48 list-disc space-y-1 overflow-y-auto pl-4 text-muted-foreground">
+                  {purgeSelectedPreview.items.map((item) => (
+                    <li key={`${item.table}:${item.id}`} className="break-words">
+                      <span className="font-medium text-foreground">{item.title}</span>
+                      {" · "}{name(item.table)}
+                    </li>
+                  ))}
+                </ul>
+              ) : purgeSelectedPreview ? (
+                <p className="text-muted-foreground">
+                  Nenhum registro dependente adicional será excluído; apenas os itens selecionados
+                  serão removidos.
+                </p>
+              ) : null}
+            </div>
             <Alert variant="destructive">
               <AlertDescription className="text-xs">
                 Esta ação é irreversível. Os itens excluídos não poderão ser restaurados.
@@ -851,7 +895,11 @@ export function PortabilityPanel() {
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => setPurgeSelectedOpen(false)}
+              onClick={() => {
+                setPurgeSelectedOpen(false);
+                setPurgeSelectedPreview(null);
+                setPurgeSelectedConfirmed(false);
+              }}
             >
               Cancelar
             </Button>

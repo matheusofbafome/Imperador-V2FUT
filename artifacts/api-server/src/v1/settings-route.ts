@@ -97,6 +97,11 @@ export async function settingsRoute(context: Context, scope: Scope): Promise<Rou
       requireAgentGrant('export', 'preview', 'export.restore.preview');
       fields(['table','id']);return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityRestorePreview',table:body.table,id:body.id})};
     }
+    if(path==='/api/v1/portability/purge-all/preview') {
+      if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','A prévia de exclusão permanente exige uma sessão do proprietário.');
+      fields(['items']);
+      return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityPurgePreview',items:body.items})};
+    }
     if(path==='/api/v1/portability/import' || path==='/api/v1/portability/restore') {
       if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Aplicar importação ou restauração exige uma sessão do proprietário.');
       const importing=path.endsWith('/import');fields(importing?['file','previewToken']:['table','id','previewToken']);
