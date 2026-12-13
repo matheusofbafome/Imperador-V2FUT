@@ -469,9 +469,12 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         sub="Concepção, decisões e execução nas fontes originais."
       >
         <Button variant="outline" size="sm" className="h-9" asChild>
-          <Link href={`/projetos?id=${projectId}`}>
+          <Link
+            href={`/projetos?id=${projectId}`}
+            data-testid="link-project-home"
+          >
             <ArrowUpRight className="h-3.5 w-3.5" />
-            Abrir cadastro do projeto
+            Visão do projeto
           </Link>
         </Button>
       </PageHead>
@@ -586,7 +589,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             variant={tab === key ? "secondary" : "ghost"}
             size="sm"
             className={cn(
-              "h-8 px-3 text-xs",
+              "h-9 px-3 text-xs",
               tab === key && "bg-card text-foreground shadow-xs",
             )}
             aria-pressed={tab === key}

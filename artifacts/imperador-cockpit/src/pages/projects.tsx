@@ -44,7 +44,7 @@ import type {
 import { useV1 } from '@/lib/v1-context';
 import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
 import { DeletionImpactDialog } from '@/components/deletion-impact-dialog';
-import { completeCmd, projectProgress, reopenCmd, stageExecutionStats } from '@/lib/tasks';
+import { completeCmd, projectProgress, reopenCmd, sortQueue, stageExecutionStats } from '@/lib/tasks';
 import { fmtDate, fmtDateTime } from '@/lib/v1-api';
 import {
   DarkSelect,
@@ -225,17 +225,17 @@ export default function Projects() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
-        kicker="Ambiente · Projetos"
+        kicker="Execução · Projetos"
         title="Projetos"
-        sub="Resultados esperados, critérios, ciclo de vida, etapas, marcos, relações e conclusão."
+        sub="Transforme objetivos em execução rastreável: defina o resultado, organize etapas e avance pelo próximo passo."
       >
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="h-9"
+          className="h-10"
           onClick={() => setTemplateCatalog(true)}
           data-testid="button-project-templates"
         >
@@ -245,7 +245,7 @@ export default function Projects() {
         <Button
           type="button"
           size="sm"
-          className="h-9"
+          className="h-10"
           onClick={() => setCreating(true)}
           data-testid="button-new-project"
         >
@@ -254,14 +254,24 @@ export default function Projects() {
         </Button>
       </PageHead>
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumo da execução">
         <Stat tone="mint" icon={<FolderKanban className="h-3.5 w-3.5" />} label="Projetos em curso" value={activeCount} detail={`${completedCount} concluídos`} testid="stat-projects-active" />
         <Stat tone="sky" icon={<ListChecks className="h-3.5 w-3.5" />} label="Tarefas em projetos" value={summary.openTasks} detail="abertas neste âmbito" testid="stat-projects-tasks" />
         <Stat tone="gold" icon={<Flag className="h-3.5 w-3.5" />} label="Marcos atingidos" value={`${summary.msDone}/${summary.msTotal}`} detail="metas verificáveis" testid="stat-projects-milestones" />
         <Stat tone="violet" icon={<Target className="h-3.5 w-3.5" />} label="Progresso médio" value={`${summary.avgPct}%`} detail="projetos ativos" testid="stat-projects-avg" />
       </section>
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="Diretório de projetos">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Diretório de projetos</h2>
+            <p className="mt-0.5 text-xs text-muted-foreground">Filtre por estado, encontre um objetivo e escolha a próxima frente de execução.</p>
+          </div>
+          <span className="font-mono text-xs tabular-nums text-muted-foreground" aria-live="polite">
+            {list.length} {list.length === 1 ? 'projeto' : 'projetos'}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
         <div className="inline-flex flex-wrap items-center rounded-lg border border-border bg-muted/40 p-1">
           {(
             [
@@ -276,7 +286,7 @@ export default function Projects() {
               variant={tab === key ? 'secondary' : 'ghost'}
               size="sm"
               className={cn(
-                'h-7 gap-1.5 px-2.5 text-xs',
+                'h-9 gap-1.5 px-3 text-xs',
                 tab === key && 'bg-card text-foreground shadow-xs',
               )}
               data-active={tab === key}
@@ -299,7 +309,7 @@ export default function Projects() {
               variant={lifeFilter === 'all' ? 'secondary' : 'ghost'}
               size="sm"
               className={cn(
-                'h-7 px-2.5 text-xs',
+                'h-9 px-3 text-xs',
                 lifeFilter === 'all' && 'bg-card text-foreground shadow-xs',
               )}
               data-active={lifeFilter === 'all'}
@@ -315,7 +325,7 @@ export default function Projects() {
                 variant={lifeFilter === lf ? 'secondary' : 'ghost'}
                 size="sm"
                 className={cn(
-                  'h-7 px-2.5 text-xs',
+                  'h-9 px-3 text-xs',
                   lifeFilter === lf && 'bg-card text-foreground shadow-xs',
                 )}
                 data-active={lifeFilter === lf}
@@ -328,7 +338,7 @@ export default function Projects() {
           </div>
         )}
 
-        <div className="w-[195px]">
+        <div className="w-full sm:w-48">
           <DarkSelect
             value={sortBy}
             onChange={(v) => setSortBy(v as typeof sortBy)}
@@ -346,7 +356,7 @@ export default function Projects() {
         <div className="relative min-w-[200px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="h-9 pl-8"
+            className="h-10 pl-8"
             aria-label="Buscar projetos por nome, resultado ou descrição"
             value={q}
             onChange={(e) => setQ(e.target.value)}
@@ -354,7 +364,8 @@ export default function Projects() {
             data-testid="input-search-projects"
           />
         </div>
-      </div>
+        </div>
+      </section>
 
       {stateQuery.isLoading ? (
         <Skeleton rows={3} h={100} />
@@ -387,22 +398,36 @@ export default function Projects() {
         </Empty>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {pagedList.map((p, i) => {
               const pr = projectProgress(state, p);
               const tone = tones[i % tones.length];
               const targetStr = formatTarget(p);
               const stageCount = (state?.stages ?? []).filter((s) => s.projectId === p.id).length;
+              const openProjectTasks = (state?.tasks ?? []).filter(
+                (task) =>
+                  task.projectId === p.id &&
+                  !task.archivedAt &&
+                  task.status !== 'completed' &&
+                  task.status !== 'cancelled',
+              );
+              const nextProjectTask =
+                sortQueue(
+                  openProjectTasks.filter(
+                    (task) => task.status !== 'waiting' && !task.dependencyIds.length,
+                  ),
+                )[0] ?? sortQueue(openProjectTasks)[0];
               const isSelected = p.id === selectedId;
               return (
-                <button
+                <Button
                   key={p.id}
                   type="button"
+                  variant="ghost"
                   data-active={isSelected}
                   onClick={() => navigate(`/projetos?id=${p.id}`)}
                   data-testid={`card-project-${p.id}`}
                   className={cn(
-                    'flex h-full flex-col justify-between gap-4 rounded-xl border bg-card p-5 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex h-full flex-col justify-between gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected ? 'border-primary/60 ring-1 ring-primary/30' : 'border-border',
                   )}
                 >
@@ -421,8 +446,20 @@ export default function Projects() {
                         {lifecycleLabel[p.lifecycle]}
                       </ToneBadge>
                     </div>
-                    <p className="line-clamp-2 min-h-[34px] text-xs leading-relaxed text-muted-foreground">
+                    <p className="line-clamp-2 min-h-9 text-sm leading-relaxed text-muted-foreground">
                       {p.outcome || p.description || 'Sem resultado definido'}
+                    </p>
+                    <p className="line-clamp-1 text-xs text-muted-foreground">
+                      Próxima ação:{' '}
+                      <span className="font-medium text-foreground">
+                        {nextProjectTask
+                          ? nextProjectTask.title
+                          : p.archivedAt
+                            ? 'Abrir para consultar ou restaurar'
+                            : p.lifecycle === 'completed'
+                              ? 'Projeto concluído'
+                              : 'Adicionar uma tarefa ou marco'}
+                      </span>
                     </p>
                     {(targetStr || stageCount > 0 || p.criteria) && (
                       <div className="flex flex-wrap gap-1.5">
@@ -461,7 +498,7 @@ export default function Projects() {
                       />
                     </div>
                   </div>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -470,10 +507,10 @@ export default function Projects() {
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
                 Mostrando {page * PAGE_SIZE + 1}–{Math.min(list.length, (page + 1) * PAGE_SIZE)} de {list.length}
               </span>
-              <Button type="button" variant="outline" size="sm" className="h-8" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+              <Button type="button" variant="outline" size="sm" className="h-10" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
                 Anterior
               </Button>
-              <Button type="button" variant="outline" size="sm" className="h-8" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
+              <Button type="button" variant="outline" size="sm" className="h-10" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)}>
                 Próxima
               </Button>
             </div>
@@ -519,7 +556,7 @@ export default function Projects() {
             type="button"
             variant={createMode === 'quick' ? 'secondary' : 'ghost'}
             size="sm"
-            className={cn('h-7 px-3 text-xs', createMode === 'quick' && 'bg-card text-foreground shadow-xs')}
+            className={cn('h-9 px-3 text-xs', createMode === 'quick' && 'bg-card text-foreground shadow-xs')}
             data-active={createMode === 'quick'}
             aria-pressed={createMode === 'quick'}
             onClick={() => setCreateMode('quick')}
@@ -530,7 +567,7 @@ export default function Projects() {
             type="button"
             variant={createMode === 'full' ? 'secondary' : 'ghost'}
             size="sm"
-            className={cn('h-7 px-3 text-xs', createMode === 'full' && 'bg-card text-foreground shadow-xs')}
+            className={cn('h-9 px-3 text-xs', createMode === 'full' && 'bg-card text-foreground shadow-xs')}
             data-active={createMode === 'full'}
             aria-pressed={createMode === 'full'}
             onClick={() => setCreateMode('full')}
@@ -694,6 +731,10 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const completions = (state?.completions ?? []).filter((c) => c.projectId === project.id).sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));
   const otherProjects = (state?.projects ?? []).filter((p) => p.id !== project.id && !p.archivedAt);
   const pr = projectProgress(state, project);
+  const openTasks = tasks.filter((t) => t.status !== 'completed' && t.status !== 'cancelled');
+  const nextTask =
+    sortQueue(openTasks.filter((t) => t.status !== 'waiting' && !t.dependencyIds.length))[0] ??
+    sortQueue(openTasks)[0];
   const isBlocked = (t: { dependencyIds?: string[] }) =>
     (t.dependencyIds ?? []).some((id) => {
       const dep = state?.tasks.find((x) => x.id === id);
@@ -755,13 +796,27 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     {project.name}
                   </h2>
                 </DialogPrimitive.Title>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <ToneBadge tone={project.archivedAt ? 'neutral' : lifecycleTone[project.lifecycle]}>
+                    {project.archivedAt ? 'Arquivado' : lifecycleLabel[project.lifecycle]}
+                  </ToneBadge>
+                  {formatTarget(project) && (
+                    <ToneBadge tone="sky">
+                      <CalendarDays className="mr-1 h-3 w-3" />
+                      Alvo {formatTarget(project)}
+                    </ToneBadge>
+                  )}
+                  <span className="line-clamp-1 text-xs text-muted-foreground">
+                    {project.outcome || 'Resultado esperado não informado'}
+                  </span>
+                </div>
               </div>
               <DialogPrimitive.Close asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
+                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground"
                   aria-label={`Fechar projeto ${project.name}`}
                   data-testid="button-close-drawer"
                 >
@@ -771,7 +826,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
             </div>
 
             <div className="border-b border-border px-5 py-2.5">
-              <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
+              <div className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-lg border border-border bg-muted/40 p-1" role="group" aria-label="Área do projeto">
                 {(
                   [
                     ['overview', 'Visão e Detalhes'],
@@ -786,7 +841,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                     variant={dtab === key ? 'secondary' : 'ghost'}
                     size="sm"
                     className={cn(
-                      'h-7 px-2.5 text-xs',
+                      'h-10 shrink-0 px-3 text-xs',
                       dtab === key && 'bg-card text-foreground shadow-xs',
                     )}
                     data-active={dtab === key}
@@ -806,7 +861,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   <AlertDescription className="grid gap-2 text-xs text-foreground">
                     <p>{draftError}</p>
                     <div>
-                      <Button type="button" variant="outline" size="sm" className="h-8" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>
+                      <Button type="button" variant="outline" size="sm" className="h-10" disabled={pending || stateQuery.isFetching} onClick={() => void stateQuery.refetch()}>
                         Consultar versão atual sem apagar rascunho
                       </Button>
                     </div>
@@ -817,7 +872,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 <Alert role="status" className="border-chart-3/40 bg-chart-3/10">
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs text-foreground">
                     <span>Este registro mudou após a abertura. Seu rascunho foi preservado.</span>
-                    <Button type="button" variant="outline" size="sm" className="h-8" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>
+                    <Button type="button" variant="outline" size="sm" className="h-10" disabled={pending} onClick={() => setReloadDraft(v => v + 1)}>
                       Descartar rascunho e carregar versão atual
                     </Button>
                   </AlertDescription>
@@ -839,6 +894,30 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-chart-2 transition-all" style={{ width: `${pr.pct}%` }} />
                       </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                            Próxima ação
+                          </div>
+                          {nextTask ? (
+                            <Link
+                              href={`/tarefas?id=${nextTask.id}`}
+                              className="mt-0.5 block break-words text-sm font-medium text-foreground hover:text-primary hover:underline"
+                            >
+                              {nextTask.title}
+                            </Link>
+                          ) : (
+                            <p className="mt-0.5 text-sm text-muted-foreground">
+                              Nenhuma tarefa pendente neste projeto.
+                            </p>
+                          )}
+                        </div>
+                        {nextTask && (
+                          <ToneBadge tone={isBlocked(nextTask) ? 'gold' : 'mint'}>
+                            {isBlocked(nextTask) ? 'Bloqueada' : statusLabel[nextTask.status]}
+                          </ToneBadge>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-2 pt-1">
                         <Button size="sm" className="h-9" asChild>
                           <Link href={`/projetos/${project.id}/desenvolvimento`}>
@@ -859,7 +938,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 justify-start"
+                                className="h-10 justify-start"
                                 onClick={() => setCompleteModal(true)}
                                 data-testid="button-open-complete-project"
                               >
@@ -872,7 +951,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 justify-start"
+                                className="h-10 justify-start"
                                 onClick={() => void run({ type: 'project.reopen', scope, projectId: project.id, expectedVersion: project.version }, 'Projeto reaberto.')}
                                 data-testid="button-reopen-project"
                               >
@@ -884,7 +963,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 justify-start"
+                              className="h-10 justify-start"
                               onClick={() => { setTplName(`${project.name} (Modelo)`); setTplError(''); setTplModal(true); }}
                             >
                               <BookmarkPlus className="h-3.5 w-3.5" />
@@ -895,7 +974,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 justify-start"
+                                className="h-10 justify-start"
                                 onClick={() => void run({ type: 'project.restore', scope, projectId: project.id, expectedVersion: project.version, reviewRevision: state?.revision }, 'Projeto restaurado.')}
                                 data-testid="button-restore-project"
                               >
@@ -907,7 +986,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 justify-start"
+                                className="h-10 justify-start"
                                 onClick={() => setArchiveModal(true)}
                                 data-testid="button-archive-project"
                               >
@@ -919,7 +998,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               type="button"
                               variant="ghost"
                               size="sm"
-                              className="h-8 justify-start text-destructive hover:text-destructive"
+                              className="h-10 justify-start text-destructive hover:text-destructive"
                               onClick={() => setDiscardOpen(true)}
                               data-testid="button-discard-project"
                             >
@@ -1054,7 +1133,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                           {editingStageId === s.id ? (
                             <div className="flex flex-1 flex-wrap items-center gap-2">
                               <Input
-                                className="h-8 min-w-[160px] flex-1"
+                                className="h-10 min-w-[160px] flex-1"
                                 aria-label="Nome da etapa"
                                 value={editingStageName}
                                 onChange={(e) => setEditingStageName(e.target.value)}
@@ -1062,14 +1141,14 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               <Button
                                 type="button"
                                 size="sm"
-                                className="h-8"
+                                className="h-10"
                                 onClick={async () => {
                                   if (await run({ type: 'stage.update', scope, stageId: s.id, expectedVersion: s.version, name: editingStageName.trim() }, 'Etapa renomeada.')) setEditingStageId(null);
                                 }}
                               >
                                 Salvar
                               </Button>
-                              <Button type="button" variant="outline" size="sm" className="h-8" onClick={() => setEditingStageId(null)}>
+                              <Button type="button" variant="outline" size="sm" className="h-10" onClick={() => setEditingStageId(null)}>
                                 Cancelar
                               </Button>
                             </div>
@@ -1094,16 +1173,16 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 })()}
                               </div>
                               <div className="flex items-center gap-1">
-                                <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={pending || stageIndex === 0} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex - 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para cima`}>
+                                <Button type="button" variant="outline" size="icon" className="h-10 w-10" disabled={pending || stageIndex === 0} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex - 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para cima`}>
                                   <ArrowUp className="h-3 w-3" />
                                 </Button>
-                                <Button type="button" variant="outline" size="icon" className="h-7 w-7" disabled={pending || stageIndex === stages.length - 1} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex + 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para baixo`}>
+                                <Button type="button" variant="outline" size="icon" className="h-10 w-10" disabled={pending || stageIndex === stages.length - 1} onClick={() => void run({ type: 'stage.reorder', scope, stageId: s.id, expectedVersion: s.version, position: stageIndex + 1 }, 'Etapa movida.')} aria-label={`Mover etapa ${s.name} para baixo`}>
                                   <ArrowDown className="h-3 w-3" />
                                 </Button>
-                                <Button type="button" variant="outline" size="icon" className="h-7 w-7" onClick={() => { setEditingStageId(s.id); setEditingStageName(s.name); }} aria-label="Renomear etapa">
+                                <Button type="button" variant="outline" size="icon" className="h-10 w-10" onClick={() => { setEditingStageId(s.id); setEditingStageName(s.name); }} aria-label="Renomear etapa">
                                   <Pencil className="h-3 w-3" />
                                 </Button>
-                                <Button type="button" variant="outline" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => void run({ type: 'stage.delete', scope, stageId: s.id, expectedVersion: s.version, destinationStageId: null }, 'Etapa removida.')} aria-label="Remover etapa">
+                                <Button type="button" variant="outline" size="icon" className="h-10 w-10 text-destructive hover:text-destructive" onClick={() => void run({ type: 'stage.delete', scope, stageId: s.id, expectedVersion: s.version, destinationStageId: null }, 'Etapa removida.')} aria-label="Remover etapa">
                                   <Trash2 className="h-3 w-3" />
                                 </Button>
                               </div>
@@ -1163,7 +1242,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant={m.status === 'achieved' ? 'outline' : 'default'}
                                 size="sm"
-                                className="h-8"
+                                className="h-10"
                                 onClick={() => void run({
                                   type: 'milestone.update',
                                   scope,
@@ -1184,7 +1263,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                 type="button"
                                 variant="outline"
                                 size="icon"
-                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                className="h-10 w-10 text-destructive hover:text-destructive"
                                 onClick={() => void run({ type: 'milestone.delete', scope, milestoneId: m.id, expectedVersion: m.version }, 'Marco removido.')}
                                 aria-label={`Remover marco ${m.title}`}
                               >
@@ -1334,10 +1413,12 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               done && 'opacity-65',
                             )}
                           >
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="icon"
                               className={cn(
-                                'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors',
+                                'flex h-10 w-10 shrink-0 items-center justify-center rounded-md border transition-colors',
                                 done
                                   ? 'border-chart-2 bg-chart-2 text-background'
                                   : 'border-border bg-card text-transparent hover:border-primary',
@@ -1348,7 +1429,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               aria-label={`${done ? 'Reabrir' : 'Concluir'} ${t.title}`}
                             >
                               <Check className="h-3 w-3" />
-                            </button>
+                            </Button>
                             <div className="min-w-0 flex-1">
                               <Link
                                 href={`/tarefas?id=${t.id}`}
@@ -1423,7 +1504,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                               type="button"
                               variant="outline"
                               size="icon"
-                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              className="h-10 w-10 text-destructive hover:text-destructive"
                               onClick={() => void run({ type: 'project.relation.delete', scope, relationId: r.id, expectedVersion: r.version }, 'Relação removida.')}
                               aria-label="Remover relação entre projetos"
                             >
@@ -1534,7 +1615,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
             type="button"
             variant={completeSimple ? 'secondary' : 'ghost'}
             size="sm"
-            className={cn('h-7 px-3 text-xs', completeSimple && 'bg-card text-foreground shadow-xs')}
+            className={cn('h-9 px-3 text-xs', completeSimple && 'bg-card text-foreground shadow-xs')}
             data-active={completeSimple}
             onClick={() => setCompleteSimple(true)}
           >
@@ -1544,7 +1625,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
             type="button"
             variant={!completeSimple ? 'secondary' : 'ghost'}
             size="sm"
-            className={cn('h-7 px-3 text-xs', !completeSimple && 'bg-card text-foreground shadow-xs')}
+            className={cn('h-9 px-3 text-xs', !completeSimple && 'bg-card text-foreground shadow-xs')}
             data-active={!completeSimple}
             onClick={() => setCompleteSimple(false)}
           >

@@ -68,7 +68,7 @@ function TaskCard({
         {draggable && (
           <button
             type="button"
-            className="mt-0.5 flex h-6 w-6 shrink-0 cursor-grab items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
+            className="mt-0.5 flex h-9 w-9 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:cursor-grabbing"
             aria-label={`Arrastar ${task.title}. Use espaço para levantar, setas para mover entre etapas, espaço para soltar.`}
             {...attributes}
             {...listeners}
