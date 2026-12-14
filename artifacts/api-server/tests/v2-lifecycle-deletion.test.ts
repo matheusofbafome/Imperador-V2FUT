@@ -575,6 +575,93 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("restaura todos os registros da Lixeira se a purga falhar após iniciar a cascata", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto cuja purga falhará",
+      });
+      const firstTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Primeira tarefa da cascata",
+      });
+      const secondTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Segunda tarefa da cascata",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto cuja purga falhará",
+      });
+
+      const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(
+        trashBefore.items.some((item) => item.table === "projects" && item.id === project.receipt.entityId),
+      );
+      assert.ok(
+        trashBefore.items.some((item) => item.table === "tasks" && item.id === firstTask.receipt.entityId),
+      );
+      assert.ok(
+        trashBefore.items.some((item) => item.table === "tasks" && item.id === secondTask.receipt.entityId),
+      );
+
+      // hardDeleteRow removes dependent tasks before it deletes their project.
+      // Fail at the project delete so the transaction must restore those tasks.
+      await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => {
+          await tx.exec(`
+            CREATE FUNCTION fail_project_purge() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+              RAISE EXCEPTION 'simulated project purge failure';
+            END;
+            $$;
+            CREATE TRIGGER fail_project_purge
+            BEFORE DELETE ON projects
+            FOR EACH ROW
+            EXECUTE FUNCTION fail_project_purge();
+          `);
+        },
+      );
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purgeAll",
+            scope: "pessoal",
+            confirm: "ESVAZIAR_LIXEIRA",
+            items: [{ table: "projects", id: project.receipt.entityId }],
+          }),
+        /simulated project purge failure/,
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(trashAfter.total, trashBefore.total);
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "projects" && item.id === project.receipt.entityId),
+      );
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "tasks" && item.id === firstTask.receipt.entityId),
+      );
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "tasks" && item.id === secondTask.receipt.entityId),
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
   it("serve a prévia de purga seletiva somente para sessão do proprietário", async () => {
     const f = await fixture();
     const server = createServer();
