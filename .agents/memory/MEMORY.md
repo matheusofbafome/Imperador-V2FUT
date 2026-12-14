@@ -1,3 +1,4 @@
 - [Platform Target & V1.1 Scope](platform-and-scope.md) — PC and iPad/tablets only (no phone/mobile version); V1.1 excludes Conhecimento/Biblioteca, Rotina, and Saúde.
 - [API workflow PGlite locks](api-workflow-stale-lock.md) — Confirm the lock PID is dead before removing it after a managed API restart.
 - [Popovers in Field labels and Dialogs](popover-portal-and-label-clicks.md) — Render custom dropdowns/pickers via `FloatingPopover` portal so `<label>` never reopens them and cards/modals never clip them.
+- [Playwright browser in Replit](playwright-browser.md) — Use the preinstalled Chromium through `REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Playwright's browser cache is empty.

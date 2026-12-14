@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
 import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
 import { createStore } from "../../artifacts/api-server/src/v1/store";
+import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
 if (!root) throw new Error("Run this test with scripts/test-authenticated-module-flows.mjs.");
@@ -136,7 +137,12 @@ try {
     else process.env.REPL_ID = oldReplId;
   }
 
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {}),
+  });
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   desktop.on("pageerror", (error: Error) => pageErrors.push(error.message));
   await desktop.addInitScript(() => localStorage.setItem("imperador.scope", "pessoal"));
@@ -162,6 +168,11 @@ try {
     .getByLabel(/Aulas e assuntos/)
     .fill("Atividade E2E\nAtividade futura E2E");
   await desktop.getByTestId("button-submit-curriculum").click();
+  await desktop.getByTestId("tab-advanced").click();
+  await desktop.getByRole("button", { name: "Nova trilha" }).click();
+  await exerciseVisibleCheckboxes(desktop, "Trilhas de estudos desktop", "keyboard");
+  await desktop.getByRole("button", { name: "Cancelar" }).last().click();
+  await desktop.getByTestId("tab-schedules").click();
   const activityRow = desktop
     .locator('[data-testid^="row-activity-"]')
     .filter({ hasText: "Atividade E2E" })
@@ -184,6 +195,7 @@ try {
   const resultFields = activityResult.locator("textarea");
   await resultFields.nth(0).fill("Conceitos estudados");
   await resultFields.nth(1).fill("Exercícios pendentes");
+  await exerciseVisibleCheckboxes(desktop, "Resultado do estudo desktop", "keyboard");
   await desktop.getByTestId("button-confirm-study-result").click();
   await activityRow.getByRole("button", { name: "Criar revisão" }).click();
   const reviewDialog = desktop.getByRole("dialog");
@@ -204,6 +216,7 @@ try {
   await desktop.getByRole("button", { name: "Revisão e metas" }).click();
   await desktop.getByRole("heading", { name: "Revisão semanal e metas" }).waitFor();
   await checkNoOverflow(desktop, "Revisão semanal desktop");
+  await exerciseVisibleCheckboxes(desktop, "Revisão semanal desktop", "keyboard");
 
   // Financeiro: conta, categoria, obrigação, baixa, orçamento, recorrência e prévia.
   await openTestPage(desktop, "/financeiro", "Financeiro");
@@ -265,9 +278,12 @@ try {
   await desktop.getByTestId("input-finance-import-text").fill(
     "data;descricao;valor\n14/12/2026;Movimento E2E;-12,34",
   );
+  await desktop.getByTestId("finance-import-mapping").locator("summary").click();
+  await exerciseVisibleCheckboxes(desktop, "Mapeamento de importação desktop", "keyboard", 2);
   await desktop.getByTestId("button-preview-finance-import").click();
   await desktop.getByTestId("finance-import-preview").waitFor();
   await checkNoOverflow(desktop, "Prévia de importação desktop");
+  await exerciseVisibleCheckboxes(desktop, "Importação financeira desktop", "keyboard", 1);
 
   // Foco: todos os modos, início/pausa/retomada/encerramento e gráfico semanal.
   await openTestPage(desktop, "/foco", "Foco e Lazer");
@@ -281,6 +297,13 @@ try {
   await desktop.getByTestId("button-study-pause-resume").click();
   await desktop.waitForTimeout(1100);
   await desktop.getByTestId("button-study-finish").click();
+  const focusResultDialog = desktop.getByRole("dialog");
+  const focusResultSelect = focusResultDialog.locator('button[aria-haspopup="listbox"]').first();
+  await focusResultSelect.click();
+  await desktop.getByRole("option", { name: "Atividade realizada" }).click();
+  await exerciseVisibleCheckboxes(desktop, "Resultado do Foco desktop", "keyboard");
+  await focusResultSelect.click();
+  await desktop.getByRole("option", { name: "Somente encerrar o tempo" }).click();
   await desktop.getByTestId("button-save-study-result").click();
   await waitForDialogClose(desktop, "Study timer result");
   try {
@@ -318,6 +341,134 @@ try {
   await desktop.getByTestId("stat-focus-week").waitFor();
   await desktop.locator("svg.recharts-surface").first().waitFor();
 
+  // Tarefas, calendário, configurações e desenvolvimento de projeto.
+  await openTestPage(desktop, "/tarefas", "Tarefas");
+  await desktop.getByTestId("button-new-task").click();
+  await desktop.getByRole("dialog").waitFor();
+  await desktop.getByRole("button", { name: "Editor completo" }).click();
+  await desktop.getByRole("button", { name: "Adicionar item" }).click();
+  await exerciseVisibleCheckboxes(desktop, "Nova tarefa desktop", "keyboard", 3);
+  await desktop.getByRole("button", { name: "Cancelar" }).last().click();
+
+  await openTestPage(desktop, "/calendario", "Calendário");
+  await desktop.getByTestId("button-new-event").click();
+  const eventDialog = desktop.getByRole("dialog");
+  await eventDialog.waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Novo compromisso desktop", "keyboard");
+  await eventDialog.getByTestId("input-event-title").fill("Compromisso E2E");
+  await eventDialog.getByRole("button", { name: "Conferir alteração" }).click();
+  await eventDialog.getByRole("button", { name: "Atualizar prévia" }).waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Prévia de calendário desktop", "keyboard");
+  await eventDialog.getByRole("button", { name: "Cancelar" }).last().click();
+
+  await openTestPage(desktop, "/configuracoes", "Configurações");
+  await desktop.getByTestId("checkbox-hide-finance").waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Preferências desktop", "keyboard");
+  await desktop.getByTestId("settings-admin").locator("button").first().click();
+  await exerciseVisibleCheckboxes(desktop, "Administração desktop", "keyboard", 2);
+
+  await openTestPage(desktop, "/estudos", "Estudos");
+  await desktop.getByTestId("tab-subjects").click();
+  const deleteSubjectButton = desktop.locator('[data-testid^="button-delete-subject-"]').first();
+  if ((await deleteSubjectButton.count()) > 0) {
+    await deleteSubjectButton.click();
+    await desktop.getByRole("dialog").waitFor();
+    await exerciseVisibleCheckboxes(desktop, "Impacto da exclusão em Estudos desktop", "keyboard");
+    await desktop.keyboard.press("Escape");
+  }
+
+  const developmentProject = await store.execute(store.owner.id, {
+    command: {
+      type: "project.create",
+      scope: "pessoal",
+      name: "Projeto E2E para caixas de seleção",
+      outcome: "Validar controles acessíveis",
+      details: {
+        description: "",
+        criteria: "",
+        lifecycle: "planned",
+        targetPrecision: "none",
+        targetValue: null,
+      },
+    },
+    operationId: randomUUID(),
+  });
+  const developmentProjectId = developmentProject.receipt.entityId;
+  const today = new Date().toISOString().slice(0, 10);
+  for (const title of ["Etapa E2E Alfa", "Etapa E2E Beta"]) {
+    await store.execute(store.owner.id, {
+      command: {
+        type: "task.create",
+        scope: "pessoal",
+        projectId: developmentProjectId,
+        title,
+        dueDate: today,
+        priority: "normal",
+      },
+      operationId: randomUUID(),
+    });
+  }
+  const planningTask = await store.execute(store.owner.id, {
+    command: {
+      type: "task.create",
+      scope: "pessoal",
+      projectId: null,
+      title: "Tarefa E2E para replanejamento",
+      dueDate: today,
+      priority: "normal",
+    },
+    operationId: randomUUID(),
+  });
+  await desktop.goto(`${baseUrl}/projetos/${developmentProjectId}/desenvolvimento`);
+  await desktop
+    .getByRole("heading", { name: "Projeto E2E para caixas de seleção", exact: true })
+    .waitFor();
+  await desktop.getByRole("button", { name: "Contexto MCP" }).click();
+  await exerciseVisibleCheckboxes(desktop, "Contexto MCP do projeto desktop", "keyboard");
+  await desktop.getByRole("button", { name: "Revisar acesso técnico" }).click();
+  await desktop.getByRole("dialog").waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Acesso técnico do projeto desktop", "keyboard", 2);
+  await desktop.keyboard.press("Escape");
+
+  await desktop.goto(`${baseUrl}/projetos`);
+  await desktop.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
+  await desktop.getByTestId(`card-project-${developmentProjectId}`).click();
+  await desktop.getByTestId("menu-project-actions").locator("summary").click();
+  await desktop.getByRole("button", { name: "Salvar modelo" }).click();
+  await desktop.getByRole("dialog").getByRole("button", { name: "Salvar modelo" }).click();
+  await desktop.getByTestId("button-close-drawer").click();
+  await desktop.getByTestId("button-project-templates").click();
+  await desktop.getByRole("dialog").getByRole("button", { name: "Editar modelo" }).first().click();
+  const desktopTemplateTasks = desktop.getByRole("dialog").locator("details");
+  for (let index = 0; index < (await desktopTemplateTasks.count()); index += 1) {
+    await desktopTemplateTasks.nth(index).locator("summary").click();
+  }
+  await exerciseVisibleCheckboxes(desktop, "Editor de modelo desktop", "keyboard", 2);
+  await desktop.keyboard.press("Escape");
+
+  await desktop.goto(`${baseUrl}/tratamento?id=${planningTask.receipt.entityId}`);
+  await desktop
+    .getByRole("heading", { name: "Tratamento diário", exact: true })
+    .waitFor();
+  await desktop.getByTestId("button-treatment-open-queue").click();
+  await desktop
+    .getByRole("button")
+    .filter({ hasText: "Tarefa E2E para replanejamento" })
+    .first()
+    .click();
+  await desktop.getByTestId("treatment-pending-details").click();
+  await desktop.getByTestId("input-treatment-new-checklist").waitFor();
+  await desktop.getByText("Obrigatória", { exact: true }).waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Checklist de tratamento desktop", "keyboard", 0);
+
+  await desktop.goto(baseUrl);
+  await desktop.getByTestId("button-open-planning").waitFor();
+  await desktop.getByTestId("button-open-planning").click();
+  const planningDialog = desktop.getByRole("dialog");
+  await planningDialog.getByRole("button", { name: "Replanejar tarefas" }).click();
+  await exerciseVisibleCheckboxes(desktop, "Replanejamento desktop", "keyboard");
+  await planningDialog.getByRole("button", { name: "Fechar", exact: true }).click();
+
   // iPad landscape touch viewport: validate module layout and live timer controls.
   const ipadContext = await browser.newContext({
     viewport: { width: 1024, height: 768 },
@@ -336,7 +487,13 @@ try {
   ] as const) {
     await openTestPage(ipad, route, heading);
     await checkNoOverflow(ipad, `${heading} iPad`);
+    await exerciseVisibleCheckboxes(ipad, `${heading} iPad`, "touch", 0);
   }
+  await openTestPage(ipad, "/estudos", "Estudos");
+  await ipad.getByTestId("tab-advanced").click();
+  await ipad.getByRole("button", { name: "Nova trilha" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Trilhas de estudos iPad", "touch");
+  await ipad.getByRole("button", { name: "Cancelar" }).last().click();
   await openTestPage(ipad, "/foco", "Foco e Lazer");
   try {
     await ipad.getByTestId("button-activity-free").click({ timeout: 5000 });
@@ -359,10 +516,93 @@ try {
   await ipad.getByTestId("stat-focus-week").waitFor();
   await ipad.locator("svg.recharts-surface").first().waitFor();
   await checkNoOverflow(ipad, "Foco iPad após cronômetro e gráfico");
+  await ipad.getByTestId("button-activity-study").click();
+  await choose(ipad, "select-focus-subject", "Matéria E2E");
+  await choose(ipad, "select-focus-study-topic", /Atividade E2E/);
+  await ipad.getByTestId("button-start-study").click();
+  await ipad.waitForTimeout(1100);
+  await ipad.getByTestId("button-study-finish").click();
+  const ipadStudyResultDialog = ipad.getByRole("dialog");
+  const ipadStudyResultSelect = ipadStudyResultDialog.locator('button[aria-haspopup="listbox"]').first();
+  await ipadStudyResultSelect.click();
+  await ipad.getByRole("option", { name: "Atividade realizada" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Resultado do Foco iPad", "touch");
+  await ipadStudyResultSelect.click();
+  await ipad.getByRole("option", { name: "Somente encerrar o tempo" }).click();
+  await ipad.getByTestId("button-save-study-result").click();
+  await waitForDialogClose(ipad, "iPad study timer result");
+
+  await openTestPage(ipad, "/projetos/" + developmentProjectId + "/desenvolvimento", "Projeto E2E para caixas de seleção");
+  await ipad.getByRole("button", { name: "Contexto MCP" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Contexto MCP do projeto iPad", "touch");
+  await ipad.getByRole("button", { name: "Revisar acesso técnico" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Acesso técnico do projeto iPad", "touch", 2);
+  await ipad.keyboard.press("Escape");
+
+  await openTestPage(ipad, "/projetos", "Projetos");
+  await ipad.getByTestId("button-project-templates").click();
+  await ipad.getByRole("dialog").getByRole("button", { name: "Editar modelo" }).first().click();
+  const ipadTemplateTasks = ipad.getByRole("dialog").locator("details");
+  for (let index = 0; index < (await ipadTemplateTasks.count()); index += 1) {
+    await ipadTemplateTasks.nth(index).locator("summary").click();
+  }
+  await exerciseVisibleCheckboxes(ipad, "Editor de modelo iPad", "touch", 2);
+  await ipad.keyboard.press("Escape");
+
+  await openTestPage(ipad, "/financeiro", "Financeiro");
+  await ipad.getByTestId("tab-finance-imports").click();
+  await choose(ipad, "select-import-account", "Conta E2E");
+  await ipad.getByLabel("Nome do arquivo").fill("extrato-ipad-e2e.csv");
+  await ipad.getByTestId("input-finance-import-text").fill(
+    "data;descricao;valor\n14/12/2026;Movimento iPad E2E;-12,34",
+  );
+  await ipad.getByTestId("finance-import-mapping").locator("summary").click();
+  await exerciseVisibleCheckboxes(ipad, "Mapeamento de importação iPad", "touch", 2);
+
+  await ipad.goto(`${baseUrl}/tratamento?id=${planningTask.receipt.entityId}`);
+  await ipad.getByTestId("button-treatment-open-queue").click();
+  await ipad
+    .getByRole("button")
+    .filter({ hasText: "Tarefa E2E para replanejamento" })
+    .first()
+    .click();
+  await ipad.getByTestId("treatment-pending-details").click();
+  await ipad.getByTestId("input-treatment-new-checklist").waitFor();
+  await ipad.getByText("Obrigatória", { exact: true }).waitFor();
+  await exerciseVisibleCheckboxes(ipad, "Checklist de tratamento iPad", "touch", 0);
+
+  await ipad.goto(baseUrl);
+  await ipad.getByTestId("button-open-planning").waitFor();
+  await ipad.getByTestId("button-open-planning").click();
+  const ipadPlanningDialog = ipad.getByRole("dialog");
+  await ipadPlanningDialog.getByRole("button", { name: "Replanejar tarefas" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Replanejamento iPad", "touch");
+  await ipadPlanningDialog.getByRole("button", { name: "Fechar", exact: true }).click();
+
+  await openTestPage(ipad, "/tarefas", "Tarefas");
+  await ipad.getByTestId("button-new-task").click();
+  await ipad.getByRole("button", { name: "Editor completo" }).click();
+  await ipad.getByRole("button", { name: "Adicionar item" }).click();
+  await exerciseVisibleCheckboxes(ipad, "Nova tarefa iPad", "touch", 2);
+  await ipad.getByRole("button", { name: "Cancelar" }).last().click();
+  await openTestPage(ipad, "/calendario", "Calendário");
+  await ipad.getByTestId("button-new-event").click();
+  const ipadEventDialog = ipad.getByRole("dialog");
+  await exerciseVisibleCheckboxes(ipad, "Novo compromisso iPad", "touch");
+  await ipadEventDialog.getByTestId("input-event-title").fill("Compromisso iPad E2E");
+  await ipadEventDialog.getByRole("button", { name: "Conferir alteração" }).click();
+  await ipadEventDialog.getByRole("button", { name: "Atualizar prévia" }).waitFor();
+  await exerciseVisibleCheckboxes(ipad, "Prévia de calendário iPad", "touch");
+  await ipadEventDialog.getByRole("button", { name: "Cancelar" }).last().click();
+  await openTestPage(ipad, "/configuracoes", "Configurações");
+  await ipad.getByTestId("checkbox-hide-finance").waitFor();
+  await exerciseVisibleCheckboxes(ipad, "Preferências iPad", "touch");
+  await ipad.getByTestId("settings-admin").locator("button").first().click();
+  await exerciseVisibleCheckboxes(ipad, "Administração iPad", "touch", 2);
 
   assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
   console.log(
-    "Authenticated desktop and iPad flows passed for Studies, weekly review, Finance, and Focus.",
+    "Authenticated desktop and iPad flows passed, including checkbox mouse, keyboard, and touch checks.",
   );
 } finally {
   await browser?.close().catch(() => undefined);

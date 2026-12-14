@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
 import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
 import { createStore } from "../../artifacts/api-server/src/v1/store";
+import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
 if (!root) throw new Error("Run this test with scripts/test-populated-module-flows.mjs.");
@@ -274,6 +275,7 @@ try {
   check(snoozeNotice, "The generated snooze notice was not found.");
   check(dismissNotice, "The generated dismiss notice was not found.");
   await openTestPage(desktop, "/avisos", "Avisos");
+  await exerciseVisibleCheckboxes(desktop, "Avisos desktop", "keyboard", 1);
   const snoozeRow = desktop.getByTestId(`row-notice-${snoozeNotice.id}`);
   await snoozeRow.getByTestId(`menu-notice-${snoozeNotice.id}`).click();
   await desktop.getByTestId(`button-snooze-${snoozeNotice.id}`).click();
@@ -314,6 +316,10 @@ try {
   await checkNoOverflow(desktop, "Atena desktop");
 
   // Atividade: os comandos do usuário e o aceite da Atena ficam filtráveis por origem.
+  await openTestPage(desktop, "/atividade", "Atividade");
+  await desktop.getByRole("button", { name: "Revisão e metas" }).click();
+  await desktop.getByRole("heading", { name: "Revisão semanal e metas" }).waitFor();
+  await exerciseVisibleCheckboxes(desktop, "Revisão semanal desktop", "keyboard");
   await openTestPage(desktop, "/atividade", "Atividade");
   await desktop.getByTestId("filter-source-atena").click();
   await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
@@ -360,6 +366,9 @@ try {
   ] as const) {
     await openTestPage(ipad, route, heading);
     await checkNoOverflow(ipad, `${heading} iPad`);
+    if (route === "/avisos") {
+      await exerciseVisibleCheckboxes(ipad, "Avisos iPad", "touch", 1);
+    }
   }
   await openTestPage(ipad, "/buscar?q=FluxoE2E", "Buscar");
   await ipad.getByTestId(`link-result-${data.taskId}`).waitFor();
@@ -368,6 +377,10 @@ try {
   await openTestPage(ipad, "/avisos", "Avisos");
   await ipad.getByRole("button", { name: "Adiados" }).click();
   await ipad.getByTestId(`row-notice-${snoozeNotice.id}`).waitFor();
+  await openTestPage(ipad, "/atividade", "Atividade");
+  await ipad.getByRole("button", { name: "Revisão e metas" }).click();
+  await ipad.getByRole("heading", { name: "Revisão semanal e metas" }).waitFor();
+  await exerciseVisibleCheckboxes(ipad, "Revisão semanal iPad", "touch");
   await openTestPage(ipad, "/atividade", "Atividade");
   await ipad.getByTestId("filter-source-atena").click();
   await ipad.getByText(acceptedTitle, { exact: true }).waitFor();
