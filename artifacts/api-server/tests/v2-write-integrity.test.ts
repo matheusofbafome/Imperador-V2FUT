@@ -333,6 +333,127 @@ describe('V2 Write Integrity — Scope isolation for task and milestone updates'
     }
   });
 
+  it('rejects task and milestone deletions through the opposite scope without receipts or side effects', async () => {
+    const h = await createHarness();
+    try {
+      const tasks = new Map<'pessoal' | 'profissional', string>();
+      const milestones = new Map<'pessoal' | 'profissional', string>();
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope, name: `Projeto ${scope}`, outcome: 'Entrega' },
+        });
+        const stage = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'stage.create',
+            scope,
+            projectId: project.receipt.entityId,
+            name: `Etapa ${scope}`,
+          },
+        });
+        const task = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.create',
+            scope,
+            projectId: project.receipt.entityId,
+            title: `Tarefa ${scope}`,
+          },
+        });
+        const assignedTask = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.stage',
+            scope,
+            taskId: task.receipt.entityId,
+            expectedVersion: 1,
+            stageId: stage.receipt.entityId,
+          },
+        });
+        tasks.set(scope, assignedTask.receipt.entityId);
+
+        const milestone = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'milestone.create',
+            scope,
+            projectId: project.receipt.entityId,
+            title: `Marco ${scope}`,
+            criteria: `Critério ${scope}`,
+            dueDate: null,
+          },
+        });
+        milestones.set(scope, milestone.receipt.entityId);
+      }
+
+      const before = {
+        pessoal: await h.store.getState(h.store.owner.id, 'pessoal'),
+        profissional: await h.store.getState(h.store.owner.id, 'profissional'),
+      };
+      const oppositeScope = { pessoal: 'profissional', profissional: 'pessoal' } as const;
+      const operationIds: string[] = [];
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const taskOperationId = randomUUID();
+        operationIds.push(taskOperationId);
+        const taskDelete = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: taskOperationId,
+            command: {
+              type: 'task.delete',
+              scope: oppositeScope[scope],
+              taskId: tasks.get(scope),
+              expectedVersion: 2,
+            },
+          }),
+        });
+        assert.equal(taskDelete.status, 404);
+        const taskDeleteBody = (await taskDelete.json()) as { code: string; receipt?: unknown };
+        assert.equal(taskDeleteBody.code, 'NOT_FOUND');
+        assert.equal('receipt' in taskDeleteBody, false);
+
+        const milestoneOperationId = randomUUID();
+        operationIds.push(milestoneOperationId);
+        const milestoneDelete = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: milestoneOperationId,
+            command: {
+              type: 'milestone.delete',
+              scope: oppositeScope[scope],
+              milestoneId: milestones.get(scope),
+              expectedVersion: 1,
+            },
+          }),
+        });
+        assert.equal(milestoneDelete.status, 404);
+        const milestoneDeleteBody = (await milestoneDelete.json()) as { code: string; receipt?: unknown };
+        assert.equal(milestoneDeleteBody.code, 'NOT_FOUND');
+        assert.equal('receipt' in milestoneDeleteBody, false);
+      }
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const after = await h.store.getState(h.store.owner.id, scope);
+        assert.deepEqual(after.projects, before[scope].projects);
+        assert.deepEqual(after.stages, before[scope].stages);
+        assert.deepEqual(after.tasks, before[scope].tasks);
+        assert.deepEqual(after.milestones, before[scope].milestones);
+        assert.deepEqual(after.relations, before[scope].relations);
+        assert.equal(after.revision, before[scope].revision);
+      }
+
+      for (const operationId of operationIds) {
+        for (const scope of ['pessoal', 'profissional'] as const)
+          assert.equal(await h.store.getReceipt(h.store.owner.id, scope, operationId), null);
+      }
+    } finally {
+      await h.close();
+    }
+  });
+
   it('rejects moving a task to a same-named project in the opposite scope', async () => {
     const h = await createHarness();
     try {

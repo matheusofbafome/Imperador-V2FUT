@@ -946,10 +946,10 @@ async function executeCommandEffect(
         await assertPreparationTargetDeletion(tx, ownerId, scope, 'task', entityId);
         await assertUnlinked(tx, ownerId, scope, entityId);
         eventType = 'task.deleted';
-        await tx.query('UPDATE tasks SET deleted_at=$2,updated_at=$2,version=version+1 WHERE id=$1', [
-          entityId,
-          now,
-        ]);
+        await tx.query(
+          'UPDATE tasks SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND id=$3',
+          [ownerId, scope, entityId, now],
+        );
         await order(tx, 'tasks', ownerId, scope, now, projectId);
         await pauseDeletedCheck(tx, ownerId, scope, entityId, now);
         if (!before.archived_at && !['completed', 'cancelled'].includes(before.status!))
