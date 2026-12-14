@@ -16,6 +16,7 @@
     "start:replit": "node ./scripts/replit-runtime.mjs start",
     "test:finance-ui": "node ./scripts/test-finance-ui.mjs",
     "test:project-lifecycle": "node ./scripts/test-project-lifecycle.mjs",
+    "test:project-stage-board": "node ./scripts/test-project-stage-board.mjs",
     "test:project-ui": "node ./scripts/test-project-ui.mjs",
     "test:built": "node ./scripts/test-built-runtime.mjs",
     "test:date-picker": "node ./scripts/test-date-picker.mjs"

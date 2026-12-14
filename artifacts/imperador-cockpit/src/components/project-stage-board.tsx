@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
   DndContext,
@@ -11,6 +11,7 @@ import {
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type KeyboardCoordinateGetter,
 } from '@dnd-kit/core';
 import { Columns3, GripVertical, LayoutList, Search } from 'lucide-react';
 import { Button } from '@workspace/imperador-design-system/components/ui/button';
@@ -155,10 +156,46 @@ export function ProjectStageBoard({
   const [priority, setPriority] = useState<string>('');
   const [query, setQuery] = useState('');
   const [activeId, setActiveId] = useState<string | null>(null);
+  const keyboardHasMovedRef = useRef(false);
+
+  const keyboardCoordinates: KeyboardCoordinateGetter = (
+    event,
+    { active, currentCoordinates, context },
+  ) => {
+    const forward =
+      view === 'kanban' ? event.code === 'ArrowRight' : event.code === 'ArrowDown';
+    const backward =
+      view === 'kanban' ? event.code === 'ArrowLeft' : event.code === 'ArrowUp';
+    if (!forward && !backward) return;
+
+    const task = tasks.find((item) => item.id === String(active));
+    const groups = [NO_STAGE, ...orderedStages.map((stage) => stage.id)];
+    const currentId = String(
+      keyboardHasMovedRef.current
+        ? context.over?.id ?? task?.stageId ?? NO_STAGE
+        : task?.stageId ?? NO_STAGE,
+    );
+    const currentIndex = groups.indexOf(currentId);
+    if (currentIndex < 0) return currentCoordinates;
+
+    const destinationIndex = Math.max(
+      0,
+      Math.min(groups.length - 1, currentIndex + (forward ? 1 : -1)),
+    );
+    const destination = context.droppableRects.get(groups[destinationIndex]);
+    const collisionRect = context.collisionRect;
+    if (!destination || !collisionRect) return currentCoordinates;
+    keyboardHasMovedRef.current = true;
+
+    return {
+      x: destination.left + (destination.width - collisionRect.width) / 2,
+      y: destination.top + (destination.height - collisionRect.height) / 2,
+    };
+  };
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
   );
 
   const orderedStages = useMemo(
@@ -217,8 +254,12 @@ export function ProjectStageBoard({
     );
   };
 
-  const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id));
+  const onDragStart = (e: DragStartEvent) => {
+    keyboardHasMovedRef.current = false;
+    setActiveId(String(e.active.id));
+  };
   const onDragEnd = (e: DragEndEvent) => {
+    keyboardHasMovedRef.current = false;
     setActiveId(null);
     if (!e.over) return;
     const task = tasks.find((t) => t.id === e.active.id);
@@ -316,7 +357,10 @@ export function ProjectStageBoard({
           sensors={sensors}
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
-          onDragCancel={() => setActiveId(null)}
+          onDragCancel={() => {
+            keyboardHasMovedRef.current = false;
+            setActiveId(null);
+          }}
         >
           <div
             data-view={view}
