@@ -149,6 +149,32 @@ try {
     const professionalProjectId = new URL(page.url()).searchParams.get("id");
     assert.ok(professionalProjectId, "A criação profissional deve abrir o projeto recém-criado.");
     assert.notEqual(professionalProjectId, personalProjectId, "Os âmbitos devem criar registros distintos.");
+
+    const linkedTaskTitle = `Tarefa vinculada ${name}`;
+    const linkedMilestoneTitle = `Marco vinculado ${name}`;
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    await page.getByTestId("input-project-task").fill(linkedTaskTitle);
+    await activate(page.getByTestId("button-add-project-task"));
+    const professionalTaskLink = page.getByRole("link", { name: linkedTaskTitle, exact: true });
+    await professionalTaskLink.waitFor();
+    const professionalTaskId = new URL(
+      await professionalTaskLink.getAttribute("href"),
+      frontendOrigin,
+    ).searchParams.get("id");
+    assert.ok(professionalTaskId, "A tarefa profissional deve permanecer vinculada ao projeto.");
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    await page.getByTestId("input-milestone-title").fill(linkedMilestoneTitle);
+    await page.getByPlaceholder("Critério de aceitação do marco").fill("Critério profissional original");
+    await activate(page.getByTestId("button-add-milestone"));
+    const professionalMilestoneRow = page
+      .locator('[data-testid^="row-milestone-"]')
+      .filter({ hasText: linkedMilestoneTitle });
+    await professionalMilestoneRow.waitFor();
+    const professionalMilestoneId = (await professionalMilestoneRow.getAttribute("data-testid")).replace(
+      "row-milestone-",
+      "",
+    );
+
     await page.goto(`${frontendOrigin}/projetos`);
     await activate(page.getByTestId("button-scope-pessoal"));
     await page.getByTestId(`card-project-${personalProjectId}`).waitFor();
@@ -182,9 +208,117 @@ try {
     );
 
     await activate(page.getByRole("button", { name: /^Tarefas/ }));
-    await page.getByTestId("input-project-task").fill(`Tarefa vinculada ${name}`);
+    await page.getByTestId("input-project-task").fill(linkedTaskTitle);
     await activate(page.getByTestId("button-add-project-task"));
-    await drawer.getByRole("link", { name: `Tarefa vinculada ${name}`, exact: true }).waitFor();
+    const personalTaskLink = drawer.getByRole("link", { name: linkedTaskTitle, exact: true });
+    await personalTaskLink.waitFor();
+    const personalTaskUrl = await personalTaskLink.getAttribute("href");
+    const personalTaskId = new URL(personalTaskUrl, frontendOrigin).searchParams.get("id");
+    assert.ok(personalTaskId, "A tarefa pessoal deve continuar vinculada e abrir seu editor.");
+    await page.goto(new URL(personalTaskUrl, frontendOrigin).toString());
+    await page.getByTestId("input-task-title").fill(`${linkedTaskTitle} editada`);
+    await activate(page.getByTestId("button-save-task-details"));
+    await page.getByText("Tarefa salva.", { exact: true }).waitFor();
+    await page.reload();
+    await page.getByTestId("input-task-title").waitFor();
+    assert.equal(
+      await page.getByTestId("input-task-title").inputValue(),
+      `${linkedTaskTitle} editada`,
+      "A edição da tarefa pessoal deve persistir após recarregar.",
+    );
+
+    await page.goto(`${frontendOrigin}/projetos?id=${personalProjectId}`);
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    await page.getByTestId("input-milestone-title").fill(linkedMilestoneTitle);
+    await page.getByPlaceholder("Critério de aceitação do marco").fill("Critério pessoal original");
+    await activate(page.getByTestId("button-add-milestone"));
+    const personalMilestoneRow = page
+      .locator('[data-testid^="row-milestone-"]')
+      .filter({ hasText: linkedMilestoneTitle });
+    await personalMilestoneRow.waitFor();
+    const personalMilestoneId = (await personalMilestoneRow.getAttribute("data-testid")).replace(
+      "row-milestone-",
+      "",
+    );
+    const personalMilestoneCriteria = personalMilestoneRow.getByLabel(
+      `Critério do marco ${linkedMilestoneTitle}`,
+    );
+    await personalMilestoneCriteria.fill("Critério pessoal editado");
+    await personalMilestoneRow
+      .getByLabel(`Evidência do marco ${linkedMilestoneTitle}`)
+      .fill("Evidência pessoal confirmada");
+    await activate(page.getByTestId(`button-toggle-milestone-${personalMilestoneId}`));
+    await personalMilestoneRow
+      .getByRole("button", { name: `Reabrir marco ${linkedMilestoneTitle}` })
+      .waitFor();
+    assert.match(
+      await personalMilestoneRow.innerText(),
+      /Critério pessoal editado/,
+      "A edição do critério pessoal deve aparecer no marco.",
+    );
+
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    await activate(page.getByTestId(`button-toggle-task-${personalTaskId}`));
+    await page.waitForFunction(
+      (id) => document.querySelector(`[data-testid="button-toggle-task-${id}"]`)?.getAttribute("data-done") === "true",
+      personalTaskId,
+    );
+    assert.equal(
+      await page.getByTestId(`button-toggle-task-${personalTaskId}`).getAttribute("data-done"),
+      "true",
+      "A tarefa pessoal deve ser concluída sem atingir a tarefa profissional.",
+    );
+    await page.reload();
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    assert.equal(
+      await page.getByTestId(`button-toggle-task-${personalTaskId}`).getAttribute("data-done"),
+      "true",
+      "A conclusão da tarefa pessoal deve persistir após recarregar.",
+    );
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    await page
+      .getByTestId(`row-milestone-${personalMilestoneId}`)
+      .getByRole("button", { name: `Reabrir marco ${linkedMilestoneTitle}` })
+      .waitFor();
+    assert.match(
+      await page.getByTestId(`row-milestone-${personalMilestoneId}`).innerText(),
+      /Critério pessoal editado/,
+      "A edição do critério e o marco atingido devem persistir após recarregar.",
+    );
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-profissional"));
+    await page.getByTestId(`card-project-${professionalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${professionalProjectId}`));
+    await drawer.waitFor();
+    await page.reload();
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    const professionalTaskButton = page.getByRole("link", { name: linkedTaskTitle, exact: true });
+    await professionalTaskButton.waitFor();
+    assert.equal(
+      await page.getByTestId(`button-toggle-task-${professionalTaskId}`).getAttribute("data-done"),
+      "false",
+      "A tarefa profissional deve permanecer aberta após editar e concluir a tarefa pessoal.",
+    );
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    const reloadedProfessionalMilestone = page.getByTestId(
+      `row-milestone-${professionalMilestoneId}`,
+    );
+    await reloadedProfessionalMilestone
+      .getByRole("button", { name: `Marcar marco ${linkedMilestoneTitle} como atingido` })
+      .waitFor();
+    assert.match(
+      await reloadedProfessionalMilestone.innerText(),
+      /Critério profissional original/,
+      "O critério profissional deve permanecer inalterado após recarregar.",
+    );
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-pessoal"));
+    await page.getByTestId(`card-project-${personalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${personalProjectId}`));
+    await drawer.waitFor();
     await activate(page.getByRole("button", { name: /^Visão e Detalhes/ }));
 
     const actionMenu = page.getByTestId("menu-project-actions");
@@ -335,7 +469,7 @@ try {
     assert.deepEqual(pageErrors, [], `Erros de navegador em ${viewport.width}px: ${pageErrors.join("; ")}`);
     await context.close();
     console.log(
-      `Ciclo de vida autenticado e isolamento dos âmbitos passaram em ${viewport.width}x${viewport.height} (${touch ? "toque" : "teclado"}): registros homônimos, edição, conclusão simples/formal, reabertura, arquivamento, restauração e descarte com prévia.`,
+      `Ciclo autenticado e isolamento de projetos, tarefas e marcos passaram em ${viewport.width}x${viewport.height} (${touch ? "toque" : "teclado"}): registros homônimos, edição, conclusão, recarga e descarte com prévia.`,
     );
   }
 
