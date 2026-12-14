@@ -163,6 +163,7 @@ export default function Treatments() {
     taskVersion: number;
     date: string;
   } | null>(null);
+  const [savingTreatment, setSavingTreatment] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
@@ -396,36 +397,38 @@ export default function Treatments() {
     override: Partial<TreatmentNotes> = {},
   ) => {
     if (!item || !base) return;
-    setError("");
-    const result = await run(
-      {
-        type: "treatment.save",
-        scope,
-        taskId: item.task.id,
-        date: base.date,
-        expectedVersion: base.version,
-        taskVersion: base.taskVersion,
-        status,
-        notes: { ...notes, ...override },
-        confirmed: status === "treated" && confirmed,
-      },
-      status === "treated"
-        ? "Tratamento concluído; o estado da tarefa foi preservado."
-        : status === "skipped"
-          ? "Pulo registrado. A tarefa continua pendente de revisão."
-          : "Rascunho salvo para retomar.",
-      {
-        onError: (e) => {
-          setError(
-            e instanceof Error
-              ? e.message
-              : "Falha ao salvar. Rascunho preservado.",
-          );
-          void q.refetch();
+    setSavingTreatment(true);
+    try {
+      setError("");
+      const result = await run(
+        {
+          type: "treatment.save",
+          scope,
+          taskId: item.task.id,
+          date: base.date,
+          expectedVersion: base.version,
+          taskVersion: base.taskVersion,
+          status,
+          notes: { ...notes, ...override },
+          confirmed: status === "treated" && confirmed,
         },
-      },
-    );
-    if (result) {
+        status === "treated"
+          ? "Tratamento concluído; o estado da tarefa foi preservado."
+          : status === "skipped"
+            ? "Pulo registrado. A tarefa continua pendente de revisão."
+            : "Rascunho salvo para retomar.",
+        {
+          onError: (e) => {
+            setError(
+              e instanceof Error
+                ? e.message
+                : "Falha ao salvar. Rascunho preservado.",
+            );
+            void q.refetch();
+          },
+        },
+      );
+      if (!result) return;
       const fresh = (await q.refetch()).data;
       const saved = fresh?.items.find((i) => i.task.id === item.task.id);
       if (saved)
@@ -438,6 +441,8 @@ export default function Treatments() {
       if (status !== "draft") {
         advanceToNext(fresh, item.task.id);
       }
+    } finally {
+      setSavingTreatment(false);
     }
   };
 
@@ -1410,7 +1415,17 @@ export default function Treatments() {
                     data-testid="treatment-decision-bar"
                   >
                     <CardContent className="space-y-5 p-6">
-                      {stale && (
+                      {savingTreatment && (
+                        <div
+                          className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          Salvando a revisão e sincronizando os dados…
+                        </div>
+                      )}
+
+                      {stale && !savingTreatment && (
                         <Alert
                           variant="destructive"
                           role="alert"
