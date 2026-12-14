@@ -13,6 +13,7 @@
     "build:replit": "node ./scripts/replit-runtime.mjs build",
     "start:replit": "node ./scripts/replit-runtime.mjs start",
     "test:finance-ui": "node ./scripts/test-finance-ui.mjs",
+    "test:project-lifecycle": "node ./scripts/test-project-lifecycle.mjs",
     "test:project-ui": "node ./scripts/test-project-ui.mjs",
     "test:built": "node ./scripts/test-built-runtime.mjs"
   },
