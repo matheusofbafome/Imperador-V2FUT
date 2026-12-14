@@ -225,6 +225,72 @@ describe('V2 Write Integrity — Atomicity & Partial Failure Rollback', () => {
   });
 });
 
+describe('V2 Write Integrity — Task stage project ownership', () => {
+  it('rejects assigning a same-scope stage from another project without persisting changes', async () => {
+    const h = await createHarness();
+    try {
+      const projectIds: string[] = [];
+      const stageIds: string[] = [];
+
+      for (const name of ['Projeto da tarefa', 'Outro projeto']) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope: 'pessoal', name, outcome: 'Entrega' },
+        });
+        const projectId = project.receipt.entityId;
+        projectIds.push(projectId);
+
+        const stage = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'stage.create',
+            scope: 'pessoal',
+            projectId,
+            name: `Etapa de ${name}`,
+          },
+        });
+        stageIds.push(stage.receipt.entityId);
+      }
+
+      const task = await h.store.execute(h.store.owner.id, {
+        operationId: randomUUID(),
+        command: {
+          type: 'task.create',
+          scope: 'pessoal',
+          projectId: projectIds[0],
+          title: 'Tarefa do primeiro projeto',
+        },
+      });
+      const taskId = task.receipt.entityId;
+      const operationId = randomUUID();
+      const before = await h.store.getState(h.store.owner.id, 'pessoal');
+
+      await assert.rejects(
+        () =>
+          h.store.execute(h.store.owner.id, {
+            operationId,
+            command: {
+              type: 'task.stage',
+              scope: 'pessoal',
+              taskId,
+              expectedVersion: 1,
+              stageId: stageIds[1],
+            },
+          }),
+        (err: unknown) => err instanceof DomainError && err.code === 'DEPENDENCY_CONFLICT',
+      );
+
+      const after = await h.store.getState(h.store.owner.id, 'pessoal');
+      assert.deepEqual(after.tasks, before.tasks);
+      assert.deepEqual(after.stages, before.stages);
+      assert.equal(after.revision, before.revision);
+      assert.equal(await h.store.getReceipt(h.store.owner.id, 'pessoal', operationId), null);
+    } finally {
+      await h.close();
+    }
+  });
+});
+
 describe('V2 Write Integrity — Scope isolation for task and milestone updates', () => {
   it('rejects updates through the opposite scope without changing either record', async () => {
     const h = await createHarness();
