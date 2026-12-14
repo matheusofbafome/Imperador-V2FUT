@@ -4,6 +4,7 @@ import { ptBR } from 'date-fns/locale';
 import { Calendar as SystemCalendar } from '@workspace/imperador-design-system/components/ui/calendar';
 import { MonthPicker as SystemMonthPicker } from '@workspace/imperador-design-system/components/ui/month-picker';
 import { FloatingPopover } from './floating-popover';
+import { formatLocalDateAsIso, parseIsoLocalDate } from './date-picker-date';
 import {
   fieldCls,
   leadIconCls,
@@ -18,30 +19,8 @@ import {
 const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const PT_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('pt-BR', { weekday: 'narrow' });
 
-function pad2(n: number) {
-  return String(n).padStart(2, '0');
-}
-
-function parseIsoDate(iso: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
-  const [year, month, day] = iso.split('-').map(Number);
-  const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return undefined;
-  }
-  return date;
-}
-
-function formatIsoDate(date: Date) {
-  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-}
-
 function formatBrDate(iso: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  if (!parseIsoLocalDate(iso)) return '';
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
 }
@@ -53,8 +32,7 @@ function formatBrMonth(ym: string) {
 }
 
 function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return formatLocalDateAsIso(new Date());
 }
 
 export function DatePicker({
@@ -87,7 +65,7 @@ export function DatePicker({
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
 
-  const selectedDate = useMemo(() => parseIsoDate(value), [value]);
+  const selectedDate = useMemo(() => parseIsoLocalDate(value), [value]);
   const initialMonth = useMemo(() => selectedDate ?? new Date(), [selectedDate]);
   const [viewMonth, setViewMonth] = useState(initialMonth);
 
@@ -153,7 +131,7 @@ export function DatePicker({
           onMonthChange={setViewMonth}
           onSelect={(date) => {
             if (!date) return;
-            onChange(formatIsoDate(date));
+            onChange(formatLocalDateAsIso(date));
             closeAndReturnFocus();
           }}
           locale={ptBR}

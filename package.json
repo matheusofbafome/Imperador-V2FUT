@@ -17,7 +17,8 @@
     "test:finance-ui": "node ./scripts/test-finance-ui.mjs",
     "test:project-lifecycle": "node ./scripts/test-project-lifecycle.mjs",
     "test:project-ui": "node ./scripts/test-project-ui.mjs",
-    "test:built": "node ./scripts/test-built-runtime.mjs"
+    "test:built": "node ./scripts/test-built-runtime.mjs",
+    "test:date-picker": "node ./scripts/test-date-picker.mjs"
   },
   "private": true,
   "dependencies": {
