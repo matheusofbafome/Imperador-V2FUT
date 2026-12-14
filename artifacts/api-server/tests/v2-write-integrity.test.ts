@@ -332,6 +332,77 @@ describe('V2 Write Integrity — Scope isolation for task and milestone updates'
       await h.close();
     }
   });
+
+  it('rejects moving a task to a same-named project in the opposite scope', async () => {
+    const h = await createHarness();
+    try {
+      const projectIds = new Map<'pessoal' | 'profissional', string>();
+      const taskIds = new Map<'pessoal' | 'profissional', string>();
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope, name: 'Projeto homônimo', outcome: 'Entrega' },
+        });
+        const projectId = project.receipt.entityId;
+        projectIds.set(scope, projectId);
+
+        const task = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.create',
+            scope,
+            projectId,
+            title: `Tarefa vinculada ${scope}`,
+          },
+        });
+        taskIds.set(scope, task.receipt.entityId);
+      }
+
+      const before = {
+        pessoal: await h.store.getState(h.store.owner.id, 'pessoal'),
+        profissional: await h.store.getState(h.store.owner.id, 'profissional'),
+      };
+      const oppositeScope = { pessoal: 'profissional', profissional: 'pessoal' } as const;
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        await assert.rejects(
+          () =>
+            h.store.execute(h.store.owner.id, {
+              operationId: randomUUID(),
+              command: {
+                type: 'task.batch',
+                scope,
+                items: [{ taskId: taskIds.get(scope)!, expectedVersion: 1 }],
+                patch: { projectId: projectIds.get(oppositeScope[scope])! },
+              },
+            }),
+          (err: unknown) => err instanceof DomainError && err.code === 'NOT_FOUND',
+        );
+      }
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const after = await h.store.getState(h.store.owner.id, scope);
+        const beforeTask = before[scope].tasks.find((task) => task.id === taskIds.get(scope))!;
+        const afterTask = after.tasks.find((task) => task.id === taskIds.get(scope))!;
+        assert.deepEqual(
+          {
+            projectId: afterTask.projectId,
+            title: afterTask.title,
+            version: afterTask.version,
+          },
+          {
+            projectId: projectIds.get(scope),
+            title: beforeTask.title,
+            version: beforeTask.version,
+          },
+        );
+        assert.equal(after.revision, before[scope].revision);
+      }
+    } finally {
+      await h.close();
+    }
+  });
 });
 
 describe('V2 Write Integrity — Idempotency & Optimistic Concurrency', () => {

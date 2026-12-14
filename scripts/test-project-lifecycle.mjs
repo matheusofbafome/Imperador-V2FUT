@@ -239,6 +239,30 @@ try {
     const personalTaskUrl = await personalTaskLink.getAttribute("href");
     const personalTaskId = new URL(personalTaskUrl, frontendOrigin).searchParams.get("id");
     assert.ok(personalTaskId, "A tarefa pessoal deve continuar vinculada e abrir seu editor.");
+    const personalTaskVersion = await page.evaluate(async (taskId) => {
+      const response = await fetch("/api/state?scope=pessoal");
+      const state = await response.json();
+      return state.tasks.find((task) => task.id === taskId)?.version;
+    }, personalTaskId);
+    assert.ok(personalTaskVersion, "A tarefa recém-criada deve estar disponível no estado do servidor.");
+
+    const crossScopeMove = await sendCommand({
+      type: "task.batch",
+      scope: "pessoal",
+      items: [{ taskId: personalTaskId, expectedVersion: personalTaskVersion }],
+      patch: { projectId: professionalProjectId },
+    });
+    assert.equal(crossScopeMove.status, 404, "A tarefa não deve aceitar o projeto do âmbito oposto.");
+    assert.equal(crossScopeMove.body.code, "NOT_FOUND");
+    await page.reload();
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    await personalTaskLink.waitFor();
+    assert.ok(
+      await personalTaskLink.getAttribute("href"),
+      "Depois de recarregar, a tarefa ainda deve estar vinculada ao projeto pessoal original.",
+    );
+
     await page.goto(new URL(personalTaskUrl, frontendOrigin).toString());
     await page.getByTestId("input-task-title").fill(`${linkedTaskTitle} editada`);
     await activate(page.getByTestId("button-save-task-details"));
