@@ -9,6 +9,7 @@
     "typecheck:libs": "tsc --build",
     "check:no-migration-backup": "node ./scripts/check-no-migration-backup.mjs",
     "test:study-ui": "node ./scripts/test-study-collection.mjs",
+    "test:e2e:authenticated": "node ./scripts/test-authenticated-module-flows.mjs",
     "typecheck": "pnpm run check:no-migration-backup && pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "build:replit": "node ./scripts/replit-runtime.mjs build",
     "start:replit": "node ./scripts/replit-runtime.mjs start",

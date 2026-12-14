@@ -1102,7 +1102,7 @@ function FinanceInner() {
         {modal === "account" && (
           <>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Instituição">
+              <Field label="Instituição *">
                 <Input
                   value={f.institution}
                   onChange={(e) => setF({ ...f, institution: e.target.value })}
