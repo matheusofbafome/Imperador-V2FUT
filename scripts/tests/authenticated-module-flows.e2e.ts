@@ -430,8 +430,64 @@ try {
   await exerciseVisibleCheckboxes(desktop, "Acesso técnico do projeto desktop", "keyboard", 2);
   await desktop.keyboard.press("Escape");
 
+  const longProjectName =
+    "Sistema Imperador — desenvolvimento integrado e autorização de estudos";
+  const longProject = await store.execute(store.owner.id, {
+    command: {
+      type: "project.create",
+      scope: "pessoal",
+      name: longProjectName,
+      outcome: "Validar quebra de linha do título no card",
+      details: {
+        description: "",
+        criteria: "",
+        lifecycle: "active",
+        targetPrecision: "none",
+        targetValue: null,
+      },
+    },
+    operationId: randomUUID(),
+  });
   await desktop.goto(`${baseUrl}/projetos`);
   await desktop.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
+  const longProjectCard = desktop.getByTestId(
+    `card-project-${longProject.receipt.entityId}`,
+  );
+  await longProjectCard.waitFor();
+  const cardTitleLayout = await longProjectCard.evaluate((card, expectedName) => {
+    const title = Array.from(card.querySelectorAll("span")).find(
+      (element) => element.textContent?.trim() === expectedName,
+    );
+    const status = Array.from(card.querySelectorAll("*")).find(
+      (element) => element.textContent?.trim() === "Ativo",
+    );
+    if (!title || !status)
+      return {
+        text: card.innerText,
+        spans: Array.from(card.querySelectorAll("span")).map((element) =>
+          element.textContent?.trim(),
+        ),
+      };
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const titleRects = Array.from(range.getClientRects());
+    const statusRect = status.getBoundingClientRect();
+    return {
+      whiteSpace: getComputedStyle(title).whiteSpace,
+      overlapsStatus: titleRects.some(
+        (rect) =>
+          rect.top < statusRect.bottom &&
+          rect.bottom > statusRect.top &&
+          rect.right > statusRect.left &&
+          rect.left < statusRect.right,
+      ),
+    };
+  }, longProjectName);
+  check(
+    cardTitleLayout?.whiteSpace === "normal" &&
+      !cardTitleLayout.overlapsStatus,
+    `Long project title overlaps its status badge: ${JSON.stringify(cardTitleLayout)}`,
+  );
   await desktop.getByTestId("button-new-project").click();
   const createProjectDialog = desktop.getByRole("dialog", { name: "Criar projeto" });
   await createProjectDialog.getByRole("button", { name: "Editor completo" }).click();

@@ -427,7 +427,7 @@ export default function Projects() {
                   onClick={() => navigate(`/projetos?id=${p.id}`)}
                   data-testid={`card-project-${p.id}`}
                   className={cn(
-                    'flex h-full flex-col justify-between gap-4 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex h-full flex-col justify-between gap-4 whitespace-normal rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     isSelected ? 'border-primary/60 ring-1 ring-primary/30' : 'border-border',
                   )}
                 >

@@ -14,3 +14,17 @@ mtime_ms = 1796927551149
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/39029175-8953-4f46-85ab-96eed503c0f1/268d42cf-d562-44a0-ad1f-c63c9de2b517"
 storage_version_token = "1796927557829963"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "3AWu7VZCjd6ibT5NRx3YT"
+uri = "file://docs/archives/git-old-history-2026-12-14.tar.gz"
+type = "unspecified"
+title = "Arquivo do histórico Git antigo"
+description = "Arquivo restaurável da cópia .git_old, com referências, reflogs e objetos históricos."
+logical_id = "10643caf-6510-4cbc-92c5-b128fdd452dd"
+content_hash = "sha256:9fe42eac599bc49d6a0784dd4b86074b16d42142f7500832301e646210979b88"
+size = 16711932
+mtime_ms = 1797281648354
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/10643caf-6510-4cbc-92c5-b128fdd452dd/26407b31-3457-4172-9b0a-1435cdf9237d"
+storage_version_token = "1797281725282359"
+content_type = "application/octet-stream"

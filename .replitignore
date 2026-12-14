@@ -3,3 +3,6 @@
 
 # No need to store the pnpm store twice.
 .local
+
+# Historical Git repository archive; retained in saved versions, not deployment images.
+docs/archives/git-old-history-2026-12-14.tar.gz
