@@ -25,6 +25,7 @@ import type {
   FinanceCashflow,
   FinanceCurrency,
 } from "@imperador/contracts";
+import { buildFinanceCashflowChartData } from "@/lib/finance-cashflow-chart-data";
 import { useV1, useV1Query } from "@/lib/v1-context";
 import { formatFinanceMoney as money } from "@/lib/finance-money";
 import { DarkSelect, Empty, ErrorState, Field, Skeleton } from "./kit";
@@ -52,12 +53,7 @@ export function FinanceCashflowPanel({
     amount === null ? "Indisponível" : money(amount, currency);
 
   const chartData = useMemo(
-    () =>
-      (data?.accounts ?? []).map((acc) => ({
-        name: acc.accountName,
-        realizedIn: Number((acc.realizedInCents / 100).toFixed(2)),
-        realizedOut: Number((acc.realizedOutCents / 100).toFixed(2)),
-      })),
+    () => buildFinanceCashflowChartData(data?.accounts ?? []),
     [data?.accounts],
   );
 
@@ -176,7 +172,7 @@ export function FinanceCashflowPanel({
             )}
 
             {chartData.length > 0 && (
-              <Card>
+              <Card data-testid="finance-cashflow-chart">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-sm font-semibold">
                     Entradas vs. Saídas realizadas por conta ({currency})

@@ -10,6 +10,7 @@ import {
   financeMoneyInput,
   readFinanceMoney,
 } from "../../artifacts/imperador-cockpit/src/lib/finance-money";
+import { buildFinanceCashflowChartData } from "../../artifacts/imperador-cockpit/src/lib/finance-cashflow-chart-data";
 import {
   buildFinanceImportCommand,
   defaultFinanceImportDecisions,
@@ -78,6 +79,49 @@ describe("Finance UI money preserves canonical cents", () => {
         readFinanceMoney(financeMoneyInput(value), true).cents,
         value,
       );
+  });
+});
+
+describe("Finance cashflow chart preserves realized totals", () => {
+  it("maps disposable account totals from cents to plotted currency values", () => {
+    assert.deepEqual(
+      buildFinanceCashflowChartData([
+        {
+          accountName: "Conta de teste",
+          realizedInCents: 12345,
+          realizedOutCents: 6789,
+        },
+      ]),
+      [
+        {
+          name: "Conta de teste",
+          realizedIn: 123.45,
+          realizedOut: 67.89,
+        },
+      ],
+    );
+  });
+
+  it("keeps the selected account order and an empty result", () => {
+    assert.deepEqual(buildFinanceCashflowChartData([]), []);
+    assert.deepEqual(
+      buildFinanceCashflowChartData([
+        {
+          accountName: "Conta A",
+          realizedInCents: 250,
+          realizedOutCents: 0,
+        },
+        {
+          accountName: "Conta B",
+          realizedInCents: 0,
+          realizedOutCents: 975,
+        },
+      ]),
+      [
+        { name: "Conta A", realizedIn: 2.5, realizedOut: 0 },
+        { name: "Conta B", realizedIn: 0, realizedOut: 9.75 },
+      ],
+    );
   });
 });
 

@@ -67,6 +67,82 @@ async function choose(page: any, testId: string, option: string | RegExp) {
   await page.getByRole("option", { name: option }).click();
 }
 
+async function waitForCashflowResponse(
+  page: any,
+  label: string,
+  matches: (url: URL) => boolean,
+) {
+  const observed: string[] = [];
+  const response = await page
+    .waitForResponse(
+      (candidate: any) => {
+        if (!candidate.url().includes("/api/v1/finance/cashflow")) return false;
+        observed.push(candidate.url());
+        return matches(new URL(candidate.url()));
+      },
+      { timeout: 8000 },
+    )
+    .catch((error: Error) => {
+      throw new Error(
+        `${label}: ${error.message}; cashflow responses seen: ${observed.join(" | ") || "none"}`,
+      );
+    });
+  return { url: new URL(response.url()), body: await response.json() };
+}
+
+async function assertCashflowTooltip(
+  page: any,
+  accountName: string,
+  seriesName: "Entradas" | "Saídas",
+  expectedValue: string,
+) {
+  const chart = page.getByTestId("finance-cashflow-chart");
+  const bars = chart.locator(".recharts-rectangle");
+  const tooltip = chart.locator(".recharts-tooltip-wrapper");
+  const observations: string[] = [];
+  await page.waitForFunction(
+    () =>
+      Array.from(
+        document.querySelectorAll(
+          '[data-testid="finance-cashflow-chart"] .recharts-rectangle',
+        ),
+      ).some((bar) => {
+        const box = bar.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      }),
+    undefined,
+    { timeout: 5000 },
+  );
+  for (let index = 0; index < (await bars.count()); index += 1) {
+    const bar = bars.nth(index);
+    const box = await bar.boundingBox();
+    if (!box || box.width <= 0 || box.height <= 0) continue;
+    await bar.hover();
+    try {
+      await tooltip.waitFor({ state: "visible", timeout: 1500 });
+      const text = await tooltip.innerText();
+      observations.push(text);
+      if (
+        text.includes(seriesName) &&
+        new RegExp(expectedValue).test(text)
+      )
+        return;
+    } catch {
+      observations.push("No tooltip appeared.");
+    }
+  }
+  assert.fail(
+    `Cashflow chart tooltip did not show ${seriesName} ${expectedValue} for ${accountName}. Observed: ${JSON.stringify(observations)}; bars=${await bars.count()}; chart=${(await chart.innerText()).slice(0, 500)}`,
+  );
+}
+
+async function cashflowAxisTicks(page: any): Promise<string[]> {
+  return page
+    .getByTestId("finance-cashflow-chart")
+    .locator(".recharts-yAxis .recharts-cartesian-axis-tick-value")
+    .allTextContents();
+}
+
 async function waitForDialogClose(page: any, label: string) {
   const dialog = page.getByRole("dialog");
   try {
@@ -256,8 +332,157 @@ try {
   await budgetDialog.getByLabel(/Valor planejado/).fill("500,00");
   await budgetDialog.getByRole("button", { name: "Salvar orçamento" }).click();
   await budget.getByText("500,00").waitFor();
+
+  await desktop.getByTestId("button-new-category").click();
+  await desktop.getByTestId("input-finance-name").fill("Receitas E2E");
+  await choose(desktop, "select-category-nature", "Receita");
+  await desktop.getByTestId("button-submit-finance").click();
+  await waitForDialogClose(desktop, "Income category");
+
+  await desktop.getByTestId("button-new-account").click();
+  await desktop.getByTestId("input-finance-name").fill("Conta E2E secundária");
+  await desktop.getByTestId("input-account-institution").fill("Banco E2E");
+  await desktop.getByTestId("button-submit-finance").click();
+  await waitForDialogClose(desktop, "Second account");
+
+  await desktop.getByTestId("button-new-obligation").click();
+  await desktop.getByTestId("button-direction-receive").click();
+  await desktop.getByTestId("input-obligation-description").fill("Receita E2E");
+  await desktop.getByTestId("input-obligation-amount").fill("75,25");
+  await choose(desktop, "select-obligation-category", "Receitas E2E");
+  await desktop.getByTestId("button-submit-finance").click();
+  await waitForDialogClose(desktop, "Income obligation");
+  const incomeRow = desktop
+    .locator('[data-testid^="row-obligation-"]')
+    .filter({ hasText: "Receita E2E" });
+  await incomeRow.waitFor();
+  const incomeTestId = await incomeRow.getAttribute("data-testid");
+  check(incomeTestId, "The income obligation has no stable test identifier.");
+  const incomeId = incomeTestId.replace("row-obligation-", "");
+  await desktop.getByTestId(`button-settle-${incomeId}`).click();
+  await choose(desktop, "select-settle-account", "Conta E2E secundária");
+  await desktop.getByTestId("button-submit-finance").click();
+  await waitForDialogClose(desktop, "Income settlement");
+
   await desktop.getByTestId("tab-finance-cashflow").click();
-  await desktop.locator("svg.recharts-surface").first().waitFor();
+  await desktop.getByTestId("finance-cashflow-chart").waitFor();
+
+  const accountFilter = desktop
+    .getByText("Conta do fluxo", { exact: true })
+    .locator("..")
+    .locator('button[aria-haspopup="listbox"]');
+  const firstAccountResponse = waitForCashflowResponse(
+    desktop,
+    "first account filter",
+    (url) => url.searchParams.get("accountId") !== null,
+  );
+  await accountFilter.click();
+  await desktop.getByRole("option", { name: "Conta E2E", exact: true }).click();
+  const firstAccount = await firstAccountResponse;
+  assert.equal(firstAccount.body.accounts.length, 1);
+  assert.equal(firstAccount.body.accounts[0].accountName, "Conta E2E");
+  assert.equal(firstAccount.body.accounts[0].realizedInCents, 0);
+  assert.equal(firstAccount.body.accounts[0].realizedOutCents, 12550);
+  await assertCashflowTooltip(desktop, "Conta E2E", "Saídas", "125[,.]5");
+
+  const secondAccountResponse = waitForCashflowResponse(
+    desktop,
+    "second account filter",
+    (url) => url.searchParams.get("accountId") !== null,
+  );
+  await accountFilter.click();
+  await desktop
+    .getByRole("option", { name: "Conta E2E secundária", exact: true })
+    .click();
+  const secondAccount = await secondAccountResponse;
+  assert.equal(secondAccount.body.accounts.length, 1);
+  assert.equal(secondAccount.body.accounts[0].accountName, "Conta E2E secundária");
+  assert.equal(secondAccount.body.accounts[0].realizedInCents, 7525);
+  assert.equal(secondAccount.body.accounts[0].realizedOutCents, 0);
+  await assertCashflowTooltip(
+    desktop,
+    "Conta E2E secundária",
+    "Entradas",
+    "75[,.]25",
+  );
+  const currentMonthTicks = await cashflowAxisTicks(desktop);
+
+  const picker = desktop.getByTestId("select-finance-month");
+  await picker.click();
+  const cashflowMonthDialog = desktop.getByRole("dialog", {
+    name: "Selecionar mês",
+  });
+  const selectedMonth = cashflowMonthDialog.locator(
+    'button[aria-pressed="true"]',
+  );
+  const selectedLabel = await selectedMonth.getAttribute("aria-label");
+  check(selectedLabel, "The month picker has no selected month label.");
+  const currentYear = Number(selectedLabel.match(/\d{4}$/)?.[0]);
+  const monthIndex = await selectedMonth.evaluate((element: HTMLElement) =>
+    Array.from(element.parentElement!.querySelectorAll("button")).indexOf(
+      element,
+    ),
+  );
+  const previousYearMonth = `${currentYear - 1}-${String(monthIndex + 1).padStart(2, "0")}`;
+  const previousMonthResponse = waitForCashflowResponse(
+    desktop,
+    "previous month filter",
+    (url) => url.searchParams.get("month") === previousYearMonth,
+  );
+  await cashflowMonthDialog
+    .getByRole("button", { name: "Ano anterior" })
+    .click();
+  await cashflowMonthDialog
+    .locator(".grid.grid-cols-3 button")
+    .nth(monthIndex)
+    .click();
+  const previousMonth = await previousMonthResponse;
+  assert.equal(previousMonth.url.searchParams.get("accountId"), secondAccount.url.searchParams.get("accountId"));
+  assert.equal(previousMonth.body.accounts.length, 1);
+  assert.equal(previousMonth.body.accounts[0].realizedInCents, 0);
+  assert.equal(previousMonth.body.accounts[0].realizedOutCents, 0);
+  await desktop.waitForFunction(
+    (currentTicks: string[]) => {
+      const ticks = Array.from(
+        document.querySelectorAll(
+          '[data-testid="finance-cashflow-chart"] .recharts-yAxis .recharts-cartesian-axis-tick-value',
+        ),
+      ).map((tick) => tick.textContent ?? "");
+      return JSON.stringify(ticks) !== JSON.stringify(currentTicks);
+    },
+    currentMonthTicks,
+  );
+  const previousMonthTicks = await cashflowAxisTicks(desktop);
+  assert.notDeepEqual(previousMonthTicks, currentMonthTicks);
+
+  await picker.click();
+  const restoreMonthDialog = desktop.getByRole("dialog", {
+    name: "Selecionar mês",
+  });
+  await restoreMonthDialog.getByRole("button", { name: "Próximo ano" }).click();
+  await restoreMonthDialog.locator(".grid.grid-cols-3 button").nth(monthIndex).click();
+  await desktop.waitForFunction(
+    (expectedTicks: string[]) => {
+      const ticks = Array.from(
+        document.querySelectorAll(
+          '[data-testid="finance-cashflow-chart"] .recharts-yAxis .recharts-cartesian-axis-tick-value',
+        ),
+      ).map((tick) => tick.textContent ?? "");
+      return JSON.stringify(ticks) === JSON.stringify(expectedTicks);
+    },
+    currentMonthTicks,
+  );
+
+  await choose(desktop, "select-finance-currency", "USD");
+  await desktop.getByTestId("finance-cashflow-chart").waitFor({
+    state: "detached",
+  });
+  await desktop.getByText("Sem conta nesta moeda", { exact: true }).waitFor();
+
+  await choose(desktop, "select-finance-currency", "BRL");
+  const restoredChart = desktop.getByTestId("finance-cashflow-chart");
+  await restoredChart.waitFor();
+  await restoredChart.getByText("Conta E2E secundária", { exact: true }).waitFor();
 
   await desktop.getByTestId("tab-finance-series").click();
   await desktop.getByRole("button", { name: "Nova recorrência / parcelamento" }).click();
@@ -273,7 +498,7 @@ try {
   await desktop.getByText("Recorrência E2E", { exact: true }).waitFor();
 
   await desktop.getByTestId("tab-finance-imports").click();
-  await choose(desktop, "select-import-account", "Conta E2E");
+  await choose(desktop, "select-import-account", "Conta E2E · BRL");
   await desktop.getByLabel("Nome do arquivo").fill("extrato-e2e.csv");
   await desktop.getByTestId("input-finance-import-text").fill(
     "data;descricao;valor\n14/12/2026;Movimento E2E;-12,34",
