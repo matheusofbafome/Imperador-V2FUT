@@ -520,6 +520,90 @@ describe('V2 Write Integrity — Scope isolation for task and milestone updates'
     }
   });
 
+  it('rejects opposite-scope cascade deletes without changing task trees or dependencies', async () => {
+    const h = await createHarness();
+    try {
+      const parentIds = new Map<'pessoal' | 'profissional', string>();
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const parent = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.create',
+            scope,
+            projectId: null,
+            title: `Tarefa principal ${scope}`,
+          },
+        });
+        const parentId = parent.receipt.entityId;
+        parentIds.set(scope, parentId);
+
+        const child = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.create',
+            scope,
+            projectId: null,
+            title: `Subtarefa ${scope}`,
+            parentTaskId: parentId,
+          },
+        });
+        await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'task.create',
+            scope,
+            projectId: null,
+            title: `Tarefa dependente ${scope}`,
+            dependencyIds: [child.receipt.entityId],
+          },
+        });
+      }
+
+      const before = {
+        pessoal: await h.store.getState(h.store.owner.id, 'pessoal'),
+        profissional: await h.store.getState(h.store.owner.id, 'profissional'),
+      };
+      const oppositeScope = { pessoal: 'profissional', profissional: 'pessoal' } as const;
+      const operationIds: string[] = [];
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const operationId = randomUUID();
+        operationIds.push(operationId);
+        const response = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId,
+            command: {
+              type: 'task.delete',
+              scope: oppositeScope[scope],
+              taskId: parentIds.get(scope),
+              expectedVersion: 1,
+              cascade: true,
+            },
+          }),
+        });
+        assert.equal(response.status, 404);
+        const body = (await response.json()) as { code: string; receipt?: unknown };
+        assert.equal(body.code, 'NOT_FOUND');
+        assert.equal('receipt' in body, false);
+      }
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const after = await h.store.getState(h.store.owner.id, scope);
+        assert.deepEqual(after.tasks, before[scope].tasks);
+        assert.equal(after.revision, before[scope].revision);
+      }
+
+      for (const operationId of operationIds) {
+        for (const scope of ['pessoal', 'profissional'] as const)
+          assert.equal(await h.store.getReceipt(h.store.owner.id, scope, operationId), null);
+      }
+    } finally {
+      await h.close();
+    }
+  });
+
   it('rejects moving a task to a same-named project in the opposite scope', async () => {
     const h = await createHarness();
     try {
