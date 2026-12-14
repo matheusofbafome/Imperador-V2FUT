@@ -201,6 +201,26 @@ export function MonthPicker({
   }, []);
   const display = formatBrMonth(value);
 
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    let attempts = 0;
+    const focusWhenPositioned = () => {
+      const popover = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Selecionar mês"]',
+      );
+      const firstButton = popover?.querySelector<HTMLElement>('button');
+      if (popover?.style.visibility === 'visible' && firstButton) {
+        firstButton.focus();
+        if (document.activeElement === firstButton || attempts >= 10) return;
+        attempts += 1;
+      }
+      frame = window.requestAnimationFrame(focusWhenPositioned);
+    };
+    frame = window.requestAnimationFrame(focusWhenPositioned);
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
   return (
     <div className={fieldCls} ref={rootRef} style={style}>
       <button

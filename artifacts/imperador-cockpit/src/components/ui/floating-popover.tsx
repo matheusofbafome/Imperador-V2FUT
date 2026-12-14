@@ -7,6 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { useFocusScopeBranch } from '@radix-ui/react-focus-scope';
 import { createPortal } from 'react-dom';
 
 export function FloatingPopover({
@@ -37,6 +38,12 @@ export function FloatingPopover({
   children: ReactNode;
 }) {
   const popRef = useRef<HTMLDivElement>(null);
+  const [popNode, setPopNode] = useState<HTMLDivElement | null>(null);
+  useFocusScopeBranch(popNode);
+  const setPopoverRef = useCallback((node: HTMLDivElement | null) => {
+    popRef.current = node;
+    setPopNode(node);
+  }, []);
   const [coords, setCoords] = useState<{
     top: number;
     left: number;
@@ -124,7 +131,7 @@ export function FloatingPopover({
 
   return createPortal(
     <div
-      ref={popRef}
+      ref={setPopoverRef}
       id={id}
       data-floating-popover=""
       role={role}

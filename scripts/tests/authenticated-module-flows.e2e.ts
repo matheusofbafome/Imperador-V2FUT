@@ -432,6 +432,101 @@ try {
 
   await desktop.goto(`${baseUrl}/projetos`);
   await desktop.getByRole("heading", { name: "Projetos", exact: true }).waitFor();
+  await desktop.getByTestId("button-new-project").click();
+  const createProjectDialog = desktop.getByRole("dialog", { name: "Criar projeto" });
+  await createProjectDialog.getByRole("button", { name: "Editor completo" }).click();
+  await choose(desktop, "select-project-target-precision", "Mês / Ano");
+  const monthTrigger = desktop.getByTestId("input-project-target");
+  await monthTrigger.focus();
+  await desktop.keyboard.press("Enter");
+  const monthDialog = desktop.getByRole("dialog", { name: "Selecionar mês" });
+  await monthDialog.waitFor();
+  await desktop.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Ano anterior",
+  );
+  const initialYear = Number(await monthDialog.locator("strong").innerText());
+  await desktop.keyboard.press("Space");
+  check(
+    Number(await monthDialog.locator("strong").innerText()) === initialYear - 1,
+    "Space did not navigate to the previous year.",
+  );
+  await desktop.keyboard.press("Tab");
+  check(
+    await desktop.evaluate(() => document.activeElement?.getAttribute("aria-label")) === "Próximo ano",
+    "Keyboard focus did not reach next-year navigation.",
+  );
+  await desktop.keyboard.press("Enter");
+  check(
+    Number(await monthDialog.locator("strong").innerText()) === initialYear,
+    "Enter did not navigate to the next year.",
+  );
+  await desktop.keyboard.press("Tab");
+  const reachableMonths: string[] = [];
+  for (let index = 0; index < 12; index += 1) {
+    const label = await desktop.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
+    check(label.length > 0, `Month ${index + 1} had no accessible name.`);
+    reachableMonths.push(label);
+    if (index < 11) await desktop.keyboard.press("Tab");
+  }
+  check(
+    new Set(reachableMonths).size === 12,
+    `Keyboard navigation did not reach all 12 distinct months: ${reachableMonths.join(", ")}`,
+  );
+  await desktop.keyboard.press("Escape");
+  await monthTrigger.focus();
+  await desktop.keyboard.press("Enter");
+  await monthDialog.waitFor();
+  await desktop.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Ano anterior",
+  );
+  await desktop.keyboard.press("Tab");
+  await desktop.keyboard.press("Tab");
+  for (let index = 0; index < 4; index += 1) await desktop.keyboard.press("Tab");
+  const monthToSelect = await desktop.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? "");
+  await desktop.keyboard.press("Space");
+  await monthDialog.waitFor({ state: "hidden" });
+  check(
+    await desktop.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "input-project-target",
+    "Selecting a month did not return focus to its trigger.",
+  );
+  const expectedMonth = monthToSelect.replace(
+    /^([a-z]{3}) (\d{4})$/,
+    (_, month: string, year: string) =>
+      `${month[0].toUpperCase()}${month.slice(1)}/${year}`,
+  );
+  check(
+    (await monthTrigger.innerText()).includes(expectedMonth),
+    `Space did not select the focused month (${monthToSelect}).`,
+  );
+  await desktop.keyboard.press("Enter");
+  await monthDialog.waitFor();
+  await desktop.waitForFunction(
+    () => document.activeElement?.getAttribute("aria-label") === "Ano anterior",
+  );
+  await desktop.keyboard.press("Tab");
+  await desktop.keyboard.press("Tab");
+  for (let index = 0; index < 12; index += 1) await desktop.keyboard.press("Tab");
+  check(
+    await desktop.evaluate(() => document.activeElement?.textContent?.trim()) === "Limpar",
+    "Keyboard navigation did not reach the clear-month action.",
+  );
+  await desktop.keyboard.press("Enter");
+  await monthDialog.waitFor({ state: "hidden" });
+  const focusAfterClear = await desktop.evaluate(() => ({
+    testId: document.activeElement?.getAttribute("data-testid"),
+    label: document.activeElement?.getAttribute("aria-label"),
+    text: document.activeElement?.textContent?.trim(),
+    tag: document.activeElement?.tagName,
+  }));
+  check(
+    focusAfterClear.testId === "input-project-target",
+    `Clearing a month did not return focus to its trigger: ${JSON.stringify(focusAfterClear)}`,
+  );
+  check(
+    (await monthTrigger.innerText()).includes("mm/aaaa"),
+    "Enter did not clear the selected month.",
+  );
+  await createProjectDialog.getByRole("button", { name: "Cancelar" }).click();
   await desktop.getByTestId(`card-project-${developmentProjectId}`).click();
   await desktop.getByTestId("menu-project-actions").locator("summary").click();
   await desktop.getByRole("button", { name: "Salvar modelo" }).click();
