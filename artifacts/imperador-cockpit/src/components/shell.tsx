@@ -489,6 +489,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       <Link
                         key={path}
                         href={href}
+                        onPointerDown={() => preloadRoute(path)}
                         onMouseEnter={() => preloadRoute(path)}
                         onFocus={() => preloadRoute(path)}
                         aria-current={active ? 'page' : undefined}
