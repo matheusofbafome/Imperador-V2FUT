@@ -137,7 +137,7 @@ function MonthPicker({
             type="button"
             variant="ghost"
             size="sm"
-            className="w-full text-muted-foreground"
+            className="min-h-9 w-full text-muted-foreground"
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
