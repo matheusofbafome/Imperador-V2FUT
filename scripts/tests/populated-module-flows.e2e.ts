@@ -1,0 +1,392 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import type { AddressInfo } from "node:net";
+import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
+import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
+import { createStore } from "../../artifacts/api-server/src/v1/store";
+
+const root = process.env.IMPERADOR_E2E_ROOT;
+if (!root) throw new Error("Run this test with scripts/test-populated-module-flows.mjs.");
+
+const requireCockpit = createRequire(
+  path.join(root, "artifacts/imperador-cockpit/package.json"),
+);
+const { chromium } = requireCockpit("@playwright/test");
+const viteModule = await import(
+  pathToFileURL(requireCockpit.resolve("vite")).href
+);
+const tempDir = await mkdtemp(path.join(tmpdir(), "imperador-populated-flows-"));
+const store = await createStore({
+  database: { kind: "pglite", dataDir: tempDir },
+  atenaProvider: {
+    configured: () => false,
+    async complete() {
+      throw new Error("External AI is disabled in this disposable test.");
+    },
+  },
+});
+const multiUser = await createMultiUserManager({
+  primaryStore: store,
+  baseDatabase: { kind: "pglite", dataDir: tempDir },
+});
+const server = createServer();
+let frontend:
+  | {
+      middlewares: (req: unknown, res: unknown, next?: () => void) => void;
+      close(): Promise<void>;
+    }
+  | undefined;
+let handler: ReturnType<typeof createRequestHandler> | undefined;
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+let baseUrl = "";
+const pageErrors: string[] = [];
+
+function check(condition: unknown, message: string): asserts condition {
+  assert.ok(condition, message);
+}
+
+async function checkNoOverflow(page: any, label: string) {
+  const sizes = await page.evaluate(() => ({
+    viewport: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+  }));
+  assert.ok(
+    sizes.document <= sizes.viewport + 1 && sizes.body <= sizes.viewport + 1,
+    `${label} overflowed horizontally: ${JSON.stringify(sizes)}`,
+  );
+}
+
+async function openTestPage(page: any, route: string, heading: string) {
+  await page.goto(`${baseUrl}${route}`);
+  await page.getByRole("heading", { name: heading, exact: true }).waitFor();
+}
+
+async function execute(command: Record<string, unknown>) {
+  return store.execute(store.owner.id, {
+    command,
+    operationId: randomUUID(),
+  });
+}
+
+async function seedRecords() {
+  const today = new Date().toISOString().slice(0, 10);
+  const longTail =
+    "com descrição extensa para validar a quebra de linha e a leitura completa";
+  const projectName = `FluxoE2E Projeto ${longTail}`;
+  const taskTitle = `FluxoE2E Tarefa ${longTail}`;
+  const followupTitle = `FluxoE2E Acompanhamento ${longTail}`;
+  const project = await execute({
+    type: "project.create",
+    scope: "pessoal",
+    name: projectName,
+    outcome: `Resultado do projeto FluxoE2E ${longTail}`,
+    details: {
+      description: `Descrição pesquisável do projeto FluxoE2E ${longTail}`,
+      criteria: "",
+      lifecycle: "planned",
+      targetPrecision: "none",
+      targetValue: null,
+    },
+  });
+  const projectId = project.receipt.entityId;
+  const task = await execute({
+    type: "task.create",
+    scope: "pessoal",
+    projectId,
+    title: taskTitle,
+    dueDate: today,
+    priority: "normal",
+  });
+  const followup = await execute({
+    type: "followup.create",
+    scope: "pessoal",
+    title: followupTitle,
+    projectId,
+    intervalDays: 7,
+    nextCheckDate: today,
+    externalDueDate: null,
+    responsible: "Equipe E2E",
+    contact: "",
+    nextStep: `Próxima etapa FluxoE2E ${longTail}`,
+  });
+  const snoozeTask = await execute({
+    type: "task.create",
+    scope: "pessoal",
+    projectId: null,
+    title: "AvisoE2E tarefa para adiar",
+    dueDate: today,
+  });
+  const dismissTask = await execute({
+    type: "task.create",
+    scope: "pessoal",
+    projectId: null,
+    title: "AvisoE2E tarefa para dispensar",
+    dueDate: today,
+  });
+  await store.generateNotices(new Date());
+
+  return {
+    projectId,
+    projectName,
+    taskId: task.receipt.entityId,
+    taskTitle,
+    followupId: followup.receipt.entityId,
+    followupTitle,
+    snoozeTaskId: snoozeTask.receipt.entityId,
+    dismissTaskId: dismissTask.receipt.entityId,
+    today,
+  };
+}
+
+try {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const port = (server.address() as AddressInfo).port;
+  baseUrl = `http://127.0.0.1:${port}`;
+  handler = createRequestHandler(
+    { store, multiUser, webOrigin: baseUrl },
+    { localPort: () => port },
+  );
+  server.on("request", (req, res) => {
+    if (req.url?.startsWith("/api/")) handler?.(req, res);
+    else if (frontend) frontend.middlewares(req, res);
+    else {
+      res.writeHead(503);
+      res.end("Preparing isolated test app.");
+    }
+  });
+
+  const cockpit = path.join(root, "artifacts/imperador-cockpit");
+  const oldPort = process.env.PORT;
+  const oldBasePath = process.env.BASE_PATH;
+  const oldReplId = process.env.REPL_ID;
+  process.env.PORT = String(port);
+  process.env.BASE_PATH = "/";
+  delete process.env.REPL_ID;
+  try {
+    frontend = await viteModule.createServer({
+      root: cockpit,
+      configFile: path.join(cockpit, "vite.config.ts"),
+      envDir: false,
+      server: {
+        middlewareMode: true,
+        host: "127.0.0.1",
+        allowedHosts: ["127.0.0.1", "localhost"],
+        hmr: { server },
+        fs: { allow: [root] },
+      },
+    });
+  } finally {
+    if (oldPort === undefined) delete process.env.PORT;
+    else process.env.PORT = oldPort;
+    if (oldBasePath === undefined) delete process.env.BASE_PATH;
+    else process.env.BASE_PATH = oldBasePath;
+    if (oldReplId === undefined) delete process.env.REPL_ID;
+    else process.env.REPL_ID = oldReplId;
+  }
+
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {}),
+  });
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 } });
+  desktop.on("pageerror", (error: Error) => pageErrors.push(error.message));
+  await desktop.addInitScript(() => {
+    localStorage.setItem("imperador.scope", "pessoal");
+    localStorage.setItem("imperador.theme", "dark");
+  });
+  await desktop.goto(baseUrl);
+  await desktop.getByTestId("input-register-name").fill("Conta de teste descartável");
+  await desktop.getByTestId("input-register-email").fill(
+    `populated-e2e-${randomUUID()}@imperador.local`,
+  );
+  await desktop.getByTestId("input-register-password").fill("senha-temporaria-e2e");
+  await desktop.getByTestId("button-register-submit").click();
+  await desktop.getByTestId("link-nav-inicio").waitFor();
+
+  const data = await seedRecords();
+
+  // Busca: cartões preenchidos, badges, texto longo e navegação para cada tipo.
+  await openTestPage(desktop, `/buscar?q=FluxoE2E`, "Buscar");
+  await desktop.getByTestId(`link-result-${data.projectId}`).waitFor();
+  const taskSearchCard = desktop.getByTestId(`link-result-${data.taskId}`);
+  await taskSearchCard.waitFor({ state: "attached" });
+  await taskSearchCard.scrollIntoViewIfNeeded();
+  check(await taskSearchCard.isVisible(), "The task search card is not visible.");
+  await desktop.getByTestId(`link-result-${data.followupId}`).waitFor();
+  for (const [id, badge, title] of [
+    [data.projectId, "Projeto", data.projectName],
+    [data.taskId, "Tarefa", data.taskTitle],
+    [data.followupId, "Acompanhamento", data.followupTitle],
+  ]) {
+    const result = desktop.getByTestId(`link-result-${id}`);
+    await result.getByText(badge, { exact: true }).waitFor();
+    check((await result.innerText()).includes(title), `Search card omitted ${badge} text.`);
+    const dimensions = await result.evaluate((el: HTMLElement) => ({
+      client: el.clientWidth,
+      scroll: el.scrollWidth,
+    }));
+    assert.ok(
+      dimensions.scroll <= dimensions.client + 1,
+      `${badge} search card clips its content: ${JSON.stringify(dimensions)}`,
+    );
+  }
+  await checkNoOverflow(desktop, "Search desktop");
+  await desktop.getByTestId(`link-result-${data.projectId}`).click();
+  await desktop.waitForURL(new RegExp(`/projetos\\?id=${data.projectId}`));
+  await desktop.getByTestId("text-project-name").waitFor();
+  assert.equal(
+    await desktop.getByTestId("text-project-name").innerText(),
+    data.projectName,
+  );
+  await openTestPage(desktop, "/buscar?q=FluxoE2E", "Buscar");
+  await desktop.getByTestId(`link-result-${data.taskId}`).click();
+  await desktop.waitForURL(new RegExp(`/tarefas\\?id=${data.taskId}`));
+  const selectedTaskTitle = desktop.getByTestId("input-task-title");
+  await selectedTaskTitle.waitFor();
+  assert.equal(await selectedTaskTitle.inputValue(), data.taskTitle);
+  await openTestPage(desktop, "/buscar?q=FluxoE2E", "Buscar");
+  await desktop.getByTestId(`link-result-${data.followupId}`).click();
+  await desktop.waitForURL(/\/tarefas\?view=followups/);
+  await desktop.getByTestId("tab-followups").waitFor();
+  await desktop.getByText(data.followupTitle, { exact: true }).waitFor();
+
+  // Avisos: adiar e dispensar avisos reais gerados a partir dos prazos das tarefas.
+  const notices = await store.queryNotices(store.owner.id, "pessoal", {
+    status: "active",
+  });
+  const snoozeNotice = notices.items.find((item) => item.sourceId === data.snoozeTaskId);
+  const dismissNotice = notices.items.find((item) => item.sourceId === data.dismissTaskId);
+  check(snoozeNotice, "The generated snooze notice was not found.");
+  check(dismissNotice, "The generated dismiss notice was not found.");
+  await openTestPage(desktop, "/avisos", "Avisos");
+  const snoozeRow = desktop.getByTestId(`row-notice-${snoozeNotice.id}`);
+  await snoozeRow.getByTestId(`menu-notice-${snoozeNotice.id}`).click();
+  await desktop.getByTestId(`button-snooze-${snoozeNotice.id}`).click();
+  await desktop.getByRole("button", { name: "Adiados" }).click();
+  await desktop.getByTestId(`row-notice-${snoozeNotice.id}`).waitFor();
+  const dismissRow = desktop.getByTestId(`row-notice-${dismissNotice.id}`);
+  await desktop.getByRole("button", { name: "Ativos" }).click();
+  await dismissRow.getByTestId(`menu-notice-${dismissNotice.id}`).click();
+  await desktop.getByTestId(`button-dismiss-${dismissNotice.id}`).click();
+  await desktop.getByRole("button", { name: "Dispensados" }).click();
+  await desktop.getByTestId(`row-notice-${dismissNotice.id}`).waitFor();
+  await checkNoOverflow(desktop, "Notices desktop");
+
+  // Atena local gera propostas determinísticas, sem depender de credencial ou serviço externo.
+  await openTestPage(desktop, "/atena", "Atena");
+  const acceptedTitle = `FluxoE2E proposta aceita ${data.today}`;
+  await desktop.getByTestId("input-atena-message").fill(`Criar tarefa: ${acceptedTitle}`);
+  await desktop.getByTestId("button-send-message").click();
+  const acceptButton = desktop.getByRole("button", { name: "Aceitar" }).last();
+  await acceptButton.waitFor();
+  const acceptProposalCard = desktop.locator('[data-testid^="card-proposal-"]').last();
+  const acceptProposalId = (await acceptProposalCard.getAttribute("data-testid"))
+    ?.replace("card-proposal-", "");
+  check(acceptProposalId, "Atena did not render an identifiable proposal card.");
+  await desktop.getByTestId(`button-accept-${acceptProposalId}`).click();
+  await desktop.getByText(/Aceita /).last().waitFor();
+
+  const dismissedTitle = `FluxoE2E proposta descartada ${data.today}`;
+  await desktop.getByTestId("input-atena-message").fill(`Criar tarefa: ${dismissedTitle}`);
+  await desktop.getByTestId("button-send-message").click();
+  const dismissProposalCard = desktop.locator('[data-testid^="card-proposal-"]').last();
+  await dismissProposalCard.waitFor();
+  const dismissProposalId = (await dismissProposalCard.getAttribute("data-testid"))
+    ?.replace("card-proposal-", "");
+  check(dismissProposalId, "Atena did not render the second proposal card.");
+  await desktop.getByTestId(`button-dismiss-${dismissProposalId}`).click();
+  await desktop.getByText("Descartada", { exact: true }).last().waitFor();
+  await checkNoOverflow(desktop, "Atena desktop");
+
+  // Atividade: os comandos do usuário e o aceite da Atena ficam filtráveis por origem.
+  await openTestPage(desktop, "/atividade", "Atividade");
+  await desktop.getByTestId("filter-source-atena").click();
+  await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
+  await desktop.getByTestId("filter-source-user").click();
+  await desktop.getByText(data.projectName, { exact: true }).waitFor();
+  await desktop.getByTestId("filter-source-dot").click();
+  await desktop.getByText("Sem atividade registrada").waitFor();
+  await desktop.getByTestId("filter-source-all").click();
+  await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
+  await checkNoOverflow(desktop, "Activity dark desktop");
+
+  const isDark = await desktop.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  );
+  if (isDark) await desktop.getByTestId("button-toggle-theme").click();
+  await desktop.waitForFunction(
+    () => !document.documentElement.classList.contains("dark"),
+  );
+  await desktop.getByTestId("filter-source-atena").click();
+  await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
+  await desktop.getByTestId("filter-source-user").click();
+  await desktop.getByText(data.projectName, { exact: true }).waitFor();
+  await desktop.getByTestId("filter-source-all").click();
+  await checkNoOverflow(desktop, "Activity light desktop");
+
+  // iPad landscape: as quatro telas continuam legíveis e com os dados do mesmo banco.
+  const ipadContext = await browser.newContext({
+    viewport: { width: 1024, height: 768 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+  });
+  await ipadContext.addCookies(await desktop.context().cookies(baseUrl));
+  const ipad = await ipadContext.newPage();
+  ipad.on("pageerror", (error: Error) => pageErrors.push(error.message));
+  await ipad.addInitScript(() => {
+    localStorage.setItem("imperador.scope", "pessoal");
+    localStorage.setItem("imperador.theme", "dark");
+  });
+  for (const [route, heading] of [
+    [`/buscar?q=FluxoE2E`, "Buscar"],
+    ["/atena", "Atena"],
+    ["/avisos", "Avisos"],
+    ["/atividade", "Atividade"],
+  ] as const) {
+    await openTestPage(ipad, route, heading);
+    await checkNoOverflow(ipad, `${heading} iPad`);
+  }
+  await openTestPage(ipad, "/buscar?q=FluxoE2E", "Buscar");
+  await ipad.getByTestId(`link-result-${data.taskId}`).waitFor();
+  await openTestPage(ipad, "/atena", "Atena");
+  await ipad.getByTestId(`card-proposal-${acceptProposalId}`).waitFor();
+  await openTestPage(ipad, "/avisos", "Avisos");
+  await ipad.getByRole("button", { name: "Adiados" }).click();
+  await ipad.getByTestId(`row-notice-${snoozeNotice.id}`).waitFor();
+  await openTestPage(ipad, "/atividade", "Atividade");
+  await ipad.getByTestId("filter-source-atena").click();
+  await ipad.getByText(acceptedTitle, { exact: true }).waitFor();
+  await ipad.getByTestId("filter-source-user").click();
+  await ipad.getByText(data.projectName, { exact: true }).waitFor();
+  await ipad.getByTestId("filter-source-all").click();
+  await checkNoOverflow(ipad, "Activity filters iPad");
+
+  assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+  console.log(
+    "Populated Search, Atena, Notices, and Activity flows passed on desktop and iPad.",
+  );
+} finally {
+  await browser?.close().catch(() => undefined);
+  await frontend?.close().catch(() => undefined);
+  if (server.listening)
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  handler?.dispose();
+  await multiUser.close();
+  await store.close();
+  await rm(tempDir, { recursive: true, force: true });
+}
