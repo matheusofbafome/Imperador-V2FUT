@@ -659,7 +659,8 @@ export default function Projects() {
 }
 
 function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
-  const { scope, state, stateQuery, run, post, pending } = useV1();
+  const { state, stateQuery, run, post, pending } = useV1();
+  const scope = project.scope;
   const [baseVersion, setBaseVersion] = useState(project.version);
   const [draftError, setDraftError] = useState('');
   const [reloadDraft, setReloadDraft] = useState(0);

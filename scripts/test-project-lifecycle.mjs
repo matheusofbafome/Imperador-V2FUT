@@ -93,7 +93,9 @@ try {
       deviceScaleFactor: touch ? 2 : 1,
     });
     await context.addInitScript(() => {
-      localStorage.setItem("imperador.scope", "pessoal");
+      if (!localStorage.getItem("imperador.scope")) {
+        localStorage.setItem("imperador.scope", "pessoal");
+      }
     });
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
@@ -130,6 +132,27 @@ try {
     else await enter(page.getByTestId("button-submit-project"));
 
     const drawer = page.getByTestId("drawer-project");
+    await drawer.waitFor();
+    await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
+    const personalProjectId = new URL(page.url()).searchParams.get("id");
+    assert.ok(personalProjectId, "A criação pessoal deve abrir o projeto recém-criado.");
+
+    // Two records with the same visible name must remain independently addressable by scope.
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-profissional"));
+    await activate(page.getByTestId("button-new-project"));
+    await page.getByTestId("input-project-name").fill(name);
+    await page.getByTestId("input-project-outcome").fill("Registro profissional independente");
+    await activate(page.getByTestId("button-submit-project"));
+    await drawer.waitFor();
+    await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
+    const professionalProjectId = new URL(page.url()).searchParams.get("id");
+    assert.ok(professionalProjectId, "A criação profissional deve abrir o projeto recém-criado.");
+    assert.notEqual(professionalProjectId, personalProjectId, "Os âmbitos devem criar registros distintos.");
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-pessoal"));
+    await page.getByTestId(`card-project-${personalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${personalProjectId}`));
     await drawer.waitFor();
     await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
     // Persisted create data must return from the API after a full browser reload.
@@ -193,7 +216,7 @@ try {
     const reopenButton = page.getByTestId("button-reopen-project");
     if (touch) await activate(reopenButton);
     else await enter(reopenButton);
-    await drawer.getByText("Ativo", { exact: true }).waitFor();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
 
     await showActions();
     await activate(page.getByTestId("button-open-complete-project"));
@@ -217,7 +240,7 @@ try {
 
     await showActions();
     await activate(page.getByTestId("button-reopen-project"));
-    await drawer.getByText("Ativo", { exact: true }).waitFor();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
 
     await showActions();
     await activate(page.getByTestId("button-archive-project"));
@@ -227,7 +250,64 @@ try {
 
     await showActions();
     await activate(page.getByTestId("button-restore-project"));
-    await drawer.getByText("Ativo", { exact: true }).waitFor();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+
+    // The same lifecycle in Profissional must not change the Pessoal project.
+    await page.reload();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-profissional"));
+    await page.getByTestId(`card-project-${professionalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${professionalProjectId}`));
+    await drawer.waitFor();
+    await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
+    await drawer.getByText("Registro profissional independente", { exact: true }).waitFor();
+
+    const professionalRegistry = page.getByTestId("project-registry");
+    await professionalRegistry.locator("input").nth(0).fill(`${name} profissional editado`);
+    await professionalRegistry.locator("input").nth(1).fill("Resultado profissional persistente");
+    await activate(professionalRegistry.getByRole("button", { name: "Salvar alterações" }));
+    await page.getByText("Projeto salvo.", { exact: true }).waitFor();
+    await page.reload();
+    await page.getByTestId("status-booting").waitFor({ state: "detached" });
+    await page.getByTestId("text-project-name").getByText(`${name} profissional editado`, { exact: true }).waitFor();
+    await drawer.getByText("Resultado profissional persistente", { exact: true }).waitFor();
+
+    await showActions();
+    await activate(page.getByTestId("button-open-complete-project"));
+    await page.getByRole("dialog").waitFor();
+    await activate(page.getByRole("button", { name: "Confirmar conclusão" }));
+    await drawer.getByText("Concluído", { exact: true }).waitFor();
+    await page.reload();
+    await drawer.getByText("Concluído", { exact: true }).waitFor();
+
+    await showActions();
+    await activate(page.getByTestId("button-reopen-project"));
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+    await page.reload();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+
+    await showActions();
+    await activate(page.getByTestId("button-archive-project"));
+    await page.getByRole("dialog").waitFor();
+    await activate(page.getByRole("button", { name: "Arquivar", exact: true }));
+    await drawer.getByText("Arquivado", { exact: true }).waitFor();
+    await page.reload();
+    await drawer.getByText("Arquivado", { exact: true }).waitFor();
+
+    await showActions();
+    await activate(page.getByTestId("button-restore-project"));
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+    await page.reload();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
+
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-pessoal"));
+    await page.getByTestId(`card-project-${personalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${personalProjectId}`));
+    await drawer.waitFor();
+    await page.getByTestId("text-project-name").getByText(`${name} editado`, { exact: true }).waitFor();
+    await drawer.getByText("Ativo", { exact: true }).first().waitFor();
 
     await showActions();
     await activate(page.getByTestId("button-discard-project"));
@@ -255,7 +335,7 @@ try {
     assert.deepEqual(pageErrors, [], `Erros de navegador em ${viewport.width}px: ${pageErrors.join("; ")}`);
     await context.close();
     console.log(
-      `Ciclo de vida autenticado passou em ${viewport.width}x${viewport.height} (${touch ? "toque" : "teclado"}): criação, recarga, edição, conclusão simples/formal, reabertura, arquivamento, restauração e descarte com prévia.`,
+      `Ciclo de vida autenticado e isolamento dos âmbitos passaram em ${viewport.width}x${viewport.height} (${touch ? "toque" : "teclado"}): registros homônimos, edição, conclusão simples/formal, reabertura, arquivamento, restauração e descarte com prévia.`,
     );
   }
 
