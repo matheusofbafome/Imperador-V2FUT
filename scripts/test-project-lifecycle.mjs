@@ -119,6 +119,30 @@ try {
       await locator.focus();
       await page.keyboard.press("Enter");
     };
+    const sendCommand = async (command) => {
+      const csrfToken = await page.evaluate(async () => {
+        const response = await fetch("/api/session");
+        return (await response.json()).csrfToken;
+      });
+      return page.evaluate(
+        async ({ command: requestCommand, csrfToken: token }) => {
+          const response = await fetch("/api/commands", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: {
+              "Content-Type": "application/json",
+              "X-CSRF-Token": token,
+            },
+            body: JSON.stringify({
+              operationId: crypto.randomUUID(),
+              command: requestCommand,
+            }),
+          });
+          return { status: response.status, body: await response.json() };
+        },
+        { command, csrfToken },
+      );
+    };
 
     await page.goto(`${frontendOrigin}/projetos`);
     await page.getByTestId("text-page-title").waitFor();
@@ -241,6 +265,91 @@ try {
       "row-milestone-",
       "",
     );
+
+    // A valid ID from one scope must not authorize writes submitted to the other.
+    for (const [scope, taskId, milestoneId] of [
+      ["pessoal", personalTaskId, personalMilestoneId],
+      ["profissional", professionalTaskId, professionalMilestoneId],
+    ]) {
+      const wrongScope = scope === "pessoal" ? "profissional" : "pessoal";
+      const taskUpdate = await sendCommand({
+        type: "task.update",
+        scope: wrongScope,
+        taskId,
+        expectedVersion: 1,
+        title: `Alteração indevida ${scope}`,
+      });
+      assert.equal(taskUpdate.status, 404, "A atualização da tarefa deve rejeitar o âmbito oposto.");
+      assert.equal(taskUpdate.body.code, "NOT_FOUND");
+
+      const milestoneUpdate = await sendCommand({
+        type: "milestone.update",
+        scope: wrongScope,
+        milestoneId,
+        expectedVersion: 1,
+        title: `Alteração indevida ${scope}`,
+        criteria: `Critério indevido ${scope}`,
+        dueDate: null,
+        evidence: "Evidência indevida",
+        status: "achieved",
+      });
+      assert.equal(milestoneUpdate.status, 404, "A atualização do marco deve rejeitar o âmbito oposto.");
+      assert.equal(milestoneUpdate.body.code, "NOT_FOUND");
+    }
+
+    // Reload each scope from the server and confirm both records retained their titles and states.
+    await page.reload();
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    assert.equal(
+      await page.getByTestId(`button-toggle-task-${personalTaskId}`).getAttribute("data-done"),
+      "false",
+      "A tentativa no âmbito errado não deve concluir a tarefa pessoal.",
+    );
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    await personalMilestoneRow
+      .getByRole("button", { name: `Marcar marco ${linkedMilestoneTitle} como atingido` })
+      .waitFor();
+    assert.equal(
+      await personalMilestoneRow.getByLabel(`Critério do marco ${linkedMilestoneTitle}`).inputValue(),
+      "Critério pessoal original",
+      "O título e o critério do marco pessoal devem permanecer inalterados.",
+    );
+
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-profissional"));
+    await page.getByTestId(`card-project-${professionalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${professionalProjectId}`));
+    await drawer.waitFor();
+    await page.reload();
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Tarefas/ }));
+    assert.equal(
+      await page.getByTestId(`button-toggle-task-${professionalTaskId}`).getAttribute("data-done"),
+      "false",
+      "A tentativa no âmbito errado não deve concluir a tarefa profissional.",
+    );
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
+    const unchangedProfessionalMilestone = page.getByTestId(
+      `row-milestone-${professionalMilestoneId}`,
+    );
+    await unchangedProfessionalMilestone
+      .getByRole("button", { name: `Marcar marco ${linkedMilestoneTitle} como atingido` })
+      .waitFor();
+    assert.equal(
+      await unchangedProfessionalMilestone
+        .getByLabel(`Critério do marco ${linkedMilestoneTitle}`)
+        .inputValue(),
+      "Critério profissional original",
+      "O título e o critério do marco profissional devem permanecer inalterados.",
+    );
+
+    await page.goto(`${frontendOrigin}/projetos`);
+    await activate(page.getByTestId("button-scope-pessoal"));
+    await page.getByTestId(`card-project-${personalProjectId}`).waitFor();
+    await activate(page.getByTestId(`card-project-${personalProjectId}`));
+    await drawer.waitFor();
+    await activate(page.getByRole("button", { name: /^Etapas/ }));
     const personalMilestoneCriteria = personalMilestoneRow.getByLabel(
       `Critério do marco ${linkedMilestoneTitle}`,
     );

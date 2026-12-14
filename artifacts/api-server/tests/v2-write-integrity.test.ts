@@ -225,6 +225,115 @@ describe('V2 Write Integrity — Atomicity & Partial Failure Rollback', () => {
   });
 });
 
+describe('V2 Write Integrity — Scope isolation for task and milestone updates', () => {
+  it('rejects updates through the opposite scope without changing either record', async () => {
+    const h = await createHarness();
+    try {
+      const tasks = new Map<'pessoal' | 'profissional', string>();
+      const milestones = new Map<'pessoal' | 'profissional', string>();
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope, name: `Projeto ${scope}`, outcome: 'Entrega' },
+        });
+        const task = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'task.create', scope, projectId: project.receipt.entityId, title: `Tarefa ${scope}` },
+        });
+        tasks.set(scope, task.receipt.entityId);
+
+        const milestone = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: {
+            type: 'milestone.create',
+            scope,
+            projectId: project.receipt.entityId,
+            title: `Marco ${scope}`,
+            criteria: `Critério ${scope}`,
+            dueDate: null,
+          },
+        });
+        milestones.set(scope, milestone.receipt.entityId);
+      }
+
+      const before = {
+        pessoal: await h.store.getState(h.store.owner.id, 'pessoal'),
+        profissional: await h.store.getState(h.store.owner.id, 'profissional'),
+      };
+      const oppositeScope = { pessoal: 'profissional', profissional: 'pessoal' } as const;
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const taskUpdate = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: randomUUID(),
+            command: {
+              type: 'task.update',
+              scope: oppositeScope[scope],
+              taskId: tasks.get(scope),
+              expectedVersion: 1,
+              title: `Título indevido ${scope}`,
+            },
+          }),
+        });
+        assert.equal(taskUpdate.status, 404);
+        assert.equal(((await taskUpdate.json()) as { code: string }).code, 'NOT_FOUND');
+
+        const milestoneUpdate = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: randomUUID(),
+            command: {
+              type: 'milestone.update',
+              scope: oppositeScope[scope],
+              milestoneId: milestones.get(scope),
+              expectedVersion: 1,
+              title: `Título indevido ${scope}`,
+              criteria: `Critério indevido ${scope}`,
+              dueDate: null,
+              evidence: 'Evidência indevida',
+              status: 'achieved',
+            },
+          }),
+        });
+        assert.equal(milestoneUpdate.status, 404);
+        assert.equal(((await milestoneUpdate.json()) as { code: string }).code, 'NOT_FOUND');
+      }
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const after = await h.store.getState(h.store.owner.id, scope);
+        const beforeTask = before[scope].tasks.find((task) => task.id === tasks.get(scope))!;
+        const afterTask = after.tasks.find((task) => task.id === tasks.get(scope))!;
+        assert.deepEqual(
+          { title: afterTask.title, status: afterTask.status, version: afterTask.version },
+          { title: beforeTask.title, status: beforeTask.status, version: beforeTask.version },
+        );
+
+        const beforeMilestone = before[scope].milestones.find((item) => item.id === milestones.get(scope))!;
+        const afterMilestone = after.milestones.find((item) => item.id === milestones.get(scope))!;
+        assert.deepEqual(
+          {
+            title: afterMilestone.title,
+            criteria: afterMilestone.criteria,
+            status: afterMilestone.status,
+            version: afterMilestone.version,
+          },
+          {
+            title: beforeMilestone.title,
+            criteria: beforeMilestone.criteria,
+            status: beforeMilestone.status,
+            version: beforeMilestone.version,
+          },
+        );
+        assert.equal(after.revision, before[scope].revision);
+      }
+    } finally {
+      await h.close();
+    }
+  });
+});
+
 describe('V2 Write Integrity — Idempotency & Optimistic Concurrency', () => {
   it('prevents duplicate writes on replay, detects idempotency conflicts, and enforces version conflicts across REST and MCP', async () => {
     const h = await createHarness();
