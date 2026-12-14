@@ -59,8 +59,8 @@ async function reorder(
   for (const [position, row] of sequence.entries()) {
     if (row.position !== position || row.id === moved?.id)
       await tx.query(
-        'UPDATE project_stages SET position=$2,version=version+1,updated_at=$3 WHERE id=$1',
-        [row.id, position, now],
+        'UPDATE project_stages SET position=$2,version=version+1,updated_at=$3 WHERE id=$1 AND owner_id=$4 AND scope=$5 AND project_id=$6 AND deleted_at IS NULL',
+        [row.id, position, now, ownerId, scope, projectId],
       );
   }
 }
