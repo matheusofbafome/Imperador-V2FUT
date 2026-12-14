@@ -1417,16 +1417,16 @@ export default function Treatments() {
                           className="border-destructive/40 bg-destructive/10"
                         >
                           <AlertTriangle className="h-4 w-4" />
-                          <AlertDescription className="grid gap-2 text-xs text-foreground">
+                          <AlertDescription className="grid gap-2 text-sm leading-relaxed text-foreground">
                             <span>
-                              A origem mudou; seu rascunho está preservado.
+                              A tarefa, o tratamento ou o dia mudou desde que você abriu esta tela. Se você escreveu algo, o rascunho continua aqui. Confira os dados atualizados antes de continuar.
                             </span>
                             <div className="flex flex-wrap gap-2">
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8"
+                                className="h-10"
                                 onClick={() => {
                                   setBase({
                                     version: item.treatment?.version ?? 0,
@@ -1437,16 +1437,16 @@ export default function Treatments() {
                                   setError("");
                                 }}
                               >
-                                Conferi a versão atual; manter anotações
+                                Conferir dados e manter anotações
                               </Button>
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8"
+                                className="h-10"
                                 onClick={() => select(item)}
                               >
-                                Recarregar
+                                Descartar alterações e recarregar
                               </Button>
                             </div>
                           </AlertDescription>
