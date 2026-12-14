@@ -405,6 +405,103 @@ describe('V2 Write Integrity — Scope isolation for task and milestone updates'
   });
 });
 
+describe('V2 Write Integrity — Scope isolation for project stage updates', () => {
+  it('rejects renaming and reordering a stage through the opposite scope', async () => {
+    const h = await createHarness();
+    try {
+      const projectIds = new Map<'pessoal' | 'profissional', string>();
+      const stagesByScope = new Map<'pessoal' | 'profissional', string[]>();
+
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope, name: `Projeto ${scope}`, outcome: 'Entrega' },
+        });
+        projectIds.set(scope, project.receipt.entityId);
+
+        const stageIds: string[] = [];
+        for (const name of ['Preparação', 'Execução']) {
+          const stage = await h.store.execute(h.store.owner.id, {
+            operationId: randomUUID(),
+            command: {
+              type: 'stage.create',
+              scope,
+              projectId: project.receipt.entityId,
+              name: `${name} ${scope}`,
+            },
+          });
+          stageIds.push(stage.receipt.entityId);
+        }
+        stagesByScope.set(scope, stageIds);
+      }
+
+      const scopes = ['pessoal', 'profissional'] as const;
+      const oppositeScope = { pessoal: 'profissional', profissional: 'pessoal' } as const;
+      const before = {
+        pessoal: await h.store.getState(h.store.owner.id, 'pessoal'),
+        profissional: await h.store.getState(h.store.owner.id, 'profissional'),
+      };
+
+      for (const scope of scopes) {
+        const stageId = stagesByScope.get(scope)![0];
+        const rename = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: randomUUID(),
+            command: {
+              type: 'stage.update',
+              scope: oppositeScope[scope],
+              stageId,
+              expectedVersion: 1,
+              name: `Nome indevido ${scope}`,
+            },
+          }),
+        });
+        assert.equal(rename.status, 404);
+        assert.equal(((await rename.json()) as { code: string }).code, 'NOT_FOUND');
+
+        const reorder = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: randomUUID(),
+            command: {
+              type: 'stage.reorder',
+              scope: oppositeScope[scope],
+              stageId,
+              expectedVersion: 1,
+              position: 1,
+            },
+          }),
+        });
+        assert.equal(reorder.status, 404);
+        assert.equal(((await reorder.json()) as { code: string }).code, 'NOT_FOUND');
+      }
+
+      for (const scope of scopes) {
+        const after = await h.store.getState(h.store.owner.id, scope);
+        const projectId = projectIds.get(scope);
+        const stageIds = stagesByScope.get(scope)!;
+        const snapshotStages = (stages: typeof before.pessoal.stages) =>
+          stages
+            .filter((stage) => stage.projectId === projectId)
+            .map(({ id, name, position, version }) => ({ id, name, position, version }));
+
+        assert.deepEqual(snapshotStages(after.stages), snapshotStages(before[scope].stages));
+        assert.deepEqual(
+          after.stages
+            .filter((stage) => stageIds.includes(stage.id) && stage.projectId === projectId)
+            .map((stage) => stage.id),
+          stageIds,
+          `stage order in ${scope} should remain intact`,
+        );
+        assert.equal(after.revision, before[scope].revision);
+      }
+    } finally {
+      await h.close();
+    }
+  });
+});
+
 describe('V2 Write Integrity — Idempotency & Optimistic Concurrency', () => {
   it('prevents duplicate writes on replay, detects idempotency conflicts, and enforces version conflicts across REST and MCP', async () => {
     const h = await createHarness();
