@@ -216,6 +216,121 @@ try {
       "A tela do projeto não deve exigir rolagem horizontal no tamanho testado.",
     );
 
+    // Two independent authenticated browser sessions edit the same project.
+    const concurrentContext = await browser.newContext({
+      viewport,
+      hasTouch: touch,
+      deviceScaleFactor: touch ? 2 : 1,
+    });
+    await concurrentContext.addInitScript(() => {
+      if (!localStorage.getItem("imperador.scope")) {
+        localStorage.setItem("imperador.scope", "pessoal");
+      }
+    });
+    const concurrentPage = await concurrentContext.newPage();
+    concurrentPage.setDefaultTimeout(10_000);
+    await concurrentPage.route("**/api/accounts/status", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    try {
+      await concurrentPage.goto(`${frontendOrigin}/projetos?id=${personalProjectId}`);
+      const concurrentDrawer = concurrentPage.getByTestId("drawer-project");
+      await concurrentDrawer.waitFor();
+      await concurrentPage.getByTestId("project-registry").waitFor();
+
+      const [firstSession, secondSession] = await Promise.all([
+        page.evaluate(async () => (await fetch("/api/session")).json()),
+        concurrentPage.evaluate(async () => (await fetch("/api/session")).json()),
+      ]);
+      assert.notEqual(
+        firstSession.csrfToken,
+        secondSession.csrfToken,
+        "Cada navegador deve usar uma sessão autenticada independente.",
+      );
+
+      const remoteName = `${name} alterado na sessão B`;
+      const remoteOutcome = "Resultado gravado pela sessão B";
+      const remoteCriteria = "Critérios gravados pela sessão B";
+      const concurrentRegistry = concurrentPage.getByTestId("project-registry");
+      await concurrentRegistry.locator("input").nth(0).fill(remoteName);
+      await concurrentRegistry.locator("input").nth(1).fill(remoteOutcome);
+      await concurrentRegistry.locator("textarea").nth(0).fill(remoteCriteria);
+      await activate(concurrentRegistry.getByTestId("button-save-project-details"));
+      await concurrentPage.getByText("Projeto salvo.", { exact: true }).waitFor();
+
+      const localDraftName = `${name} rascunho da sessão A`;
+      const localDraftOutcome = "Rascunho local que não pode desaparecer";
+      const localDraftCriteria = "Critérios locais ainda não enviados";
+      const registry = page.getByTestId("project-registry");
+      await registry.locator("input").nth(0).fill(localDraftName);
+      await registry.locator("input").nth(1).fill(localDraftOutcome);
+      await registry.locator("textarea").nth(0).fill(localDraftCriteria);
+
+      const conflictResponsePromise = page.waitForResponse(
+        (response) =>
+          response.url().includes(`/api/v1/projects/${personalProjectId}/editor`) &&
+          response.status() === 409,
+      );
+      await activate(registry.getByTestId("button-save-project-details"));
+      const conflictResponse = await conflictResponsePromise;
+      const conflictBody = await conflictResponse.json();
+      assert.equal(
+        conflictBody.code,
+        "VERSION_CONFLICT",
+        "A gravação desatualizada deve ser rejeitada como conflito de versão.",
+      );
+      await drawer
+        .getByText("Este registro mudou. Consulte a versão atual antes de alterar.", {
+          exact: true,
+        })
+        .waitFor();
+      assert.equal(
+        await registry.locator("input").nth(0).inputValue(),
+        localDraftName,
+        "O conflito deve manter visível o nome do rascunho local.",
+      );
+      assert.equal(
+        await registry.locator("input").nth(1).inputValue(),
+        localDraftOutcome,
+        "O conflito deve manter visível o resultado do rascunho local.",
+      );
+      assert.equal(
+        await registry.locator("textarea").nth(0).inputValue(),
+        localDraftCriteria,
+        "O conflito deve manter visíveis os critérios do rascunho local.",
+      );
+
+      const persistedProject = await concurrentPage.evaluate(async (projectId) => {
+        const response = await fetch("/api/state?scope=pessoal");
+        const state = await response.json();
+        return state.projects.find((project) => project.id === projectId);
+      }, personalProjectId);
+      assert.deepEqual(
+        {
+          name: persistedProject.name,
+          outcome: persistedProject.outcome,
+          criteria: persistedProject.criteria,
+        },
+        { name: remoteName, outcome: remoteOutcome, criteria: remoteCriteria },
+        "A tentativa em conflito não deve substituir as alterações salvas pela outra sessão.",
+      );
+
+      const loadCurrentVersion = page.getByRole("button", {
+        name: "Descartar rascunho e carregar versão atual",
+      });
+      await loadCurrentVersion.waitFor();
+      await activate(loadCurrentVersion);
+      await page.waitForFunction(
+        ({ selector, expectedName }) =>
+          document.querySelector(selector)?.querySelector("input")?.value === expectedName,
+        { selector: '[data-testid="project-registry"]', expectedName: remoteName },
+      );
+      assert.equal(await registry.locator("input").nth(1).inputValue(), remoteOutcome);
+      assert.equal(await registry.locator("textarea").nth(0).inputValue(), remoteCriteria);
+    } finally {
+      await concurrentContext.close();
+    }
+
     const registry = page.getByTestId("project-registry");
     await registry.locator("input").nth(0).fill(`${name} editado`);
     await registry.locator("input").nth(1).fill("Resultado editado e persistente");
