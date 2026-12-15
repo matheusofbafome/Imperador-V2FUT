@@ -210,7 +210,10 @@ export default function Focus() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div
+        className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
+        data-testid="focus-main-layout"
+      >
         <Card>
           <CardContent className="p-6 md:p-8">
             {(!ex && mode === "study") || focus.active?.studySession ? (
@@ -544,7 +547,7 @@ export default function Focus() {
           </CardContent>
         </Card>
 
-        <aside className="grid gap-4">
+        <aside className="grid gap-4" data-testid="focus-inspector">
           <div className="grid grid-cols-2 gap-3">
             <Stat
               tone="mint"

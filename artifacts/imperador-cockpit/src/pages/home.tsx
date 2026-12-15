@@ -313,7 +313,10 @@ export default function Home() {
       </section>
 
       {/* Main Tactical Board + Contextual Inspector */}
-      <section className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <section
+        className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"
+        data-testid="home-main-layout"
+      >
         {/* Center Column */}
         <div className="min-w-0 space-y-6">
           {/* Next Action Spotlight */}

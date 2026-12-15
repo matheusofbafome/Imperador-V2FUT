@@ -5,3 +5,4 @@
 - [Cashflow chart browser checks](cashflow-chart-browser-checks.md) — Wait for Recharts bars to finish drawing before hover checks; cached filters may update the chart without another request.
 - [Accessible custom chart tooltips](accessible-chart-tooltips.md) — Recharts keyboard navigation does not make custom tooltip content a live announcement by itself.
 - [Picker hit targets](picker-hit-targets.md) — Prefer real 40px picker controls and validate calendar cell width; overlapping invisible hitboxes can steal taps.
+- [Tablet Focus inspector layout](tablet-focus-inspector.md) — At 1024px landscape, keep the inspector beside the timer; stack it in 834px portrait.

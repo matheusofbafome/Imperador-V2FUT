@@ -63,7 +63,7 @@ export default function FocusDailyChart({
             tickLine={false}
             axisLine={false}
             allowDecimals={false}
-            width={compact ? 30 : undefined}
+            width={30}
             className="font-mono text-micro"
           />
           <ChartTooltip

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -47,6 +47,8 @@ let handler: ReturnType<typeof createRequestHandler> | undefined;
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let baseUrl = "";
 const pageErrors: string[] = [];
+const layoutScreenshotDir = process.env.IMPERADOR_LAYOUT_SCREENSHOT_DIR;
+const layoutOnlyDone = Symbol("layout-only-checks-complete");
 
 function check(condition: unknown, message: string): asserts condition {
   assert.ok(condition, message);
@@ -62,6 +64,200 @@ async function checkNoOverflow(page: any, label: string) {
     sizes.document <= sizes.viewport + 1 && sizes.body <= sizes.viewport + 1,
     `${label} overflowed horizontally: ${JSON.stringify(sizes)}`,
   );
+}
+
+async function captureLayout(page: any, name: string) {
+  if (!layoutScreenshotDir) return;
+  await mkdir(layoutScreenshotDir, { recursive: true });
+  await page.screenshot({
+    path: path.join(layoutScreenshotDir, `${name}.png`),
+    fullPage: true,
+  });
+}
+
+async function assertKpiGrid(page: any, expectedColumns: number, label: string) {
+  const geometry = await page
+    .getByRole("region", { name: "Indicadores do dia" })
+    .evaluate((grid: HTMLElement) => {
+      const cards = Array.from(grid.children).map((card) => {
+        const box = card.getBoundingClientRect();
+        return { x: box.x, y: box.y, width: box.width, height: box.height };
+      });
+      return {
+        columns: getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/)
+          .length,
+        cards,
+      };
+    });
+  assert.equal(geometry.cards.length, 4, `${label}: expected four KPI cards.`);
+  assert.equal(
+    geometry.columns,
+    expectedColumns,
+    `${label}: unexpected KPI column count: ${JSON.stringify(geometry)}`,
+  );
+  assert.ok(
+    Math.max(...geometry.cards.map((card: any) => card.height)) -
+      Math.min(...geometry.cards.map((card: any) => card.height)) <=
+      1,
+    `${label}: KPI cards have unequal heights: ${JSON.stringify(geometry.cards)}`,
+  );
+  assert.equal(
+    new Set(geometry.cards.map((card: any) => Math.round(card.y))).size,
+    Math.ceil(4 / expectedColumns),
+    `${label}: KPI rows are not balanced: ${JSON.stringify(geometry.cards)}`,
+  );
+}
+
+async function inspectLayout(
+  page: any,
+  testId: string,
+  label: string,
+) {
+  const geometry = await page.getByTestId(testId).evaluate((layout: HTMLElement) => {
+    const children = Array.from(layout.children).map((child) => {
+      const box = child.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+    return {
+      columns: getComputedStyle(layout).gridTemplateColumns.trim().split(/\s+/)
+        .length,
+      children,
+    };
+  });
+  const [primary, inspector] = geometry.children;
+  assert.ok(primary && inspector, `${label}: content or inspector is missing.`);
+  assert.ok(
+    primary.width >= 320 && inspector.width >= 320,
+    `${label}: content or inspector is too narrow: ${JSON.stringify(geometry)}`,
+  );
+  assert.ok(
+    inspector.y >= primary.y + primary.height - 1 ||
+      inspector.x >= primary.x + primary.width - 1,
+    `${label}: inspector overlaps content: ${JSON.stringify(geometry)}`,
+  );
+  return geometry;
+}
+
+async function assertFocusStats(page: any, label: string) {
+  const grid = page
+    .getByTestId("focus-inspector")
+    .locator("div.grid.grid-cols-2")
+    .first();
+  const geometry = await grid.evaluate((element: HTMLElement) => {
+    const cards = Array.from(element.children).map((card) => {
+      const box = card.getBoundingClientRect();
+      return { width: box.width, height: box.height };
+    });
+    return {
+      columns: getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/)
+        .length,
+      cards,
+    };
+  });
+  assert.equal(geometry.cards.length, 4, `${label}: expected four focus statistics.`);
+  assert.equal(geometry.columns, 2, `${label}: focus statistics must use two columns.`);
+  for (const dimension of ["width", "height"] as const) {
+    const values = geometry.cards.map((card: any) => card[dimension]);
+    assert.ok(
+      Math.max(...values) - Math.min(...values) <= 1,
+      `${label}: focus statistics have unequal ${dimension}: ${JSON.stringify(geometry.cards)}`,
+    );
+  }
+}
+
+async function waitForFocusChart(page: any, label: string) {
+  await page.getByText("Foco por dia", { exact: true }).scrollIntoViewIfNeeded();
+  await page.waitForFunction(
+    () =>
+      Array.from(
+        document.querySelectorAll(
+          '[data-testid="focus-inspector"] .recharts-rectangle',
+        ),
+      ).some((bar) => {
+        const box = bar.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      }),
+    undefined,
+    { timeout: 8000 },
+  ).catch(async (error: Error) => {
+    const chartState = await page.evaluate(async () => {
+      const chart = document.querySelector('[data-testid="focus-inspector"] [data-chart]');
+      const svg = chart?.querySelector("svg");
+      const response = await fetch("/api/v1/focus/report?scope=pessoal");
+      const report = response.ok ? await response.json() : null;
+      return {
+        chartText: chart?.textContent?.trim().slice(0, 160),
+        chartWidth: chart?.getBoundingClientRect().width,
+        chartHeight: chart?.getBoundingClientRect().height,
+        svgWidth: svg?.getBoundingClientRect().width,
+        svgHeight: svg?.getBoundingClientRect().height,
+        svgMarkup: svg?.innerHTML.slice(0, 1000),
+        reportDays: report?.days,
+        rectangles: Array.from(chart?.querySelectorAll(".recharts-rectangle") ?? []).map((bar) => {
+          const box = bar.getBoundingClientRect();
+          return { width: box.width, height: box.height };
+        }),
+      };
+    });
+    throw new Error(
+      `${label}: focus chart did not draw bars: ${error.message}; ${JSON.stringify(chartState)}`,
+    );
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
+async function assertCalendarScroll(
+  page: any,
+  label: string,
+  shouldScroll: boolean,
+) {
+  const scroll = page.getByTestId("calendar-grid-scroll");
+  const controls = [
+    page.getByTestId("button-new-event"),
+    page.getByTestId("button-prev"),
+    page.getByTestId("button-next"),
+    page.getByTestId("button-today"),
+  ];
+  for (const control of controls) check(await control.isVisible(), `${label}: a calendar control is hidden.`);
+  const dimensions = await scroll.evaluate((element: HTMLElement) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    overflowX: getComputedStyle(element).overflowX,
+  }));
+  assert.equal(dimensions.overflowX, "auto", `${label}: horizontal scrolling is not enabled.`);
+  assert.equal(
+    dimensions.scrollWidth > dimensions.clientWidth,
+    shouldScroll,
+    `${label}: unexpected calendar scroll dimensions: ${JSON.stringify(dimensions)}`,
+  );
+  await checkNoOverflow(page, `${label} document`);
+  if (shouldScroll) {
+    check(
+      await page
+        .getByText("Deslize para ver os demais dias", { exact: true })
+        .isVisible(),
+      `${label}: the calendar scroll hint is not visible.`,
+    );
+  }
+  if (!shouldScroll) return;
+
+  await scroll.evaluate((element: HTMLElement) => {
+    element.scrollLeft = element.scrollWidth;
+  });
+  const [lastCell, scrollBounds] = await Promise.all([
+    page.locator('[data-testid^="cell-day-"]').last().boundingBox(),
+    scroll.boundingBox(),
+  ]);
+  assert.ok(
+    lastCell &&
+      scrollBounds &&
+      lastCell.x >= scrollBounds.x - 1 &&
+      lastCell.x + lastCell.width <= scrollBounds.x + scrollBounds.width + 1,
+    `${label}: the last day is not reachable by horizontal scrolling.`,
+  );
+  await scroll.evaluate((element: HTMLElement) => {
+    element.scrollLeft = 0;
+  });
 }
 
 async function openTestPage(page: any, route: string, heading: string) {
@@ -289,6 +485,149 @@ try {
   await desktop.getByTestId("link-nav-inicio").waitFor();
 
   const data = await seedRecords();
+  if (process.env.IMPERADOR_LAYOUT_ONLY === "1") {
+    await execute({
+      type: "focus.record",
+      scope: "pessoal",
+      activity: "free",
+      taskId: null,
+      label: "Sessão de foco para validar tablet",
+      date: data.today,
+      minutes: 25,
+      note: "",
+    });
+
+    await desktop.goto(baseUrl);
+    await desktop.getByTestId("stat-projects").waitFor();
+    await assertKpiGrid(desktop, 4, "Home desktop");
+    const desktopHome = await inspectLayout(
+      desktop,
+      "home-main-layout",
+      "Home desktop",
+    );
+    assert.equal(desktopHome.columns, 2, "Home desktop should keep the inspector beside the main content.");
+    await checkNoOverflow(desktop, "Home desktop");
+    await captureLayout(desktop, "desktop-home");
+
+    await openTestPage(desktop, "/foco", "Foco e Lazer");
+    await desktop.getByTestId("stat-focus-week").waitFor();
+    await desktop.locator("svg.recharts-surface").first().waitFor();
+    await waitForFocusChart(desktop, "Focus desktop");
+    await assertFocusStats(desktop, "Focus desktop");
+    const desktopFocus = await inspectLayout(
+      desktop,
+      "focus-main-layout",
+      "Focus desktop",
+    );
+    assert.equal(desktopFocus.columns, 2, "Desktop focus should place its inspector beside the timer.");
+    await checkNoOverflow(desktop, "Focus desktop");
+    await captureLayout(desktop, "desktop-focus");
+
+    await openTestPage(desktop, "/calendario", "Calendário");
+    await desktop.locator('[data-testid="cal-kind-tag"]').first().waitFor();
+    await assertCalendarScroll(desktop, "Calendar desktop", false);
+    await captureLayout(desktop, "desktop-calendar");
+
+    const ipadContext = await browser.newContext({
+      viewport: { width: 1024, height: 768 },
+      deviceScaleFactor: 2,
+      hasTouch: true,
+    });
+    await ipadContext.addCookies(await desktop.context().cookies(baseUrl));
+    const ipad = await ipadContext.newPage();
+    ipad.on("pageerror", (error: Error) => pageErrors.push(error.message));
+    await ipad.addInitScript(() => {
+      localStorage.setItem("imperador.scope", "pessoal");
+      localStorage.setItem("imperador.theme", "dark");
+    });
+    await ipad.goto(baseUrl);
+    await ipad.getByTestId("stat-projects").waitFor();
+    await assertKpiGrid(ipad, 2, "Home iPad landscape");
+    const ipadLandscapeHome = await inspectLayout(
+      ipad,
+      "home-main-layout",
+      "Home iPad landscape",
+    );
+    await checkNoOverflow(ipad, "Home iPad landscape");
+    console.log(`iPad landscape home geometry: ${JSON.stringify(ipadLandscapeHome)}`);
+    await captureLayout(ipad, "ipad-landscape-home");
+
+    await openTestPage(ipad, "/foco", "Foco e Lazer");
+    await ipad.locator("svg.recharts-surface").first().waitFor();
+    await waitForFocusChart(ipad, "Focus iPad landscape");
+    await assertFocusStats(ipad, "Focus iPad landscape");
+    const ipadLandscapeFocus = await inspectLayout(
+      ipad,
+      "focus-main-layout",
+      "Focus iPad landscape",
+    );
+    assert.equal(
+      ipadLandscapeFocus.columns,
+      2,
+      "iPad landscape has enough width to keep the focus inspector beside the timer.",
+    );
+    await checkNoOverflow(ipad, "Focus iPad landscape");
+    console.log(`iPad landscape focus geometry: ${JSON.stringify(ipadLandscapeFocus)}`);
+    await captureLayout(ipad, "ipad-landscape-focus");
+
+    await openTestPage(ipad, "/calendario", "Calendário");
+    await ipad.locator('[data-testid="cal-kind-tag"]').first().waitFor();
+    await assertCalendarScroll(ipad, "Calendar iPad landscape", false);
+    await captureLayout(ipad, "ipad-landscape-calendar");
+    await ipadContext.close();
+
+    const portraitContext = await browser.newContext({
+      viewport: { width: 834, height: 1194 },
+      deviceScaleFactor: 2,
+      hasTouch: true,
+    });
+    await portraitContext.addCookies(await desktop.context().cookies(baseUrl));
+    const portrait = await portraitContext.newPage();
+    portrait.on("pageerror", (error: Error) => pageErrors.push(error.message));
+    await portrait.addInitScript(() => {
+      localStorage.setItem("imperador.scope", "pessoal");
+      localStorage.setItem("imperador.theme", "dark");
+    });
+    await portrait.goto(baseUrl);
+    await portrait.getByTestId("stat-projects").waitFor();
+    await assertKpiGrid(portrait, 2, "Home iPad portrait");
+    const ipadPortraitHome = await inspectLayout(
+      portrait,
+      "home-main-layout",
+      "Home iPad portrait",
+    );
+    await checkNoOverflow(portrait, "Home iPad portrait");
+    console.log(`iPad portrait home geometry: ${JSON.stringify(ipadPortraitHome)}`);
+    await captureLayout(portrait, "ipad-portrait-home");
+
+    await openTestPage(portrait, "/foco", "Foco e Lazer");
+    await portrait.locator("svg.recharts-surface").first().waitFor();
+    await waitForFocusChart(portrait, "Focus iPad portrait");
+    await assertFocusStats(portrait, "Focus iPad portrait");
+    const ipadPortraitFocus = await inspectLayout(
+      portrait,
+      "focus-main-layout",
+      "Focus iPad portrait",
+    );
+    assert.equal(
+      ipadPortraitFocus.columns,
+      1,
+      "iPad portrait should stack the focus inspector below the timer.",
+    );
+    await checkNoOverflow(portrait, "Focus iPad portrait");
+    console.log(`iPad portrait focus geometry: ${JSON.stringify(ipadPortraitFocus)}`);
+    await captureLayout(portrait, "ipad-portrait-focus");
+
+    await openTestPage(portrait, "/calendario", "Calendário");
+    await portrait.locator('[data-testid="cal-kind-tag"]').first().waitFor();
+    await assertCalendarScroll(portrait, "Calendar iPad portrait", true);
+    await captureLayout(portrait, "ipad-portrait-calendar");
+    await portraitContext.close();
+
+    assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+    console.log("Authenticated desktop and tablet symmetry checks passed.");
+    throw layoutOnlyDone;
+  }
 
   // Busca: cartões preenchidos, badges, texto longo e navegação para cada tipo.
   await openTestPage(desktop, `/buscar?q=FluxoE2E`, "Buscar");
@@ -588,6 +927,8 @@ try {
   console.log(
     "Populated Search, Atena, Notices, and Activity flows passed on desktop and iPad.",
   );
+} catch (error) {
+  if (error !== layoutOnlyDone) throw error;
 } finally {
   await browser?.close().catch(() => undefined);
   await frontend?.close().catch(() => undefined);

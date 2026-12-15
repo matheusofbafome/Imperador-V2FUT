@@ -521,13 +521,22 @@ export default function Calendar() {
         e ajustar a duração com prévia. Itens fixos e prazos não são
         arrastáveis.
       </p>
+      {(mode === "month" || mode === "week") && (
+        <div className="mb-2 flex items-center justify-end gap-1 text-label text-muted-foreground lg:hidden">
+          <span>Deslize para ver os demais dias</span>
+          <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </div>
+      )}
 
       {q.isLoading ? (
         <Skeleton rows={2} h={140} />
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
-        <div className={cn((mode === "month" || mode === "week") && "overflow-x-auto pb-1")}>
+        <div
+          className={cn((mode === "month" || mode === "week") && "overflow-x-auto pb-1")}
+          data-testid="calendar-grid-scroll"
+        >
           <div className={cn(mode === "month" ? "min-w-[740px]" : mode === "week" ? "min-w-[820px]" : "w-full")}>
             {mode === "month" && (
               <div className="mb-2 grid grid-cols-7 gap-2">
