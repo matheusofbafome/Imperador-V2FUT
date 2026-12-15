@@ -10,6 +10,7 @@
     "check:no-migration-backup": "node ./scripts/check-no-migration-backup.mjs",
     "check:no-v1-artifact-references": "node ./scripts/check-no-v1-artifact-references.mjs",
     "check:v1.1-archive-integrity": "node ./scripts/check-v1.1-archive-integrity.mjs",
+    "test:v1.1-archive": "node ./scripts/test-v1.1-archive-browser.mjs",
     "test:study-ui": "node ./scripts/test-study-collection.mjs",
     "test:e2e:authenticated": "node ./scripts/test-authenticated-module-flows.mjs",
     "test:e2e:populated-modules": "node ./scripts/test-populated-module-flows.mjs",
