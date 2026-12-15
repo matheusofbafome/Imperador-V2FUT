@@ -18,6 +18,7 @@
     "test:project-lifecycle": "node ./scripts/test-project-lifecycle.mjs",
     "test:project-stage-board": "node ./scripts/test-project-stage-board.mjs",
     "test:project-ui": "node ./scripts/test-project-ui.mjs",
+    "test:shell-route-preload": "node ./scripts/test-shell-route-preload.mjs",
     "test:built": "node ./scripts/test-built-runtime.mjs",
     "test:date-picker": "node ./scripts/test-date-picker.mjs"
   },
