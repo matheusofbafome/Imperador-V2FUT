@@ -27,8 +27,10 @@ const viteModule = await import(
   pathToFileURL(requireCockpit.resolve("vite")).href
 );
 const tempDir = await mkdtemp(path.join(tmpdir(), "imperador-authenticated-e2e-"));
+let simulatedClockOffsetMs = 0;
 const store = await createStore({
   database: { kind: "pglite", dataDir: tempDir },
+  clock: () => new Date(Date.now() + simulatedClockOffsetMs),
   atenaProvider: {
     configured: () => false,
     async complete() {
@@ -1147,6 +1149,8 @@ try {
     if (!active.study?.id) throw new Error("Study timer was not active.");
     return active.study;
   });
+  // Simulate a suspended tab by advancing server time without delivering a pulse.
+  simulatedClockOffsetMs += 5 * 60_000;
   const clockBeforeReload = clockSeconds(
     await desktop.getByTestId("text-study-clock").innerText(),
   );
@@ -1161,6 +1165,10 @@ try {
   assert.ok(
     clockAfterReload >= clockBeforeReload,
     `Study time went backwards after reload (${clockBeforeReload} -> ${clockAfterReload}).`,
+  );
+  assert.ok(
+    clockAfterReload >= clockBeforeReload + 5 * 60 - 1,
+    `A legitimate hidden-tab interval was not counted (${clockBeforeReload} -> ${clockAfterReload}).`,
   );
 
   await desktop.context().setOffline(true);
@@ -1184,11 +1192,47 @@ try {
   await desktop.getByRole("button", { name: "Retomar" }).waitFor();
   const pausedStudy = await readStudySession(desktop, liveStudy.id);
   assert.equal(pausedStudy.status, "paused", "The session did not pause after reconnect.");
+  assert.equal(
+    pausedStudy.measuredSeconds,
+    Math.floor(
+      (Date.parse(pausedStudy.pausedAt) - Date.parse(pausedStudy.startedAt)) /
+        1000,
+    ),
+    "Study time before and during the hidden-tab interval was lost or duplicated.",
+  );
   await desktop.getByTestId("button-study-pause-resume").click();
   const studyToggle = desktop.getByTestId("button-study-pause-resume");
   await studyToggle.waitFor();
   assert.match(await studyToggle.innerText(), /Pausar/);
   await desktop.waitForTimeout(1600);
+  const beforeLongGap = await readStudySession(desktop, liveStudy.id);
+  simulatedClockOffsetMs += 21 * 60_000;
+  await store.execute(store.owner.id, {
+    operationId: randomUUID(),
+    command: {
+      type: "studySession.heartbeat",
+      scope: "pessoal",
+      id: liveStudy.id,
+      expectedVersion: beforeLongGap.version,
+    },
+  });
+  await desktop.reload();
+  await desktop.getByRole("heading", { name: "Foco e Lazer", exact: true }).waitFor();
+  await desktop.getByText("Intervalo a confirmar", { exact: true }).waitFor();
+  const uncertainStudy = await readStudySession(desktop, liveStudy.id);
+  assert.equal(
+    uncertainStudy.status,
+    "recovery_required",
+    "A genuinely long gap did not require recovery.",
+  );
+  await desktop.getByLabel("Segundos confirmados").fill("30");
+  await desktop.getByRole("button", { name: "Confirmar tempo" }).click();
+  await desktop.getByRole("button", { name: "Retomar" }).waitFor();
+  const confirmedStudy = await readStudySession(desktop, liveStudy.id);
+  assert.equal(confirmedStudy.status, "paused");
+  assert.equal(confirmedStudy.confirmedSeconds, 30);
+  await desktop.getByTestId("button-study-pause-resume").click();
+  await desktop.getByTestId("button-study-pause-resume").waitFor();
   const clockAfterResume = clockSeconds(
     await desktop.getByTestId("text-study-clock").innerText(),
   );
@@ -1212,6 +1256,11 @@ try {
     finishedStudy.effectiveSeconds,
     finishedStudy.measuredSeconds + finishedStudy.confirmedSeconds,
     "Study time was counted more than once or disappeared.",
+  );
+  assert.equal(
+    finishedStudy.confirmedSeconds,
+    30,
+    "The uncertain interval must include only the time explicitly confirmed.",
   );
   const wallSeconds = Math.floor(
     (Date.parse(finishedStudy.finishedAt) - Date.parse(finishedStudy.startedAt)) /

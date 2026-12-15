@@ -23,6 +23,7 @@ import type {
 } from "@imperador/contracts";
 import { DomainError } from "@imperador/domain";
 import { createStore, type Store } from "../src/v1/store";
+import { STUDY_HEARTBEAT_TOLERANCE_MS } from "../src/v1/studies-sessions";
 import {
   createFsrsState,
   advanceFsrsState,
@@ -1026,6 +1027,57 @@ describe("V2 #16 — ciclo de estudos com banco e relógio descartáveis", () =>
         "unknown",
       );
       assert.equal((await h.page("reports")).total, 0);
+    } finally {
+      await h.close();
+    }
+  });
+
+  it("mantém ativo no limite do pulso e exige confirmação após ultrapassá-lo", async () => {
+    const h = await fixture();
+    try {
+      const subjectId = await h.subject();
+      const { curriculumId, activityId } = await h.curriculum(subjectId);
+      const start = await h.run({
+        type: "studySession.start",
+        scope: "pessoal",
+        subjectId,
+        curriculumId,
+        activityIds: [activityId],
+        taskId: null,
+        blockId: null,
+        referenceId: null,
+        topic: "Retorno de aba suspensa",
+      });
+      const id = start.receipt.entityId;
+
+      h.now.setTime(h.now.getTime() + STUDY_HEARTBEAT_TOLERANCE_MS);
+      await h.run({
+        type: "studySession.heartbeat",
+        scope: "pessoal",
+        id,
+        expectedVersion: 1,
+      });
+      let session = await h.one<StudySession>("sessions", id);
+      assert.equal(session.status, "active");
+      assert.equal(
+        session.measuredSeconds,
+        STUDY_HEARTBEAT_TOLERANCE_MS / 1000,
+      );
+
+      h.now.setTime(h.now.getTime() + STUDY_HEARTBEAT_TOLERANCE_MS + 1);
+      await h.run({
+        type: "studySession.heartbeat",
+        scope: "pessoal",
+        id,
+        expectedVersion: session.version,
+      });
+      session = await h.one<StudySession>("sessions", id);
+      assert.equal(session.status, "recovery_required");
+      assert.equal(session.measuredSeconds, STUDY_HEARTBEAT_TOLERANCE_MS / 1000);
+      assert.equal(
+        Date.parse(session.recoveryTo!) - Date.parse(session.recoveryFrom!),
+        STUDY_HEARTBEAT_TOLERANCE_MS + 1,
+      );
     } finally {
       await h.close();
     }
