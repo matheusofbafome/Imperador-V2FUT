@@ -28,11 +28,16 @@ try {
     format: "esm",
     bundle: true,
   });
-  const result = spawnSync(process.execPath, ["--test", output], {
-    stdio: "inherit",
-    env: { ...process.env, TZ: "America/Los_Angeles" },
-  });
-  process.exitCode = result.status ?? 1;
+  const timeZones = ["America/Los_Angeles", "Pacific/Kiritimati"];
+  for (const timeZone of timeZones) {
+    console.log(`Running date-picker tests with TZ=${timeZone}`);
+    const result = spawnSync(process.execPath, ["--test", output], {
+      stdio: "inherit",
+      env: { ...process.env, TZ: timeZone },
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) process.exitCode = result.status ?? 1;
+  }
 } finally {
   await rm(output, { force: true });
 }

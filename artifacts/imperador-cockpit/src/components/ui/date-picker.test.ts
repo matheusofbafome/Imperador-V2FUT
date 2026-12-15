@@ -38,3 +38,11 @@ it('formats a selected local date as YYYY-MM-DD without a UTC day shift', () => 
   assert.equal(formatLocalDateAsIso(selectedDate), '2026-12-14');
 });
 
+it('round-trips a local date without changing its calendar day', () => {
+  const isoDate = '2026-12-14';
+  const parsedDate = parseIsoLocalDate(isoDate);
+
+  assert.ok(parsedDate);
+  assert.equal(formatLocalDateAsIso(parsedDate), isoDate);
+});
+
