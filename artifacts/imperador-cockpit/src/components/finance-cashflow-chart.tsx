@@ -121,6 +121,9 @@ export default function FinanceCashflowChart({
         >
           <BarChart
             data={data}
+            accessibilityLayer
+            title="Entradas e saídas realizadas por conta"
+            desc="Use as setas esquerda e direita para percorrer as contas. As entradas e saídas realizadas de cada conta são anunciadas no tooltip."
             margin={{ top: 8, right: 12, left: 0, bottom: compact ? 4 : 0 }}
           >
             <CartesianGrid
@@ -151,7 +154,10 @@ export default function FinanceCashflowChart({
               width={64}
               className="font-mono text-[11px]"
             />
-            <ChartTooltip content={<ChartTooltipContent />} />
+            <ChartTooltip
+              accessibilityLayer
+              content={<ChartTooltipContent />}
+            />
             <Bar
               dataKey="realizedIn"
               fill="var(--color-realizedIn)"

@@ -124,6 +124,63 @@ async function verifySvg(page: any, selector: string, label: string) {
   );
 }
 
+async function verifyKeyboardChart(
+  page: any,
+  selector: string,
+  label: string,
+  expectedTooltipText: RegExp,
+) {
+  const chart = page.locator(selector);
+  assert.equal(
+    await chart.getAttribute("tabindex"),
+    "0",
+    `${label} chart is not reachable by keyboard.`,
+  );
+  assert.equal(
+    await chart.getAttribute("role"),
+    "application",
+    `${label} chart does not expose keyboard chart navigation.`,
+  );
+  assert.ok(
+    await chart.locator("title").textContent(),
+    `${label} chart has no accessible title.`,
+  );
+  assert.ok(
+    await chart.locator("desc").textContent(),
+    `${label} chart has no keyboard instructions.`,
+  );
+  await chart.evaluate((element: SVGSVGElement) =>
+    element.focus({ focusVisible: true }),
+  );
+  const outline = await chart.evaluate((element: SVGSVGElement) => {
+    const style = getComputedStyle(element);
+    return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+  });
+  assert.notEqual(
+    outline.style,
+    "none",
+    `${label} chart has no visible keyboard focus indicator.`,
+  );
+  assert.ok(outline.width > 0, `${label} focus indicator has no width.`);
+
+  const tooltip = page.locator('[role="status"][aria-live="assertive"]');
+  await tooltip.waitFor({ state: "visible" });
+  const firstValue = (await tooltip.textContent()) ?? "";
+  await chart.press("ArrowRight");
+  await tooltip.waitFor({ state: "visible" });
+  const nextValue = (await tooltip.textContent()) ?? "";
+  assert.notEqual(
+    nextValue,
+    firstValue,
+    `${label} ArrowRight did not advance to the next plotted value.`,
+  );
+  assert.match(
+    nextValue,
+    expectedTooltipText,
+    `${label} keyboard navigation did not expose its tooltip values.`,
+  );
+}
+
 try {
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -188,6 +245,12 @@ try {
     .waitFor();
   const focusChunk = await focusChartRequest;
   await verifySvg(chartPage, "svg.recharts-surface", "Foco");
+  await verifyKeyboardChart(
+    chartPage,
+    "svg.recharts-surface",
+    "Foco",
+    /Foco \(min\)/,
+  );
   assert.ok(
     isChartChunkUrl(new URL(focusChunk.url()).pathname),
     "Foco did not request the chart chunk.",
@@ -234,6 +297,13 @@ try {
     '[data-testid="finance-cashflow-chart"] svg.recharts-surface',
     "Financeiro",
   );
+  const financeChart = financePage.locator(
+    '[data-testid="finance-cashflow-chart"] svg.recharts-surface',
+  );
+  assert.equal(await financeChart.getAttribute("tabindex"), "0");
+  assert.equal(await financeChart.getAttribute("role"), "application");
+  assert.ok(await financeChart.locator("title").textContent());
+  assert.ok(await financeChart.locator("desc").textContent());
   assert.ok(
     isChartChunkUrl(new URL(financeChunk.url()).pathname),
     "Financeiro did not request the chart chunk.",

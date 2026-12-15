@@ -3,3 +3,4 @@
 - [Popovers in Field labels and Dialogs](popover-portal-and-label-clicks.md) — Render custom dropdowns/pickers via `FloatingPopover` portal so `<label>` never reopens them and cards/modals never clip them.
 - [Playwright browser in Replit](playwright-browser.md) — Use the preinstalled Chromium through `REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Playwright's browser cache is empty.
 - [Cashflow chart browser checks](cashflow-chart-browser-checks.md) — Wait for Recharts bars to finish drawing before hover checks; cached filters may update the chart without another request.
+- [Accessible custom chart tooltips](accessible-chart-tooltips.md) — Recharts keyboard navigation does not make custom tooltip content a live announcement by itself.

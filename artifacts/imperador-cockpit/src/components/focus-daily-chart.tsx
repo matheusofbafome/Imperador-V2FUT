@@ -40,6 +40,9 @@ export default function FocusDailyChart({
       <ChartContainer config={focusChartConfig} className="h-[140px] w-full">
         <BarChart
           data={data}
+          accessibilityLayer
+          title="Minutos de foco por dia"
+          desc="Use as setas esquerda e direita para percorrer os dias. O valor de foco de cada dia é anunciado no tooltip."
           margin={{ top: 8, right: 4, left: compact ? 0 : -24, bottom: 0 }}
         >
           <CartesianGrid
@@ -63,7 +66,10 @@ export default function FocusDailyChart({
             width={compact ? 30 : undefined}
             className="font-mono text-[10px]"
           />
-          <ChartTooltip content={<ChartTooltipContent />} />
+          <ChartTooltip
+            accessibilityLayer
+            content={<ChartTooltipContent />}
+          />
           <Bar
             dataKey="minutes"
             fill="var(--color-minutes)"

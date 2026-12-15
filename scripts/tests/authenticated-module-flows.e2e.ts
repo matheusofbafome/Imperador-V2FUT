@@ -138,6 +138,25 @@ async function assertCashflowTooltip(
   );
 }
 
+async function assertKeyboardCashflowTooltip(page: any, accountName: string) {
+  const chart = page
+    .getByTestId("finance-cashflow-chart")
+    .locator("svg.recharts-surface");
+  await chart.evaluate((element: SVGSVGElement) =>
+    element.focus({ focusVisible: true }),
+  );
+  await chart.press("ArrowRight");
+
+  const tooltip = page
+    .getByTestId("finance-cashflow-chart")
+    .locator('[role="status"][aria-live="assertive"]');
+  await tooltip.waitFor({ state: "visible" });
+  const text = (await tooltip.textContent()) ?? "";
+  assert.ok(text.includes(accountName), `Keyboard tooltip omitted ${accountName}.`);
+  assert.ok(text.includes("Entradas"), "Keyboard tooltip omitted Entradas.");
+  assert.ok(text.includes("Saídas"), "Keyboard tooltip omitted Saídas.");
+}
+
 async function cashflowAxisTicks(page: any): Promise<string[]> {
   return page
     .getByTestId("finance-cashflow-chart")
@@ -767,6 +786,7 @@ try {
     "Entradas",
     "75[,.]25",
   );
+  await assertKeyboardCashflowTooltip(desktop, "Conta E2E secundária");
   const currentMonthTicks = await cashflowAxisTicks(desktop);
 
   const picker = desktop.getByTestId("select-finance-month");
