@@ -210,6 +210,12 @@ try {
     await drawer.waitFor();
     await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
     await drawer.getByText("Entrega persistida após recarregar", { exact: true }).waitFor();
+    await activate(page.getByTestId("button-close-drawer"));
+    await drawer.waitFor({ state: "detached" });
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    await activate(page.getByTestId(`card-project-${personalProjectId}`));
+    await drawer.waitFor();
+    await page.getByTestId("text-project-name").getByText(name, { exact: true }).waitFor();
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
       false,
@@ -320,6 +326,45 @@ try {
       });
       await loadCurrentVersion.waitFor();
       await activate(loadCurrentVersion);
+      await page.waitForFunction(
+        ({ selector, expectedName }) =>
+          document.querySelector(selector)?.querySelector("input")?.value === expectedName,
+        { selector: '[data-testid="project-registry"]', expectedName: remoteName },
+      );
+      assert.equal(await registry.locator("input").nth(1).inputValue(), remoteOutcome);
+      assert.equal(await registry.locator("textarea").nth(0).inputValue(), remoteCriteria);
+
+      const closeDraftName = `${remoteName} rascunho local`;
+      await registry.locator("input").nth(0).fill(closeDraftName);
+      await activate(page.getByTestId("button-close-drawer"));
+      const closeDraftDialog = page.getByRole("dialog", {
+        name: "Descartar as alterações do projeto?",
+      });
+      await closeDraftDialog.waitFor();
+      await activate(closeDraftDialog.getByRole("button", { name: "Continuar editando" }));
+      await closeDraftDialog.waitFor({ state: "detached" });
+      assert.equal(
+        await registry.locator("input").nth(0).inputValue(),
+        closeDraftName,
+        "Continuar editando deve manter o nome do rascunho.",
+      );
+      assert.equal(
+        await registry.locator("input").nth(1).inputValue(),
+        remoteOutcome,
+        "Continuar editando deve manter o resultado do rascunho.",
+      );
+      assert.equal(
+        await registry.locator("textarea").nth(0).inputValue(),
+        remoteCriteria,
+        "Continuar editando deve manter os critérios do rascunho.",
+      );
+
+      await activate(page.getByTestId("button-close-drawer"));
+      await closeDraftDialog.waitFor();
+      await activate(closeDraftDialog.getByTestId("button-discard-project-draft"));
+      await drawer.waitFor({ state: "detached" });
+      await activate(page.getByTestId(`card-project-${personalProjectId}`));
+      await drawer.waitFor();
       await page.waitForFunction(
         ({ selector, expectedName }) =>
           document.querySelector(selector)?.querySelector("input")?.value === expectedName,

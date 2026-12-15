@@ -67,6 +67,28 @@ import {
   type Tone,
 } from '@/components/kit';
 
+type ProjectEditorDraft = {
+  name: string;
+  outcome: string;
+  description: string;
+  criteria: string;
+  lifecycle: Exclude<ProjectLifecycle, 'completed'>;
+  targetPrecision: ProjectTargetPrecision;
+  targetValue: string;
+};
+
+function projectEditorDraft(project: Project): ProjectEditorDraft {
+  return {
+    name: project.name,
+    outcome: project.outcome ?? '',
+    description: project.description ?? '',
+    criteria: project.criteria ?? '',
+    lifecycle: project.lifecycle === 'completed' ? 'active' : project.lifecycle,
+    targetPrecision: project.targetPrecision ?? 'none',
+    targetValue: project.targetValue ?? '',
+  };
+}
+
 const lifecycleLabel: Record<ProjectLifecycle, string> = {
   planned: 'Planejado',
   active: 'Ativo',
@@ -683,8 +705,10 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   );
   const [targetPrecision, setTargetPrecision] = useState<ProjectTargetPrecision>(project.targetPrecision ?? 'none');
   const [targetValue, setTargetValue] = useState(project.targetValue ?? '');
+  const savedDraftRef = useRef<ProjectEditorDraft>(projectEditorDraft(project));
 
   useEffect(() => {
+    savedDraftRef.current = projectEditorDraft(project);
     setName(project.name);
     setOutcome(project.outcome ?? '');
     setDescription(project.description ?? '');
@@ -724,6 +748,26 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
   const [tplName, setTplName] = useState(`${project.name} (Modelo)`);
   const [tplDesc, setTplDesc] = useState('');
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [closeDraftOpen, setCloseDraftOpen] = useState(false);
+
+  const currentDraft: ProjectEditorDraft = {
+    name,
+    outcome,
+    description,
+    criteria,
+    lifecycle,
+    targetPrecision,
+    targetValue,
+  };
+  const hasUnsavedChanges = () =>
+    JSON.stringify(currentDraft) !== JSON.stringify(savedDraftRef.current);
+  const requestClose = () => {
+    if (hasUnsavedChanges()) {
+      setCloseDraftOpen(true);
+      return;
+    }
+    onClose();
+  };
 
   const stages = (state?.stages ?? []).filter((s) => s.projectId === project.id).sort((a, b) => a.position - b.position);
   const milestones = (state?.milestones ?? []).filter((m) => m.projectId === project.id);
@@ -750,11 +794,14 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
     const payload = JSON.stringify(body);
     if (editAttempt.current?.payload !== payload) editAttempt.current = { payload, id: crypto.randomUUID() };
     const result = await post<{ item: Project }>(`/api/v1/projects/${project.id}/editor?scope=${project.scope}`, { ...body, operationId: editAttempt.current!.id }, 'Projeto salvo.', { onError: e => { setDraftError(e instanceof Error ? e.message : 'Não foi possível salvar. O rascunho foi preservado.'); void stateQuery.refetch(); } });
-    if (result) setBaseVersion(result.item.version);
+    if (result) {
+      savedDraftRef.current = currentDraft;
+      setBaseVersion(result.item.version);
+    }
   };
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+    <DialogPrimitive.Root open onOpenChange={(nextOpen) => !nextOpen && requestClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
@@ -812,18 +859,17 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                   </span>
                 </div>
               </div>
-              <DialogPrimitive.Close asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground"
-                  aria-label={`Fechar projeto ${project.name}`}
-                  data-testid="button-close-drawer"
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </DialogPrimitive.Close>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 shrink-0 text-muted-foreground hover:text-foreground"
+                aria-label={`Fechar projeto ${project.name}`}
+                data-testid="button-close-drawer"
+                onClick={requestClose}
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
 
             <div className="border-b border-border px-5 py-2.5">
@@ -1578,6 +1624,35 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
           </aside>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
+
+      <Modal
+        open={closeDraftOpen}
+        onClose={() => setCloseDraftOpen(false)}
+        kicker="Rascunho não salvo"
+        title="Descartar as alterações do projeto?"
+        footer={
+          <>
+            <Button type="button" variant="outline" onClick={() => setCloseDraftOpen(false)}>
+              Continuar editando
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setCloseDraftOpen(false);
+                onClose();
+              }}
+              data-testid="button-discard-project-draft"
+            >
+              Descartar rascunho
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Suas alterações ainda não foram salvas. Se fechar agora, elas serão perdidas.
+        </p>
+      </Modal>
 
       <Modal
         open={completeModal}
