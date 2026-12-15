@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
+import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
+import { createStore } from "../../artifacts/api-server/src/v1/store";
+
+const root = process.env.IMPERADOR_E2E_ROOT;
+if (!root)
+  throw new Error("Run this test with scripts/test-chart-chunk-loading.mjs.");
+
+const requireCockpit = createRequire(
+  path.join(root, "artifacts/imperador-cockpit/package.json"),
+);
+const { chromium } = requireCockpit("@playwright/test");
+const publicDir = path.join(root, "artifacts/imperador-cockpit/dist/public");
+const tempDir = await mkdtemp(path.join(tmpdir(), "imperador-chart-e2e-"));
+const store = await createStore({
+  database: { kind: "pglite", dataDir: tempDir },
+  atenaProvider: {
+    configured: () => false,
+    async complete() {
+      throw new Error("External AI is disabled in this disposable test.");
+    },
+  },
+});
+const multiUser = await createMultiUserManager({
+  primaryStore: store,
+  baseDatabase: { kind: "pglite", dataDir: tempDir },
+});
+const server = createServer();
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+let handler: ReturnType<typeof createRequestHandler> | undefined;
+let baseUrl = "";
+
+const contentTypes: Record<string, string> = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+function isChartChunkUrl(url: string): boolean {
+  return /\/assets\/chart-[^/]+\.js$/.test(url);
+}
+
+function recordJavaScriptRequests(page: any): string[] {
+  const requests: string[] = [];
+  page.on("request", (request: any) => {
+    const pathname = new URL(request.url()).pathname;
+    if (/\.js$/.test(pathname)) requests.push(pathname);
+  });
+  return requests;
+}
+
+function chartChunks(requests: string[]): string[] {
+  return requests.filter(isChartChunkUrl);
+}
+
+async function serveStatic(pathname: string, response: any) {
+  const decoded = decodeURIComponent(pathname);
+  const relative = decoded === "/" ? "index.html" : decoded.replace(/^\/+/, "");
+  const candidate = path.resolve(publicDir, relative);
+  if (!candidate.startsWith(`${path.resolve(publicDir)}${path.sep}`)) {
+    response.writeHead(403).end("Forbidden");
+    return;
+  }
+
+  let filePath = candidate;
+  try {
+    if (!(await stat(filePath)).isFile()) throw new Error("Not a file");
+  } catch {
+    if (path.extname(decoded)) {
+      response.writeHead(404).end("Not found");
+      return;
+    }
+    filePath = path.join(publicDir, "index.html");
+  }
+
+  try {
+    const body = await readFile(filePath);
+    response.writeHead(200, {
+      "content-type":
+        contentTypes[path.extname(filePath)] ?? "application/octet-stream",
+      "cache-control": filePath.endsWith(".html")
+        ? "no-cache"
+        : "public, max-age=31536000, immutable",
+    });
+    response.end(body);
+  } catch {
+    response.writeHead(404).end("Not found");
+  }
+}
+
+async function registerAccount(page: any) {
+  await page.goto(baseUrl);
+  await page.getByTestId("input-register-name").fill("Conta E2E descartável");
+  await page
+    .getByTestId("input-register-email")
+    .fill(`chart-e2e-${randomUUID()}@imperador.local`);
+  await page
+    .getByTestId("input-register-password")
+    .fill("senha-temporaria-e2e");
+  await page.getByTestId("button-register-submit").click();
+  await page.getByTestId("link-nav-inicio").waitFor();
+}
+
+async function verifySvg(page: any, selector: string, label: string) {
+  const svg = page.locator(selector);
+  await svg.waitFor({ state: "visible" });
+  assert.equal(
+    await svg.evaluate((element: SVGSVGElement) => element.namespaceURI),
+    "http://www.w3.org/2000/svg",
+    `${label} did not render an SVG chart.`,
+  );
+}
+
+try {
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+  const port = (server.address() as AddressInfo).port;
+  baseUrl = `http://127.0.0.1:${port}`;
+  handler = createRequestHandler(
+    { store, multiUser, webOrigin: baseUrl },
+    { localPort: () => port },
+  );
+  server.on("request", (request, response) => {
+    if (request.url?.startsWith("/api/")) handler?.(request, response);
+    else
+      void serveStatic(new URL(request.url ?? "/", baseUrl).pathname, response);
+  });
+
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { executablePath: process.env.REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+      : {}),
+  });
+  const chartPage = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
+  chartPage.setDefaultTimeout(10_000);
+  await chartPage.addInitScript(() =>
+    localStorage.setItem("imperador.scope", "pessoal"),
+  );
+  const initialJavaScriptRequests = recordJavaScriptRequests(chartPage);
+  await registerAccount(chartPage);
+  await chartPage.getByTestId("button-open-planning").waitFor();
+  const homeChartChunks = chartChunks(initialJavaScriptRequests);
+  assert.deepEqual(
+    homeChartChunks,
+    [],
+    `Início downloaded the Recharts chunk: ${homeChartChunks.join(", ")}`,
+  );
+
+  await chartPage.getByTestId("button-scope-geral").click();
+  await chartPage
+    .getByRole("heading", { name: "Modo Geral", exact: true })
+    .waitFor();
+  const generalChartChunks = chartChunks(initialJavaScriptRequests);
+  assert.deepEqual(
+    generalChartChunks,
+    [],
+    `Geral downloaded the Recharts chunk: ${generalChartChunks.join(", ")}`,
+  );
+
+  const focusChartRequest = chartPage.waitForRequest(
+    (request: any) => isChartChunkUrl(new URL(request.url()).pathname),
+    { timeout: 15_000 },
+  );
+  await chartPage.goto(`${baseUrl}/foco`);
+  await chartPage
+    .getByRole("heading", { name: "Foco e Lazer", exact: true })
+    .waitFor();
+  const focusChunk = await focusChartRequest;
+  await verifySvg(chartPage, "svg.recharts-surface", "Foco");
+  assert.ok(
+    isChartChunkUrl(new URL(focusChunk.url()).pathname),
+    "Foco did not request the chart chunk.",
+  );
+  assert.ok(
+    initialJavaScriptRequests.some((url) =>
+      /\/assets\/focus-daily-chart-[^/]+\.js$/.test(url),
+    ),
+    "Foco did not request its lazy chart module.",
+  );
+
+  const financeContext = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  });
+  await financeContext.addCookies(await chartPage.context().cookies(baseUrl));
+  await financeContext.addInitScript(() =>
+    localStorage.setItem("imperador.scope", "pessoal"),
+  );
+  const financePage = await financeContext.newPage();
+  financePage.setDefaultTimeout(10_000);
+  const financeJavaScriptRequests = recordJavaScriptRequests(financePage);
+  await financePage.goto(`${baseUrl}/financeiro`);
+  await financePage
+    .getByRole("heading", { name: "Financeiro", exact: true })
+    .waitFor();
+  await financePage.getByTestId("button-new-account").click();
+  await financePage.getByTestId("input-finance-name").fill("Conta de gráfico");
+  await financePage.getByTestId("input-account-institution").fill("Banco E2E");
+  await financePage.getByTestId("button-submit-finance").click();
+  await financePage.getByRole("dialog").waitFor({ state: "hidden" });
+
+  const cashflowChunkRequest = financePage.waitForRequest(
+    (request: any) => isChartChunkUrl(new URL(request.url()).pathname),
+    { timeout: 15_000 },
+  );
+  await financePage.getByTestId("tab-finance-cashflow").click();
+  await financePage
+    .getByTestId("finance-cashflow-chart")
+    .locator("svg.recharts-surface")
+    .waitFor({ state: "visible" });
+  const financeChunk = await cashflowChunkRequest;
+  await verifySvg(
+    financePage,
+    '[data-testid="finance-cashflow-chart"] svg.recharts-surface',
+    "Financeiro",
+  );
+  assert.ok(
+    isChartChunkUrl(new URL(financeChunk.url()).pathname),
+    "Financeiro did not request the chart chunk.",
+  );
+  assert.ok(
+    financeJavaScriptRequests.some((url) =>
+      /\/assets\/finance-cashflow-chart-[^/]+\.js$/.test(url),
+    ),
+    "Financeiro did not request its lazy chart module.",
+  );
+  assert.ok(
+    chartChunks(financeJavaScriptRequests).length > 0,
+    "Financeiro's chart chunk request was not recorded.",
+  );
+  await financeContext.close();
+
+  console.log(
+    "Production chart chunks passed: Início and Geral deferred Recharts; Foco and Financeiro loaded it and rendered SVG charts.",
+  );
+} finally {
+  await browser?.close().catch(() => undefined);
+  if (server.listening)
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  handler?.dispose();
+  await multiUser.close();
+  await store.close();
+  await rm(tempDir, { recursive: true, force: true });
+}

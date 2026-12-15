@@ -26,9 +26,10 @@ corepack pnpm run test:finance-ui
 corepack pnpm run test:project-ui
 corepack pnpm run build:replit
 corepack pnpm run test:built
+corepack pnpm run test:chart-chunks
 ```
 
-`build:replit` define `PORT=5000` e `BASE_PATH=/` somente quando ausentes, executa a tipagem e compila os artefatos. `test:built` inicia os bundles reais com ambiente mínimo, banco temporário e bind local; testa sessão, API, arquivos estáticos e links internos e limpa seu próprio banco ao terminar. As suítes não acessam serviços reais. Para uma regressão específica: `corepack pnpm --filter @workspace/api-server test v2-calendar-interaction.test.ts`.
+`build:replit` define `PORT=5000` e `BASE_PATH=/` somente quando ausentes, executa a tipagem e compila os artefatos. `test:built` inicia os bundles reais com ambiente mínimo, banco temporário e bind local; testa sessão, API, arquivos estáticos e links internos e limpa seu próprio banco ao terminar. `test:chart-chunks` recompila o Cockpit em produção, testa Início, Geral, Foco e o Fluxo de caixa em Chromium contra esse bundle e usa um banco PGlite descartável, removido ao terminar. As suítes não acessam serviços reais. Para uma regressão específica: `corepack pnpm --filter @workspace/api-server test v2-calendar-interaction.test.ts`.
 
 Preview interativo com dados fictícios:
 

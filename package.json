@@ -23,7 +23,8 @@
     "test:date-picker": "node ./scripts/test-date-picker.mjs",
     "test:month-picker-focus": "node ./scripts/test-month-picker-focus.mjs",
     "test:month-picker-contrast": "node ./scripts/test-month-picker-contrast.mjs",
-    "test:purge-preview-cancel": "node ./scripts/test-purge-preview-cancel.mjs"
+    "test:purge-preview-cancel": "node ./scripts/test-purge-preview-cancel.mjs",
+    "test:chart-chunks": "node ./scripts/test-chart-chunk-loading.mjs"
   },
   "private": true,
   "dependencies": {
