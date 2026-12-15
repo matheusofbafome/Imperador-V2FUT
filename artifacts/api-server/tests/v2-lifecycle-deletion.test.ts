@@ -1028,6 +1028,23 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         parentTaskId: parent.receipt.entityId,
         title: "Subtarefa da purga",
       });
+      const prerequisite = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Pré-requisito da tarefa na Lixeira",
+      });
+      await f.run({
+        type: "task.configure",
+        scope: "pessoal",
+        taskId: parent.receipt.entityId,
+        expectedVersion: 1,
+        priority: "normal",
+        dueDate: null,
+        estimateMinutes: null,
+        parentTaskId: null,
+        dependencyIds: [prerequisite.receipt.entityId],
+      });
       const dependent = await f.run({
         type: "task.create",
         scope: "pessoal",
@@ -1052,6 +1069,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
       for (const id of [
         project.receipt.entityId,
         child.receipt.entityId,
+        prerequisite.receipt.entityId,
         dependent.receipt.entityId,
       ])
         assert.ok(
@@ -1079,6 +1097,12 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
               [dependent.receipt.entityId, parent.receipt.entityId],
             )
           ).rows[0],
+          prerequisite: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE task_id=$1 AND depends_on_id=$2",
+              [parent.receipt.entityId, prerequisite.receipt.entityId],
+            )
+          ).rows[0],
         }),
       );
       assert.equal(relationsBefore.task?.parent_task_id, parent.receipt.entityId);
@@ -1086,9 +1110,13 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         task_id: dependent.receipt.entityId,
         depends_on_id: parent.receipt.entityId,
       });
+      assert.deepEqual(relationsBefore.prerequisite, {
+        task_id: parent.receipt.entityId,
+        depends_on_id: prerequisite.receipt.entityId,
+      });
 
-      // The root-task trigger verifies the child and dependency were already
-      // removed inside this transaction before raising the simulated failure.
+      // The root-task trigger verifies the child and both dependency directions
+      // were removed inside this transaction before raising the simulated failure.
       await f.store.executeAtomic(
         f.store.owner.id,
         { source: "user", actorId: "test" },
@@ -1106,7 +1134,14 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
                   WHERE task_id='${dependent.receipt.entityId}'::uuid
                     AND depends_on_id='${parent.receipt.entityId}'::uuid
                 ) THEN
-                  RAISE EXCEPTION 'task cascade did not remove dependency before parent';
+                  RAISE EXCEPTION 'task cascade did not remove dependent link before parent';
+                END IF;
+                IF EXISTS (
+                  SELECT 1 FROM task_dependencies
+                  WHERE task_id='${parent.receipt.entityId}'::uuid
+                    AND depends_on_id='${prerequisite.receipt.entityId}'::uuid
+                ) THEN
+                  RAISE EXCEPTION 'task cascade did not remove prerequisite link before parent';
                 END IF;
                 RAISE EXCEPTION 'simulated individual task purge failure';
               END IF;
@@ -1139,6 +1174,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         ["projects", project.receipt.entityId],
         ["tasks", parent.receipt.entityId],
         ["tasks", child.receipt.entityId],
+        ["tasks", prerequisite.receipt.entityId],
         ["tasks", dependent.receipt.entityId],
       ])
         assert.ok(
@@ -1162,6 +1198,12 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
             await tx.query<{ task_id: string; depends_on_id: string }>(
               "SELECT task_id,depends_on_id FROM task_dependencies WHERE task_id=$1 AND depends_on_id=$2",
               [dependent.receipt.entityId, parent.receipt.entityId],
+            )
+          ).rows[0],
+          prerequisite: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE task_id=$1 AND depends_on_id=$2",
+              [parent.receipt.entityId, prerequisite.receipt.entityId],
             )
           ).rows[0],
         }),
