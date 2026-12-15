@@ -160,6 +160,69 @@ async function openTestPage(page: any, route: string, heading: string) {
 
 let baseUrl = "";
 const pageErrors: string[] = [];
+const taskValidationOnlyDone = Symbol("task-validation-only-done");
+
+async function testTaskFormPreservesCheckboxes(page: any) {
+  await openTestPage(page, "/tarefas", "Tarefas");
+  await page.getByTestId("button-new-task").click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "Editor completo" }).click();
+  await page.getByRole("button", { name: "Adicionar item" }).click();
+  await exerciseVisibleCheckboxes(page, "Nova tarefa desktop", "keyboard", 3);
+
+  const taskDialog = page
+    .getByRole("dialog")
+    .filter({ has: page.getByTestId("button-submit-task") });
+  const validatedTaskTitle = "Tarefa E2E com caixas preservadas";
+  await taskDialog.getByTestId("input-task-title").fill(validatedTaskTitle);
+  const inboxCheckbox = taskDialog.getByRole("checkbox", {
+    name: "Criar na Entrada (Inbox) para processar depois",
+  });
+  if ((await inboxCheckbox.getAttribute("aria-checked")) !== "false")
+    await inboxCheckbox.click();
+  const requiredChecklistCheckbox = taskDialog.getByRole("checkbox", {
+    name: "Obrigatório para concluir",
+  });
+  if ((await requiredChecklistCheckbox.getAttribute("aria-checked")) !== "true")
+    await requiredChecklistCheckbox.click();
+  await taskDialog.getByLabel("Item 1").fill("Etapa obrigatória E2E");
+  await taskDialog
+    .getByText("Natureza do prazo", { exact: true })
+    .locator("..")
+    .locator('button[aria-haspopup="listbox"]')
+    .click();
+  await page.getByRole("option", { name: "Prazo externo", exact: true }).click();
+  await taskDialog.getByTestId("button-submit-task").click();
+  await taskDialog
+    .getByRole("alert")
+    .filter({ hasText: "Informe a origem do prazo externo." })
+    .waitFor();
+  assert.equal(
+    await inboxCheckbox.getAttribute("aria-checked"),
+    "false",
+    "The inbox checkbox selection was lost after validation failed.",
+  );
+  assert.equal(
+    await requiredChecklistCheckbox.getAttribute("aria-checked"),
+    "true",
+    "The required-checklist checkbox selection was lost after validation failed.",
+  );
+  assert.equal(
+    await taskDialog.getByTestId("input-task-title").inputValue(),
+    validatedTaskTitle,
+    "The task title was lost after validation failed.",
+  );
+
+  await taskDialog.getByLabel("Origem do prazo externo").fill("Contrato E2E");
+  await taskDialog.getByTestId("button-submit-task").click();
+  await taskDialog.waitFor({ state: "hidden" });
+  await page
+    .getByRole("heading", { name: validatedTaskTitle, exact: true })
+    .waitFor();
+  await page
+    .getByRole("button", { name: `Fechar tarefa ${validatedTaskTitle}` })
+    .click();
+}
 
 try {
   await new Promise<void>((resolve, reject) => {
@@ -230,6 +293,13 @@ try {
   await desktop.getByTestId("input-register-password").fill("senha-temporaria-e2e");
   await desktop.getByTestId("button-register-submit").click();
   await desktop.getByTestId("link-nav-inicio").waitFor();
+
+  if (process.env.IMPERADOR_E2E_TASK_FORM_ONLY === "1") {
+    await testTaskFormPreservesCheckboxes(desktop);
+    assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+    console.log("Task form validation preserved checkbox choices and allowed resubmission.");
+    throw taskValidationOnlyDone;
+  }
 
   // Estudos: matéria, cronograma e bloco planejado.
   await openTestPage(desktop, "/estudos", "Estudos");
@@ -567,13 +637,7 @@ try {
   await desktop.locator("svg.recharts-surface").first().waitFor();
 
   // Tarefas, calendário, configurações e desenvolvimento de projeto.
-  await openTestPage(desktop, "/tarefas", "Tarefas");
-  await desktop.getByTestId("button-new-task").click();
-  await desktop.getByRole("dialog").waitFor();
-  await desktop.getByRole("button", { name: "Editor completo" }).click();
-  await desktop.getByRole("button", { name: "Adicionar item" }).click();
-  await exerciseVisibleCheckboxes(desktop, "Nova tarefa desktop", "keyboard", 3);
-  await desktop.getByRole("button", { name: "Cancelar" }).last().click();
+  await testTaskFormPreservesCheckboxes(desktop);
 
   await openTestPage(desktop, "/calendario", "Calendário");
   await desktop.getByTestId("button-new-event").click();
@@ -980,6 +1044,8 @@ try {
   console.log(
     "Authenticated desktop and iPad flows passed, including checkbox mouse, keyboard, and touch checks.",
   );
+} catch (error) {
+  if (error !== taskValidationOnlyDone) throw error;
 } finally {
   await browser?.close().catch(() => undefined);
   await frontend?.close().catch(() => undefined);
