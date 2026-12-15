@@ -324,6 +324,27 @@ function clockSeconds(value: string) {
     .reduce((total, part) => total * 60 + part, 0);
 }
 
+function dateInTimeZone(instant: number, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(instant));
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function nextLocalMidnight(timeZone: string) {
+  const firstMinute = Math.ceil(Date.now() / 60_000) * 60_000;
+  const currentDate = dateInTimeZone(firstMinute, timeZone);
+  for (let minute = 1; minute <= 26 * 60; minute += 1) {
+    const instant = firstMinute + minute * 60_000;
+    if (dateInTimeZone(instant, timeZone) !== currentDate) return instant;
+  }
+  throw new Error(`Could not find the next local midnight in ${timeZone}.`);
+}
+
 let baseUrl = "";
 const pageErrors: string[] = [];
 const taskValidationOnlyDone = Symbol("task-validation-only-done");
@@ -652,6 +673,119 @@ try {
   await desktop.getByTestId("button-new-subject").click();
   await desktop.getByTestId("input-subject-name").fill("Matéria E2E");
   await desktop.getByTestId("button-submit-subject").click();
+  const studySubject = (await store.getState(store.owner.id, "pessoal")).subjects.find(
+    (subject) => subject.name === "Matéria E2E",
+  );
+  check(studySubject, "The study subject for the midnight test was not found.");
+  const settingsBeforeMidnightTest = (await store.queryOwnerData(
+    store.owner.id,
+    "pessoal",
+    { view: "settings" },
+  )) as {
+    displayName: string;
+    timeZone: string;
+    hideFinanceValues: boolean;
+    version: number;
+  };
+  const previousClockOffset = simulatedClockOffsetMs;
+  let settingsVersion = settingsBeforeMidnightTest.version;
+  for (const timeZone of ["America/New_York", "Asia/Tokyo"]) {
+    await store.execute(store.owner.id, {
+      operationId: randomUUID(),
+      command: {
+        type: "settings.update",
+        scope: "pessoal",
+        expectedVersion: settingsVersion,
+        displayName: settingsBeforeMidnightTest.displayName,
+        timeZone,
+        hideFinanceValues: settingsBeforeMidnightTest.hideFinanceValues,
+      },
+    });
+    settingsVersion += 1;
+    assert.equal(
+      (await store.getEffectiveTimeZone(store.owner.id)).effective,
+      timeZone,
+      `The study calendar test did not use the configured ${timeZone} time zone.`,
+    );
+
+    const midnight = nextLocalMidnight(timeZone);
+    const startedAt = midnight - 10 * 60_000;
+    const firstDay = dateInTimeZone(startedAt, timeZone);
+    const secondDay = dateInTimeZone(midnight + 1, timeZone);
+    simulatedClockOffsetMs = startedAt - Date.now();
+    const started = await store.execute(store.owner.id, {
+      operationId: randomUUID(),
+      command: {
+        type: "studySession.start",
+        scope: "pessoal",
+        subjectId: studySubject.id,
+        taskId: null,
+        blockId: null,
+        referenceId: null,
+        topic: "Sessão de virada",
+      },
+    });
+    const sessionId = started.receipt.entityId;
+
+    simulatedClockOffsetMs = midnight - Date.now();
+    await store.execute(store.owner.id, {
+      operationId: randomUUID(),
+      command: {
+        type: "studySession.heartbeat",
+        scope: "pessoal",
+        id: sessionId,
+        expectedVersion: 1,
+      },
+    });
+    simulatedClockOffsetMs = midnight + 10 * 60_000 - Date.now();
+    await store.execute(store.owner.id, {
+      operationId: randomUUID(),
+      command: {
+        type: "studySession.finish",
+        scope: "pessoal",
+        id: sessionId,
+        expectedVersion: 2,
+        note: "",
+      },
+    });
+    const completed = await readStudySession(desktop, sessionId);
+    assert.equal(completed.effectiveSeconds, 20 * 60);
+
+    const calendar = await store.getCalendar(
+      store.owner.id,
+      "pessoal",
+      firstDay,
+      secondDay,
+    );
+    const sessionDays = calendar.items
+      .filter((item) => item.sourceType === "study_session" && item.sourceId === sessionId)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    assert.deepEqual(
+      sessionDays.map((item) => ({ date: item.date, minutes: item.minutes })),
+      [
+        { date: firstDay, minutes: 10 },
+        { date: secondDay, minutes: 10 },
+      ],
+      `The completed session was not split at local midnight in ${timeZone}.`,
+    );
+    assert.equal(
+      sessionDays.reduce((total, item) => total + (item.minutes ?? 0), 0),
+      Math.round(completed.effectiveSeconds / 60),
+      `Daily calendar totals changed the completed session's duration in ${timeZone}.`,
+    );
+  }
+  simulatedClockOffsetMs = previousClockOffset;
+  await store.execute(store.owner.id, {
+    operationId: randomUUID(),
+    command: {
+      type: "settings.update",
+      scope: "pessoal",
+      expectedVersion: settingsVersion,
+      displayName: settingsBeforeMidnightTest.displayName,
+      timeZone: settingsBeforeMidnightTest.timeZone,
+      hideFinanceValues: settingsBeforeMidnightTest.hideFinanceValues,
+    },
+  });
   await desktop.getByTestId("button-new-curriculum").click();
   const curriculumDialog = desktop.getByRole("dialog");
   await curriculumDialog.getByLabel(/Título do cronograma/).fill("Cronograma E2E");
