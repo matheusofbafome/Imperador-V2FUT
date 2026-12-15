@@ -28,9 +28,11 @@ const viteModule = await import(
 );
 const tempDir = await mkdtemp(path.join(tmpdir(), "imperador-authenticated-e2e-"));
 let simulatedClockOffsetMs = 0;
+let simulatedClockInstant: number | undefined;
 const store = await createStore({
   database: { kind: "pglite", dataDir: tempDir },
-  clock: () => new Date(Date.now() + simulatedClockOffsetMs),
+  clock: () =>
+    new Date(simulatedClockInstant ?? Date.now() + simulatedClockOffsetMs),
   atenaProvider: {
     configured: () => false,
     async complete() {
@@ -103,28 +105,123 @@ async function assertCashflowTooltip(
   accountName: string,
   seriesName: "Entradas" | "Saídas",
   expectedValue: string,
+  accountData: {
+    accountName: string;
+    realizedInCents: number;
+    realizedOutCents: number;
+  },
 ) {
   const chart = page.getByTestId("finance-cashflow-chart");
   const bars = chart.locator(".recharts-rectangle");
   const tooltip = chart.locator(".recharts-tooltip-wrapper");
   const observations: string[] = [];
-  await page.waitForFunction(
-    () =>
-      Array.from(
-        document.querySelectorAll(
-          '[data-testid="finance-cashflow-chart"] .recharts-rectangle',
-        ),
-      ).some((bar) => {
-        const box = bar.getBoundingClientRect();
-        return box.width > 0 && box.height > 0;
-      }),
-    undefined,
-    { timeout: 5000 },
+  assert.equal(
+    accountData.accountName,
+    accountName,
+    `Cashflow API data did not contain ${accountName}: ${JSON.stringify(accountData)}`,
   );
+  const expectedCents =
+    seriesName === "Entradas"
+      ? accountData.realizedInCents
+      : accountData.realizedOutCents;
+  assert.ok(
+    expectedCents > 0,
+    `Cashflow API returned no real ${seriesName.toLowerCase()} for ${accountName}; received ${JSON.stringify(accountData)}`,
+  );
+
+  const accountRow = page.locator("tr").filter({ hasText: accountName }).first();
+  await accountRow.waitFor({ state: "visible" });
+  const accountRowText = await accountRow.innerText();
+  for (const [label, cents] of [
+    ["Entradas", accountData.realizedInCents],
+    ["Saídas", accountData.realizedOutCents],
+  ] as const) {
+    const expectedAmount = (cents / 100).toLocaleString("pt-BR", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+    assert.ok(
+      accountRowText.includes(expectedAmount),
+      `Cashflow row did not display the API's ${label.toLowerCase()} (${expectedAmount}) for ${accountName}. API data: ${JSON.stringify(accountData)}; row: ${accountRowText}`,
+    );
+  }
+  const accountTick = chart
+    .locator(".recharts-xAxis .recharts-cartesian-axis-tick-value")
+    .filter({ hasText: accountName });
+
+  try {
+    await accountTick.waitFor({ state: "visible", timeout: 10000 });
+    await page.waitForFunction(
+      () =>
+        Array.from(
+          document.querySelectorAll(
+            '[data-testid="finance-cashflow-chart"] .recharts-rectangle',
+          ),
+        ).some((bar) => {
+          const box = bar.getBoundingClientRect();
+          return box.width > 0 && box.height > 0;
+        }),
+      undefined,
+      { timeout: 10000 },
+    );
+  } catch {
+    const diagnostics = await chart.evaluate((element: HTMLElement) => {
+      const rects = Array.from(
+        element.querySelectorAll<SVGRectElement>(".recharts-rectangle"),
+      );
+      const surface = element.querySelector("svg.recharts-surface");
+      return {
+        chartSize: {
+          width: element.getBoundingClientRect().width,
+          height: element.getBoundingClientRect().height,
+        },
+        svgSize: surface
+          ? {
+              width: surface.getBoundingClientRect().width,
+              height: surface.getBoundingClientRect().height,
+              viewBox: surface.getAttribute("viewBox"),
+            }
+          : null,
+        barCount: rects.length,
+        bars: rects.map((bar) => ({
+          x: bar.getAttribute("x"),
+          y: bar.getAttribute("y"),
+          width: bar.getAttribute("width"),
+          height: bar.getAttribute("height"),
+          bounds: {
+            width: bar.getBoundingClientRect().width,
+            height: bar.getBoundingClientRect().height,
+          },
+        })),
+        yAxisTicks: Array.from(
+          element.querySelectorAll(
+            ".recharts-yAxis .recharts-cartesian-axis-tick-value",
+          ),
+        ).map((tick) => tick.textContent),
+        xAxisTicks: Array.from(
+          element.querySelectorAll(
+            ".recharts-xAxis .recharts-cartesian-axis-tick-value",
+          ),
+        ).map((tick) => tick.textContent),
+      };
+    });
+    throw new Error(
+      `Cashflow API returned ${JSON.stringify(accountData)} and the table displayed "${accountRowText}", but the ${accountName} chart did not render a visible ${seriesName.toLowerCase()} bar within 10 seconds. Chart diagnostics: ${JSON.stringify(diagnostics)}`,
+    );
+  }
   for (let index = 0; index < (await bars.count()); index += 1) {
     const bar = bars.nth(index);
     const box = await bar.boundingBox();
-    if (!box || box.width <= 0 || box.height <= 0) continue;
+    if (!box) {
+      observations.push(`Bar ${index} had no bounding box.`);
+      continue;
+    }
+    if (box.width <= 0 || box.height <= 0) {
+      observations.push(
+        `Bar ${index} had no visible geometry: ${JSON.stringify(box)}.`,
+      );
+      continue;
+    }
     await bar.hover();
     try {
       await tooltip.waitFor({ state: "visible", timeout: 1500 });
@@ -163,19 +260,67 @@ async function assertKeyboardCashflowTooltip(page: any, accountName: string) {
   assert.ok(text.includes("Saídas"), "Keyboard tooltip omitted Saídas.");
 }
 
-async function assertCashflowHasNoNonzeroBars(page: any, accountName: string) {
-  const chart = page.getByTestId("finance-cashflow-chart");
-  await chart.getByText(accountName, { exact: true }).waitFor();
-  await page.waitForFunction(() =>
-    Array.from(
-      document.querySelectorAll(
-        '[data-testid="finance-cashflow-chart"] .recharts-rectangle',
-      ),
-    ).every((bar) => {
-      const box = bar.getBoundingClientRect();
-      return box.width <= 0 || box.height <= 0;
-    }),
+async function assertCashflowHasNoNonzeroBars(
+  page: any,
+  accountData: {
+    accountName: string;
+    realizedInCents: number;
+    realizedOutCents: number;
+    transferInCents: number;
+    transferOutCents: number;
+  },
+) {
+  const accountName = accountData.accountName;
+  assert.equal(
+    accountData.realizedInCents,
+    0,
+    `${accountName} should have no realized incoming cashflow: ${JSON.stringify(accountData)}`,
   );
+  assert.equal(
+    accountData.realizedOutCents,
+    0,
+    `${accountName} should have no realized outgoing cashflow: ${JSON.stringify(accountData)}`,
+  );
+  assert.ok(
+    accountData.transferInCents > 0 || accountData.transferOutCents > 0,
+    `${accountName} has no transfer-only API data: ${JSON.stringify(accountData)}`,
+  );
+  const chart = page.getByTestId("finance-cashflow-chart");
+  const accountTick = chart
+    .locator(".recharts-xAxis .recharts-cartesian-axis-tick-value")
+    .filter({ hasText: accountName });
+  try {
+    await chart.locator("svg.recharts-surface").waitFor({
+      state: "visible",
+      timeout: 10000,
+    });
+    await accountTick.waitFor({ state: "visible", timeout: 10000 });
+  } catch {
+    const diagnostics = await chart.evaluate((element: HTMLElement) => ({
+      chartSize: {
+        width: element.getBoundingClientRect().width,
+        height: element.getBoundingClientRect().height,
+      },
+      svgSize: element
+        .querySelector("svg.recharts-surface")
+        ?.getBoundingClientRect()
+        .toJSON() ?? null,
+      xAxisTicks: Array.from(
+        element.querySelectorAll(
+          ".recharts-xAxis .recharts-cartesian-axis-tick-value",
+        ),
+      ).map((tick) => tick.textContent),
+      bars: Array.from(
+        element.querySelectorAll<SVGRectElement>(".recharts-rectangle"),
+      ).map((bar) => ({
+        width: bar.getBoundingClientRect().width,
+        height: bar.getBoundingClientRect().height,
+      })),
+    }));
+    throw new Error(
+      `${accountName} had transfer-only API data (${JSON.stringify(accountData)}), but the chart did not finish rendering its axes. Chart diagnostics: ${JSON.stringify(diagnostics)}`,
+    );
+  }
   const nonzeroBars = await chart
     .locator(".recharts-rectangle")
     .evaluateAll((bars: SVGRectElement[]) =>
@@ -712,7 +857,7 @@ try {
     const startedAt = midnight - 10 * 60_000;
     const firstDay = dateInTimeZone(startedAt, timeZone);
     const secondDay = dateInTimeZone(midnight + 1, timeZone);
-    simulatedClockOffsetMs = startedAt - Date.now();
+    simulatedClockInstant = startedAt;
     const started = await store.execute(store.owner.id, {
       operationId: randomUUID(),
       command: {
@@ -727,7 +872,7 @@ try {
     });
     const sessionId = started.receipt.entityId;
 
-    simulatedClockOffsetMs = midnight - Date.now();
+    simulatedClockInstant = midnight;
     await store.execute(store.owner.id, {
       operationId: randomUUID(),
       command: {
@@ -737,7 +882,7 @@ try {
         expectedVersion: 1,
       },
     });
-    simulatedClockOffsetMs = midnight + 10 * 60_000 - Date.now();
+    simulatedClockInstant = midnight + 10 * 60_000;
     await store.execute(store.owner.id, {
       operationId: randomUUID(),
       command: {
@@ -748,6 +893,7 @@ try {
         note: "",
       },
     });
+    simulatedClockInstant = undefined;
     const completed = await readStudySession(desktop, sessionId);
     assert.equal(completed.effectiveSeconds, 20 * 60);
 
@@ -774,6 +920,7 @@ try {
       `Daily calendar totals changed the completed session's duration in ${timeZone}.`,
     );
   }
+  simulatedClockInstant = undefined;
   simulatedClockOffsetMs = previousClockOffset;
   await store.execute(store.owner.id, {
     operationId: randomUUID(),
@@ -1083,7 +1230,13 @@ try {
   assert.equal(firstAccount.body.accounts[0].accountName, "Conta E2E");
   assert.equal(firstAccount.body.accounts[0].realizedInCents, 0);
   assert.equal(firstAccount.body.accounts[0].realizedOutCents, 12550);
-  await assertCashflowTooltip(desktop, "Conta E2E", "Saídas", "125[,.]5");
+  await assertCashflowTooltip(
+    desktop,
+    "Conta E2E",
+    "Saídas",
+    "125[,.]5",
+    firstAccount.body.accounts[0],
+  );
 
   const secondAccountResponse = waitForCashflowResponse(
     desktop,
@@ -1104,6 +1257,7 @@ try {
     "Conta E2E secundária",
     "Entradas",
     "75[,.]25",
+    secondAccount.body.accounts[0],
   );
   await assertKeyboardCashflowTooltip(desktop, "Conta E2E secundária");
   const currentMonthTicks = await cashflowAxisTicks(desktop);
@@ -1189,7 +1343,10 @@ try {
   assert.equal(transferSourceCashflow.body.accounts[0].realizedOutCents, 0);
   assert.equal(transferSourceCashflow.body.accounts[0].transferInCents, 0);
   assert.equal(transferSourceCashflow.body.accounts[0].transferOutCents, 4321);
-  await assertCashflowHasNoNonzeroBars(desktop, "Transferência E2E origem");
+  await assertCashflowHasNoNonzeroBars(
+    desktop,
+    transferSourceCashflow.body.accounts[0],
+  );
 
   const transferDestinationResponse = waitForCashflowResponse(
     desktop,
@@ -1206,7 +1363,10 @@ try {
   assert.equal(transferDestinationCashflow.body.accounts[0].realizedOutCents, 0);
   assert.equal(transferDestinationCashflow.body.accounts[0].transferInCents, 4321);
   assert.equal(transferDestinationCashflow.body.accounts[0].transferOutCents, 0);
-  await assertCashflowHasNoNonzeroBars(desktop, "Transferência E2E destino");
+  await assertCashflowHasNoNonzeroBars(
+    desktop,
+    transferDestinationCashflow.body.accounts[0],
+  );
 
   const reversalAccountResponse = waitForCashflowResponse(
     desktop,
@@ -1220,7 +1380,13 @@ try {
   assert.equal(reversalAccountCashflow.body.accounts.length, 1);
   assert.equal(reversalAccountCashflow.body.accounts[0].realizedInCents, 7525);
   assert.equal(reversalAccountCashflow.body.accounts[0].realizedOutCents, 0);
-  await assertCashflowTooltip(desktop, "Estorno E2E", "Entradas", "75[,.]25");
+  await assertCashflowTooltip(
+    desktop,
+    "Estorno E2E",
+    "Entradas",
+    "75[,.]25",
+    reversalAccountCashflow.body.accounts[0],
+  );
 
   await accountFilter.click();
   await desktop
