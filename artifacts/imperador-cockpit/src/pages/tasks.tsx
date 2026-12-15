@@ -42,6 +42,7 @@ import type {
   FollowupStatus,
   FollowupUnit,
   Task,
+  TaskDateFilter,
   TaskDueKind,
   TaskPriority,
   TaskRecurrenceMode,
@@ -51,7 +52,13 @@ import type {
 import { useV1, useV1Query } from '@/lib/v1-context';
 import { TaskBatchReview } from '@/components/task-batch-review';
 import { KanbanDropColumn, KanbanGrip, TaskKanbanDnd } from '@/components/task-kanban-dnd';
-import { completeCmd, reopenCmd, sortQueue, taskWhen } from '@/lib/tasks';
+import {
+  completeCmd,
+  reopenCmd,
+  sortQueue,
+  taskMatchesDateFilters,
+  taskWhen,
+} from '@/lib/tasks';
 import { addDays, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
 import {
   Checkbox,
@@ -92,10 +99,14 @@ export default function Tasks() {
   const [status, setStatus] = useState<TaskStatus | 'open_all' | 'archived'>('open_all');
   const [projectFilter, setProjectFilter] = useState('');
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all');
+  const [dueDateFilter, setDueDateFilter] = useState<TaskDateFilter>({ mode: 'all', date: null });
+  const [plannedDateFilter, setPlannedDateFilter] = useState<TaskDateFilter>({ mode: 'all', date: null });
+  const [dateFiltersOpen, setDateFiltersOpen] = useState(false);
   const [sortBy, setSortBy] = useState<'queue' | 'dueDate' | 'plannedDate' | 'updatedAt' | 'title'>('queue');
   const [page, setPage] = useState(0);
   const [q, setQ] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const today = isoDate();
 
   // Batch selection
   const [selecting, setSelecting] = useState(false);
@@ -163,8 +174,9 @@ export default function Tasks() {
         .filter((t) => (collection === 'all' ? true : collection === 'standalone' ? !t.projectId : !!t.projectId))
         .filter((t) => (projectFilter ? t.projectId === projectFilter : true))
         .filter((t) => (priorityFilter === 'all' ? true : t.priority === priorityFilter))
+        .filter((t) => taskMatchesDateFilters(t, dueDateFilter, plannedDateFilter, today))
         .filter((t) => t.title.toLowerCase().includes(q.toLowerCase())),
-    [state, collection, projectFilter, priorityFilter, q],
+    [state, collection, projectFilter, priorityFilter, dueDateFilter, plannedDateFilter, today, q],
   );
 
   const base = useMemo(
@@ -193,11 +205,21 @@ export default function Tasks() {
 
   useEffect(() => {
     setPage(0);
-  }, [collection, status, projectFilter, priorityFilter, q, sortBy, scope]);
+  }, [collection, status, projectFilter, priorityFilter, dueDateFilter, plannedDateFilter, q, sortBy, scope, today]);
 
   const PAGE_SIZE = 25;
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pagedList = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const visibleTaskCount = view === 'list' ? list.length : kanbanBase.length;
+  const activeDateFilterCount = [dueDateFilter, plannedDateFilter].filter(
+    (filter) => filter.mode === 'overdue' || (filter.mode === 'exact' && !!filter.date),
+  ).length;
+  const hasDateFilterSelection =
+    dueDateFilter.mode !== 'all' || plannedDateFilter.mode !== 'all';
+  const resetDateFilters = () => {
+    setDueDateFilter({ mode: 'all', date: null });
+    setPlannedDateFilter({ mode: 'all', date: null });
+  };
 
   const selectedTask = (state?.tasks ?? []).find((t) => t.id === selectedTaskId) ?? null;
   const savedViews = state?.savedViews ?? [];
@@ -270,6 +292,11 @@ export default function Tasks() {
   const formStages = (state?.stages ?? []).filter((s) => s.projectId === form.projectId);
   const projectFilterOptions = [{ value: '', label: 'Todos os projetos' }, ...activeProjects.map((p) => ({ value: p.id, label: p.name }))];
   const priorityFilterOptions = [{ value: 'all', label: 'Todas prioridades' }, ...priorityOptions];
+  const taskDateFilterOptions = [
+    { value: 'all', label: 'Todas as datas' },
+    { value: 'overdue', label: 'Atrasadas' },
+    { value: 'exact', label: 'Data específica' },
+  ];
   const projectSelectOptions = [{ value: '', label: 'Avulsa (sem projeto)' }, ...activeProjects.map((p) => ({ value: p.id, label: p.name }))];
   const parentTaskOptions = [
     { value: '', label: 'Nenhuma' },
@@ -397,6 +424,14 @@ export default function Tasks() {
                       setCollection(sv.filters.collection);
                       setProjectFilter(sv.filters.projectId ?? '');
                       setPriorityFilter(sv.filters.priority);
+                      setDueDateFilter(
+                        sv.filters.dueDateFilter ??
+                          { mode: 'all', date: null },
+                      );
+                      setPlannedDateFilter(
+                        sv.filters.plannedDateFilter ??
+                          { mode: 'all', date: null },
+                      );
                       setQ(sv.filters.query);
                       setStatus(sv.filters.records === 'archived' ? 'archived' : sv.filters.status === 'all' ? 'open_all' : sv.filters.status);
                       if (sv.view === 'kanban' || sv.view === 'list') setView(sv.view);
@@ -454,6 +489,26 @@ export default function Tasks() {
                 ariaLabel="Filtrar por prioridade"
               />
             </div>
+            <Button
+              type="button"
+              variant={dateFiltersOpen || activeDateFilterCount > 0 ? 'secondary' : 'outline'}
+              size="sm"
+              className="h-10 whitespace-nowrap"
+              aria-pressed={dateFiltersOpen}
+              aria-expanded={dateFiltersOpen}
+              aria-controls={dateFiltersOpen ? 'task-date-filters' : undefined}
+              data-active={dateFiltersOpen || activeDateFilterCount > 0}
+              data-testid="button-toggle-date-filters"
+              onClick={() => setDateFiltersOpen((open) => !open)}
+            >
+              <CalendarClock className="h-3.5 w-3.5" />
+              Datas
+              {activeDateFilterCount > 0 && (
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-label tabular-nums text-foreground">
+                  {activeDateFilterCount}
+                </span>
+              )}
+            </Button>
             {view === 'list' && (
               <div className="w-[165px]">
                 <DarkSelect
@@ -493,6 +548,98 @@ export default function Tasks() {
               Salvar visão
             </Button>
           </div>
+
+          <div
+            className="text-meta text-muted-foreground"
+            role="status"
+            aria-live="polite"
+            data-testid="text-task-filtered-count"
+          >
+            {visibleTaskCount} {visibleTaskCount === 1 ? 'tarefa neste recorte' : 'tarefas neste recorte'}
+          </div>
+
+          {dateFiltersOpen && (
+            <div
+              id="task-date-filters"
+              className="grid gap-3 rounded-xl border border-border bg-card p-3 sm:p-4"
+              data-testid="panel-task-date-filters"
+            >
+              <div className="grid gap-4 md:grid-cols-2">
+                {[
+                  {
+                    label: 'Prazo',
+                    value: dueDateFilter,
+                    setValue: setDueDateFilter,
+                    modeTestId: 'filter-due-date-mode',
+                    dateTestId: 'filter-due-date-exact',
+                    dateLabel: 'Filtrar por prazo em uma data',
+                  },
+                  {
+                    label: 'Dia planejado',
+                    value: plannedDateFilter,
+                    setValue: setPlannedDateFilter,
+                    modeTestId: 'filter-planned-date-mode',
+                    dateTestId: 'filter-planned-date-exact',
+                    dateLabel: 'Filtrar por dia planejado em uma data',
+                  },
+                ].map((filter) => (
+                  <div key={filter.label} className="grid min-w-0 gap-2">
+                    <span className="font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
+                      {filter.label}
+                    </span>
+                    <div className="grid gap-2">
+                      <DarkSelect
+                        value={filter.value.mode}
+                        onChange={(mode) => {
+                          const nextMode = mode as TaskDateFilter['mode'];
+                          filter.setValue({
+                            mode: nextMode,
+                            date: nextMode === 'exact'
+                              ? filter.value.date ?? today
+                              : null,
+                          });
+                        }}
+                        options={taskDateFilterOptions}
+                        ariaLabel={`Filtrar tarefas por ${filter.label.toLowerCase()}`}
+                        testId={filter.modeTestId}
+                      />
+                      {filter.value.mode === 'exact' && (
+                        <DatePicker
+                          value={filter.value.date ?? ''}
+                          onChange={(date) => {
+                            filter.setValue(
+                              date
+                                ? { mode: 'exact', date }
+                                : { mode: 'all', date: null },
+                            );
+                          }}
+                          placeholder="Escolher data"
+                          ariaLabel={filter.dateLabel}
+                          testId={filter.dateTestId}
+                        />
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <p className="text-meta text-muted-foreground">
+                  Atrasadas considera apenas tarefas abertas com data anterior a hoje.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-10"
+                  disabled={!hasDateFilterSelection}
+                  onClick={resetDateFilters}
+                  data-testid="button-clear-date-filters"
+                >
+                  Limpar datas
+                </Button>
+              </div>
+            </div>
+          )}
 
           {view === 'list' && (
             <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
@@ -553,10 +700,24 @@ export default function Tasks() {
                 icon={<ListTodo className="h-4 w-4" />}
                 title="Nenhuma tarefa neste recorte"
                 action={
-                  <Button type="button" size="sm" onClick={() => setCreating(true)}>
-                    <Plus className="h-3.5 w-3.5" />
-                    Nova tarefa
-                  </Button>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {activeDateFilterCount > 0 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-10"
+                        onClick={resetDateFilters}
+                        data-testid="button-clear-date-filters-empty"
+                      >
+                        Limpar datas
+                      </Button>
+                    )}
+                    <Button type="button" size="sm" onClick={() => setCreating(true)}>
+                      <Plus className="h-3.5 w-3.5" />
+                      Nova tarefa
+                    </Button>
+                  </div>
                 }
               >
                 Ajuste os filtros ou crie uma nova tarefa com prazo, planejamento, checklist e recorrência.
@@ -706,6 +867,27 @@ export default function Tasks() {
                 )}
               </>
             )
+          ) : kanbanBase.length === 0 ? (
+            <Empty
+              icon={<ListTodo className="h-4 w-4" />}
+              title="Nenhuma tarefa neste recorte"
+              action={
+                activeDateFilterCount > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-10"
+                    onClick={resetDateFilters}
+                    data-testid="button-clear-date-filters-kanban"
+                  >
+                    Limpar datas
+                  </Button>
+                ) : undefined
+              }
+            >
+              Ajuste os filtros para ver tarefas no quadro Kanban.
+            </Empty>
           ) : (
             <TaskKanbanDnd tasks={kanbanBase} onMove={setTaskStatus} disabled={pending}>
               <div className="flex items-start gap-4 overflow-x-auto pb-2 xl:grid xl:grid-cols-4">
@@ -1119,6 +1301,8 @@ export default function Tasks() {
                     priority: priorityFilter,
                     query: q,
                     records: status === 'archived' ? 'archived' : 'active',
+                    dueDateFilter,
+                    plannedDateFilter,
                   },
                 }, 'Visão salva.');
                 if (r) { setSavingView(false); setViewName(''); }

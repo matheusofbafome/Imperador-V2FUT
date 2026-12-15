@@ -34,6 +34,14 @@ export interface TaskViewFilters {
   priority: TaskPriority | 'all';
   query: string;
   records: 'active' | 'archived' | 'all';
+  /** Optional so views saved before date filters were added remain readable. */
+  dueDateFilter?: TaskDateFilter;
+  plannedDateFilter?: TaskDateFilter;
+}
+export type TaskDateFilterMode = 'all' | 'overdue' | 'exact';
+export interface TaskDateFilter {
+  mode: TaskDateFilterMode;
+  date: string | null;
 }
 export interface TaskSavedView {
   id: string;

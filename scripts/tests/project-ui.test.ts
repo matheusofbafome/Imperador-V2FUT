@@ -6,11 +6,17 @@ import type {
 } from "../../lib/imperador-contracts/src/project-depth";
 import { parseProjectTemplateContent } from "../../lib/imperador-domain/src/project-templates";
 import { removeTemplateTask } from "../../artifacts/imperador-cockpit/src/lib/project-template-edit";
-import { projectProgressFromTasks, stageExecutionStats } from "../../artifacts/imperador-cockpit/src/lib/tasks";
 import {
   generalRows,
   generalCounts,
 } from "../../artifacts/imperador-cockpit/src/lib/general-view";
+import {
+  projectProgressFromTasks,
+  stageExecutionStats,
+  taskMatchesDateFilters,
+} from "../../artifacts/imperador-cockpit/src/lib/tasks";
+import type { Task, TaskDateFilter } from "../../lib/imperador-contracts/src/index";
+import { parseTaskViewFilters } from "../../lib/imperador-domain/src/task-depth";
 
 const task = (
   patch: Partial<ProjectTemplateTask> = {},
@@ -160,4 +166,107 @@ it("an empty stage is never reported as complete and stage counts exclude inelig
   assert.deepEqual(stageExecutionStats(tasks, "s1", stages), { total: 1, done: 1, open: 0, pct: 100 });
   assert.deepEqual(stageExecutionStats(tasks, "s2", stages), { total: 0, done: 0, open: 0, pct: 0 });
   assert.equal(stageExecutionStats(tasks, null, stages).total, 2);
+});
+
+const dateFilter = (
+  mode: TaskDateFilter["mode"] = "all",
+  date: string | null = null,
+): TaskDateFilter => ({ mode, date });
+const dateTask = (patch: Record<string, unknown> = {}) =>
+  ({
+    id: "task",
+    status: "open",
+    archivedAt: null,
+    dueDate: null,
+    plannedDate: null,
+    ...patch,
+  }) as unknown as Task;
+
+it("task date filters match overdue and exact dates independently", () => {
+  assert.equal(
+    taskMatchesDateFilters(
+      dateTask({ dueDate: "2026-12-14" }),
+      dateFilter("exact", "2026-12-14"),
+      dateFilter(),
+      "2026-12-15",
+    ),
+    true,
+  );
+  assert.equal(
+    taskMatchesDateFilters(
+      dateTask({ dueDate: "2026-12-14", plannedDate: "2026-12-16" }),
+      dateFilter("overdue"),
+      dateFilter("exact", "2026-12-16"),
+      "2026-12-15",
+    ),
+    true,
+  );
+  assert.equal(
+    taskMatchesDateFilters(
+      dateTask({ dueDate: "2026-12-15", plannedDate: "2026-12-16" }),
+      dateFilter("overdue"),
+      dateFilter(),
+      "2026-12-15",
+    ),
+    false,
+  );
+  assert.equal(
+    taskMatchesDateFilters(
+      dateTask({ dueDate: "2026-12-14", plannedDate: "2026-12-16" }),
+      dateFilter("exact", "2026-12-14"),
+      dateFilter("exact", "2026-12-17"),
+      "2026-12-15",
+    ),
+    false,
+  );
+});
+
+it("overdue task filters exclude completed, cancelled, and archived tasks", () => {
+  for (const patch of [
+    { status: "completed" },
+    { status: "cancelled" },
+    { archivedAt: "2026-12-14T10:00:00.000Z" },
+  ]) {
+    assert.equal(
+      taskMatchesDateFilters(
+        dateTask({ dueDate: "2026-12-14", ...patch }),
+        dateFilter("overdue"),
+        dateFilter(),
+        "2026-12-15",
+      ),
+      false,
+    );
+  }
+});
+
+it("saved task views accept legacy filters and validate new date filters", () => {
+  const legacy = {
+    collection: "all",
+    status: "all",
+    projectId: null,
+    priority: "all",
+    query: "",
+    records: "active",
+  };
+  assert.deepEqual(parseTaskViewFilters(legacy), legacy);
+  assert.deepEqual(
+    parseTaskViewFilters({
+      ...legacy,
+      dueDateFilter: { mode: "exact", date: "2026-12-15" },
+      plannedDateFilter: { mode: "overdue", date: null },
+    }),
+    {
+      ...legacy,
+      dueDateFilter: { mode: "exact", date: "2026-12-15" },
+      plannedDateFilter: { mode: "overdue", date: null },
+    },
+  );
+  assert.throws(
+    () =>
+      parseTaskViewFilters({
+        ...legacy,
+        dueDateFilter: { mode: "exact", date: null },
+      }),
+    /Escolha uma data/,
+  );
 });

@@ -1,7 +1,29 @@
-import type { Command, Project, Scope, Task, TaskPriority, WorkspaceState } from '@imperador/contracts';
+import type {
+  Command,
+  Project,
+  Scope,
+  Task,
+  TaskDateFilter,
+  TaskPriority,
+  WorkspaceState,
+} from '@imperador/contracts';
 
 export const priorityRank: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };
 export const isOpen = (t: Task) => t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt;
+
+export function taskMatchesDateFilters(
+  task: Task,
+  dueDateFilter: TaskDateFilter,
+  plannedDateFilter: TaskDateFilter,
+  today: string,
+): boolean {
+  const matches = (date: string | null, filter: TaskDateFilter) => {
+    if (filter.mode === 'all') return true;
+    if (filter.mode === 'overdue') return isOpen(task) && !!date && date < today;
+    return !!filter.date && date === filter.date;
+  };
+  return matches(task.dueDate, dueDateFilter) && matches(task.plannedDate, plannedDateFilter);
+}
 
 export function sortQueue(tasks: Task[]) {
   return [...tasks].sort((a, b) => {
