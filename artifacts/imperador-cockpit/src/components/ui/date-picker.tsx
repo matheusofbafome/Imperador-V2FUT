@@ -69,6 +69,26 @@ export function DatePicker({
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    let attempts = 0;
+    const focusWhenPositioned = () => {
+      const popover = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Selecionar data"]',
+      );
+      const firstButton = popover?.querySelector<HTMLElement>('button');
+      if (popover?.style.visibility === 'visible' && firstButton) {
+        firstButton.focus();
+        if (document.activeElement === firstButton || attempts >= 10) return;
+        attempts += 1;
+      }
+      frame = window.requestAnimationFrame(focusWhenPositioned);
+    };
+    frame = window.requestAnimationFrame(focusWhenPositioned);
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
   const selectedDate = useMemo(() => parseIsoLocalDate(value), [value]);
   const initialMonth = useMemo(() => selectedDate ?? new Date(), [selectedDate]);
   const [viewMonth, setViewMonth] = useState(initialMonth);

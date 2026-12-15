@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Clock, X } from 'lucide-react';
 import { FloatingPopover } from './floating-popover';
 import {
@@ -38,6 +38,26 @@ export function TimePicker({
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    let attempts = 0;
+    const focusWhenPositioned = () => {
+      const popover = document.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="Selecionar horário"]',
+      );
+      const firstButton = popover?.querySelector<HTMLElement>('button');
+      if (popover?.style.visibility === 'visible' && firstButton) {
+        firstButton.focus();
+        if (document.activeElement === firstButton || attempts >= 10) return;
+        attempts += 1;
+      }
+      frame = window.requestAnimationFrame(focusWhenPositioned);
+    };
+    frame = window.requestAnimationFrame(focusWhenPositioned);
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
 
   const [hh, mm] = /^\d{2}:\d{2}$/.test(value) ? value.split(':') : ['09', '00'];
 

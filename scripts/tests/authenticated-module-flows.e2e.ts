@@ -191,6 +191,63 @@ async function assertEscapeReturnsPickerFocus(
   );
 }
 
+async function tabToLocator(
+  page: any,
+  locator: any,
+  maxTabs: number,
+  description: string,
+) {
+  for (let index = 0; index <= maxTabs; index += 1) {
+    if (
+      await locator.evaluate(
+        (element: HTMLElement) => document.activeElement === element,
+      )
+    )
+      return;
+    await page.keyboard.press("Tab");
+  }
+  assert.fail(`Keyboard Tab could not reach ${description} within ${maxTabs} steps.`);
+}
+
+async function tabUntilActiveSelector(
+  page: any,
+  selector: string,
+  maxTabs: number,
+  description: string,
+) {
+  for (let index = 0; index <= maxTabs; index += 1) {
+    if (
+      await page.evaluate((target: string) =>
+        document.activeElement?.matches(target),
+      selector)
+    )
+      return;
+    await page.keyboard.press("Tab");
+  }
+  assert.fail(`Keyboard Tab could not reach ${description} within ${maxTabs} steps.`);
+}
+
+async function waitForLocatorFocus(page: any, locator: any, description: string) {
+  const element = await locator.elementHandle();
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    if (
+      await locator.evaluate(
+        (target: HTMLElement) => document.activeElement === target,
+      )
+    )
+      return;
+    await page.waitForTimeout(25);
+  }
+  const focusState = await page.evaluate(() => ({
+    tag: document.activeElement?.tagName,
+    label: document.activeElement?.getAttribute("aria-label"),
+    text: document.activeElement?.textContent?.trim(),
+  }));
+  assert.fail(
+    `The ${description} did not receive keyboard focus: ${JSON.stringify(focusState)}; target=${Boolean(element)}`,
+  );
+}
+
 async function openTestPage(page: any, route: string, heading: string) {
   await page.goto(`${baseUrl}${route}`);
   await page.getByRole("heading", { name: heading, exact: true }).waitFor();
@@ -247,6 +304,167 @@ async function testTaskFormPreservesCheckboxes(page: any) {
     "Selecionar horário",
     taskDialog,
   );
+
+  const plannedDate = taskDialog
+    .getByText("Data planejada", { exact: true })
+    .locator("..")
+    .locator('button[aria-haspopup="dialog"]');
+  await plannedDate.focus();
+  await page.keyboard.press("Enter");
+  const dateDialog = page.getByRole("dialog", { name: "Selecionar data" });
+  await dateDialog.waitFor();
+  const previousMonth = dateDialog.locator("button.rdp-button_previous");
+  check(
+    (await previousMonth.count()) === 1,
+    `Calendar previous-month navigation was not found: ${(await dateDialog.innerText()).slice(0, 500)}`,
+  );
+  const dateFocusState = await page.evaluate(() => ({
+    activeTag: document.activeElement?.tagName,
+    activeLabel: document.activeElement?.getAttribute("aria-label"),
+    activeText: document.activeElement?.textContent?.trim(),
+    activeTestId: document.activeElement?.getAttribute("data-testid"),
+  }));
+  check(
+    await previousMonth.evaluate(
+      (element: HTMLElement) => document.activeElement === element,
+    ),
+    `The date picker did not focus its first navigation control: ${JSON.stringify(dateFocusState)}`,
+  );
+  const monthCaption = dateDialog.locator(".rdp-caption_label");
+  const initialCalendarMonth = await monthCaption.innerText();
+  await page.keyboard.press("Enter");
+  const priorMonthCaption = await monthCaption.innerText();
+  check(
+    priorMonthCaption !== initialCalendarMonth,
+    `Enter did not navigate to the previous calendar month: ${initialCalendarMonth} -> ${priorMonthCaption}`,
+  );
+  const nextMonth = dateDialog.locator("button.rdp-button_next");
+  await tabToLocator(page, nextMonth, 4, "next-month navigation");
+  await page.keyboard.press("Enter");
+  const restoredMonthCaption = await monthCaption.innerText();
+  check(
+    restoredMonthCaption === initialCalendarMonth,
+    `Enter did not navigate to the next calendar month: ${initialCalendarMonth} -> ${restoredMonthCaption}`,
+  );
+  await tabUntilActiveSelector(
+    page,
+    '[data-slot="calendar"] button[data-day]',
+    4,
+    "a calendar date",
+  );
+  await page.keyboard.press("Enter");
+  await dateDialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedDate.elementHandle(),
+  );
+  check(
+    !((await plannedDate.innerText()).includes("dd/mm/aaaa")),
+    "Selecting a calendar date did not update the date field.",
+  );
+
+  await plannedDate.focus();
+  await page.keyboard.press("Enter");
+  await dateDialog.waitFor();
+  const todayAction = dateDialog.getByRole("button", { name: "Hoje", exact: true });
+  await tabToLocator(page, todayAction, 8, "the Today date action");
+  await page.keyboard.press("Enter");
+  await dateDialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedDate.elementHandle(),
+  );
+  check(
+    !((await plannedDate.innerText()).includes("dd/mm/aaaa")),
+    "The Today action did not update the date field.",
+  );
+
+  await plannedDate.focus();
+  await page.keyboard.press("Enter");
+  await dateDialog.waitFor();
+  const clearDateAction = dateDialog.getByRole("button", { name: "Limpar", exact: true });
+  await tabToLocator(page, clearDateAction, 10, "the clear-date action");
+  await page.keyboard.press("Enter");
+  await dateDialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedDate.elementHandle(),
+  );
+  check(
+    (await plannedDate.innerText()).includes("dd/mm/aaaa"),
+    "The clear-date action did not clear the field.",
+  );
+
+  const plannedTime = taskDialog
+    .getByText("Horário planejado", { exact: true })
+    .locator("..")
+    .locator('button[aria-haspopup="dialog"]');
+  await plannedTime.focus();
+  await page.keyboard.press("Enter");
+  const timeDialog = page.getByRole("dialog", { name: "Selecionar horário" });
+  await timeDialog.waitFor();
+  const firstTimePreset = timeDialog.getByRole("button", { name: "08:00", exact: true });
+  await waitForLocatorFocus(page, firstTimePreset, "time picker's first preset");
+  await tabToLocator(
+    page,
+    timeDialog.getByRole("button", { name: "14:00", exact: true }),
+    8,
+    "the 14:00 time preset",
+  );
+  await page.keyboard.press("Enter");
+  await timeDialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedTime.elementHandle(),
+  );
+  check(
+    (await plannedTime.innerText()).includes("14:00"),
+    "Selecting a time preset did not update the time field.",
+  );
+
+  await plannedTime.focus();
+  await page.keyboard.press("Enter");
+  await timeDialog.waitFor();
+  const fourteenHours = timeDialog.getByRole("button", { name: "14 horas", exact: true });
+  await tabToLocator(page, fourteenHours, 35, "the 14-hour option");
+  await page.keyboard.press("Enter");
+  check(
+    (await plannedTime.innerText()).includes("14:00"),
+    "Selecting an hour did not update the time field.",
+  );
+  const twentyFiveMinutes = timeDialog.getByRole("button", { name: "25 minutos", exact: true });
+  await tabToLocator(page, twentyFiveMinutes, 20, "the 25-minute option");
+  await page.keyboard.press("Enter");
+  await timeDialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedTime.elementHandle(),
+  );
+  check(
+    (await plannedTime.innerText()).includes("14:25"),
+    "Selecting minutes did not update the time field.",
+  );
+
+  await plannedTime.focus();
+  await page.keyboard.press("Tab");
+  const clearTimeButton = taskDialog.getByRole("button", {
+    name: "Limpar horário",
+    exact: true,
+  });
+  await clearTimeButton.evaluate((element: HTMLElement) => {
+    if (document.activeElement !== element)
+      throw new Error("Keyboard Tab did not reach the clear-time control.");
+  });
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    await plannedTime.elementHandle(),
+  );
+  check(
+    (await plannedTime.innerText()).includes("hh:mm"),
+    "Clearing the time did not update the field.",
+  );
+
   const validatedTaskTitle = "Tarefa E2E com caixas preservadas";
   await taskDialog.getByTestId("input-task-title").fill(validatedTaskTitle);
   const inboxCheckbox = taskDialog.getByRole("checkbox", {
