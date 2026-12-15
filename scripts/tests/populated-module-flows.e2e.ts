@@ -861,6 +861,94 @@ try {
   await acceptedActivityRow.getByText("Atena", { exact: true }).waitFor();
   await secondSessionContext.close();
 
+  // Outra conta autenticada deve receber conversa e atividade isoladas.
+  const invite = await desktop.evaluate(async () => {
+    const statusResponse = await fetch("/api/accounts/status", {
+      credentials: "include",
+    });
+    const status = await statusResponse.json();
+    if (!statusResponse.ok || !status.csrfToken) {
+      throw new Error("Could not read the first account's authenticated status.");
+    }
+    const response = await fetch("/api/accounts/invites", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRF-Token": status.csrfToken,
+      },
+      body: JSON.stringify({
+        label: "Atena isolation E2E",
+        expiresInDays: 1,
+      }),
+    });
+    const result = await response.json();
+    if (!response.ok || typeof result.code !== "string") {
+      throw new Error("Could not create the second account's invitation.");
+    }
+    return { code: result.code as string };
+  });
+  const otherAccountContext = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  });
+  const otherAccount = await otherAccountContext.newPage();
+  otherAccount.on("pageerror", (error: Error) => pageErrors.push(error.message));
+  await otherAccount.addInitScript(() => {
+    localStorage.setItem("imperador.scope", "pessoal");
+    localStorage.setItem("imperador.theme", "dark");
+  });
+  const otherAccountEmail = `populated-other-${randomUUID()}@imperador.local`;
+  await otherAccount.goto(baseUrl);
+  await otherAccount.getByRole("tab", { name: "Tenho um convite" }).click();
+  await otherAccount.getByTestId("input-register-invite").fill(invite.code);
+  await otherAccount
+    .getByTestId("input-register-name")
+    .fill("Outra conta de teste");
+  await otherAccount
+    .getByTestId("input-register-email")
+    .fill(otherAccountEmail);
+  await otherAccount
+    .getByTestId("input-register-password")
+    .fill(accountPassword);
+  await otherAccount.getByTestId("button-register-submit").click();
+  await otherAccount.getByTestId("link-nav-inicio").waitFor();
+
+  await openTestPage(otherAccount, "/atena", "Atena");
+  const otherAccountConversation = otherAccount.getByTestId("list-messages");
+  await otherAccountConversation
+    .getByText("Comece uma conversa", { exact: true })
+    .waitFor();
+  assert.equal(
+    await otherAccountConversation.getByText(acceptedTitle, { exact: true }).count(),
+    0,
+    "A different account read the first account's accepted Atena proposal.",
+  );
+  assert.equal(
+    await otherAccountConversation.getByText(dismissedTitle, { exact: true }).count(),
+    0,
+    "A different account read the first account's dismissed Atena proposal.",
+  );
+
+  await openTestPage(otherAccount, "/atividade", "Atividade");
+  await otherAccount.getByTestId("filter-source-atena").click();
+  await otherAccount.getByText("Sem atividade registrada").waitFor();
+  assert.equal(
+    await otherAccount.getByText(acceptedTitle, { exact: true }).count(),
+    0,
+    "A different account read the first account's accepted Atena activity.",
+  );
+  await otherAccountContext.close();
+
+  // A separação entre contas não deve alterar as decisões da conta original.
+  await openTestPage(desktop, "/atena", "Atena");
+  await desktop.getByTestId(`card-proposal-${acceptProposalId}`)
+    .getByText(/^Aceita /)
+    .waitFor();
+  await desktop.getByTestId(`card-proposal-${dismissProposalId}`)
+    .getByText("Descartada", { exact: true })
+    .waitFor();
+
+  await openTestPage(desktop, "/atividade", "Atividade");
   await desktop.getByTestId("filter-source-all").click();
   await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
   await checkNoOverflow(desktop, "Activity dark desktop");
