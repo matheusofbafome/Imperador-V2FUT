@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
 import type { Command, TreatmentQueue } from "@imperador/contracts";
+import { materialChanges, snapshotOf } from "@imperador/domain";
 import { createStore } from "../src/v1/store";
 
 const notes = { observation: "", blockers: "", decision: "Manter plano atual", evidence: "", nextStep: "", result: "" };
@@ -117,9 +118,11 @@ it("motor de necessidade de tratamento: sinais, continuidade, estudos e proteç�
     assert.equal((await run(treat, op)).receipt.replayed, true);
     assert.equal((await item(overdue)).decidedToday, true);
     assert.equal((await item(overdue)).task.status, "open", "tratar não conclui");
-    // Atraso real permanece no dia seguinte, mesmo já decidido.
+    // Atraso real permanece visível no contexto sem repetir a mesma cobrança diária.
     now.setTime(Date.parse("2026-12-11T12:00:00Z"));
-    assert.equal((await item(overdue)).pending, true);
+    assert.equal((await item(overdue)).pending, false);
+    assert.equal((await item(overdue)).need.category, "scheduled_review");
+    assert.match((await item(overdue)).need.reason, /mantido no contexto/);
 
     // Isolamento por âmbito.
     assert.equal((await queue("profissional")).totalOpen, 0);
@@ -151,7 +154,10 @@ it("estudos: ocorrências vinculadas por cronograma entram em grupo; futuras nã
     // Nenhuma ocorrência de estudo futura vira decisão; no máximo as de hoje/atrasadas com sinal real.
     for (const i of study) {
       if ((i.task.dueDate ?? "9999") > q.date) assert.equal(i.pending, false);
-      if (i.task.dueDate === q.date) assert.equal(i.pending, false, "prevista para hoje: executar, não tratar");
+      if (i.task.dueDate === q.date) {
+        assert.equal(i.pending, false, "prevista para hoje: executar, não tratar");
+        assert.equal(i.executionToday, false, "estudos permanecem no fluxo de estudos");
+      }
     }
     // Nada é concluído nem marcado como tratado automaticamente.
     assert.equal(q.treated, 0);
@@ -207,7 +213,22 @@ async function rig(startIso: string, timeZone = "UTC") {
     run({ type: "studyActivity.schedule", scope: "pessoal", subjectId, activityId, title: "x", kind: "lesson", date, time, minutes: 30 } as Command);
   const create = async (title: string, extra: Record<string, unknown> = {}) =>
     (await run({ type: "task.create", scope: "pessoal", projectId: null, title, ...extra } as Command)).receipt.entityId;
-  return { dir, now, store, run, queue, item, decide, curriculum, schedule, create, notes, close: async () => { await store.close(); await rm(dir, { recursive: true, force: true }); } };
+  const configure = async (id: string, patch: Record<string, unknown>) => {
+    const task = (await item(id)).task;
+    return run({
+      type: "task.configure",
+      scope: "pessoal",
+      taskId: id,
+      expectedVersion: task.version,
+      priority: task.priority,
+      dueDate: task.dueDate,
+      estimateMinutes: task.estimateMinutes,
+      parentTaskId: task.parentTaskId,
+      dependencyIds: task.dependencyIds,
+      ...patch,
+    } as Command);
+  };
+  return { dir, now, store, run, queue, item, decide, configure, curriculum, schedule, create, notes, close: async () => { await store.close(); await rm(dir, { recursive: true, force: true }); } };
 }
 
 it("estudo só por aula/matéria (sem cronograma): vínculo real, futura/hoje fora da revisão, vencida visível", async () => {
@@ -440,6 +461,140 @@ it("aceite: espera com prazo externo próximo continua pedindo revisão; espera 
     assert.equal((await r.item(ext)).need.code, "near_due");
     assert.equal((await r.item(ext)).pending, true);
     assert.equal((await r.item(plain)).pending, false);
+  } finally {
+    await r.close();
+  }
+});
+
+it("execução de hoje, categoria e sinais secundários ficam explícitos", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const planned = await r.create("Planejada para hoje", {
+      plannedDate: "2026-12-10",
+    });
+    const prerequisite = await r.create("Pré-requisito", {
+      dueDate: "2027-01-20",
+    });
+    const mixed = await r.create("Vencida e bloqueada", {
+      dueDate: "2026-12-08",
+      dependencyIds: [prerequisite],
+    });
+
+    const todayItem = await r.item(planned);
+    assert.equal(todayItem.executionToday, true);
+    assert.equal(todayItem.need.category, "execution_today");
+    assert.equal(todayItem.pending, false);
+    assert.equal(todayItem.task.status, "open");
+    assert.equal(todayItem.task.plannedDate, "2026-12-10");
+
+    const mixedItem = await r.item(mixed);
+    assert.equal(mixedItem.need.category, "decision");
+    assert.equal(mixedItem.need.code, "overdue");
+    assert.ok(
+      mixedItem.need.secondaryReasons.some((reason) =>
+        reason.includes("dependência"),
+      ),
+      "a decisão mantém o bloqueio como motivo secundário",
+    );
+  } finally {
+    await r.close();
+  }
+});
+
+it("prioridade é material, snapshot antigo continua compatível e adiar não altera a tarefa", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const future = await r.create("Prioridade revisável", {
+      dueDate: "2027-01-20",
+    });
+    await r.decide(future);
+    await r.configure(future, { priority: "urgent" });
+    const changed = await r.item(future);
+    assert.equal(changed.need.code, "changed");
+    assert.match(changed.need.reason, /prioridade/);
+    await r.decide(future);
+    assert.equal((await r.item(future)).pending, false);
+
+    const current = await r.item(future);
+    const legacySnapshot = snapshotOf({
+      task: current.task,
+      blockedBy: current.blockedBy,
+      followupNext: null,
+      executionIssue: false,
+    });
+    delete legacySnapshot.priority;
+    const legacyChange = materialChanges({
+      task: current.task,
+      lastDecision: {
+        date: "2026-12-10",
+        reviewedVersion: current.task.version,
+        reviewOn: null,
+        snapshot: legacySnapshot,
+      },
+      blockedBy: current.blockedBy,
+      followupNext: null,
+      studyLinked: false,
+      executionIssue: false,
+    });
+    assert.deepEqual(legacyChange.fields, [], "snapshots antigos não ganham mudança retroativa");
+
+    const overdue = await r.create("Vencida para adiar", {
+      dueDate: "2026-12-08",
+    });
+    await r.decide(overdue, { deferredUntil: "2026-12-14" });
+    const held = await r.item(overdue);
+    assert.equal(held.deferred, true);
+    assert.equal(held.need.category, "deferred");
+    assert.equal(held.pending, false);
+    assert.equal(held.deferredUntil, "2026-12-14");
+    assert.equal(held.task.status, "open");
+    assert.equal(held.task.dueDate, "2026-12-08");
+
+    r.now.setTime(Date.parse("2026-12-13T12:00:00Z"));
+    assert.equal((await r.item(overdue)).pending, false);
+    r.now.setTime(Date.parse("2026-12-14T12:00:00Z"));
+    const dueToReturn = await r.item(overdue);
+    assert.equal(dueToReturn.need.code, "deferred");
+    assert.equal(dueToReturn.pending, true);
+    await assert.rejects(
+      r.decide(overdue, { deferredUntil: "2026-12-14" }),
+      /posterior/,
+    );
+  } finally {
+    await r.close();
+  }
+});
+
+it("prazo externo crítico interrompe adiamento no momento adequado", async () => {
+  const r = await rig("2026-12-10T12:00:00Z");
+  try {
+    const id = await r.create("Obrigação externa", {
+      dueDate: "2026-12-12",
+    });
+    let task = (await r.item(id)).task;
+    await r.run({
+      type: "task.details",
+      scope: "pessoal",
+      taskId: id,
+      expectedVersion: task.version,
+      dueKind: "external",
+      dueSource: "Órgão sintético",
+      dueTime: null,
+      plannedDate: null,
+      plannedTime: null,
+      planningFlexible: false,
+      restDayException: "",
+    } as Command);
+    await r.decide(id, { deferredUntil: "2026-12-20" });
+    r.now.setTime(Date.parse("2026-12-11T12:00:00Z"));
+    const critical = await r.item(id);
+    assert.equal(critical.deferred, false);
+    assert.equal(critical.pending, true);
+    assert.equal(critical.need.code, "near_due");
+    assert.equal(critical.deferredUntil, "2026-12-20");
+    task = critical.task;
+    assert.equal(task.status, "open");
+    assert.equal(task.dueDate, "2026-12-12");
   } finally {
     await r.close();
   }

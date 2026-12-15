@@ -28,6 +28,7 @@ function fromRow(r: Row): TaskTreatment {
   return {
     ...(notes as unknown as TaskTreatment),
     reviewOn: typeof notes.reviewOn === "string" ? notes.reviewOn : "",
+    deferredUntil: typeof notes.deferredUntil === "string" ? notes.deferredUntil : "",
     id: r.id as string,
     taskId: r.task_id as string,
     scope: r.scope as Scope,
@@ -123,6 +124,7 @@ export async function readTreatmentQueue(
         date: String(r.date),
         reviewedVersion: Number(r.reviewed_version),
         reviewOn: ((r.notes as Row)?.reviewOn as string) || null,
+        deferredUntil: ((r.notes as Row)?.deferredUntil as string) || null,
         snapshot: ((r.notes as Row)?.snap as TreatmentSnapshot) ?? null,
       },
     ]),
@@ -139,6 +141,12 @@ export async function readTreatmentQueue(
       reasons: ev.reasons,
       changedSinceReview: ev.changedSinceReview,
       need: ev.need,
+      executionToday:
+        !ctx.studyGroup.has(task.id) &&
+        task.status !== "waiting" &&
+        task.plannedDate === date,
+      deferred: ev.need.category === "deferred",
+      deferredUntil: last.get(task.id)?.deferredUntil ?? null,
       decidedToday,
       pending: ev.need.decide && !decidedToday,
       lastDecisionDate: last.get(task.id)?.date ?? null,
@@ -148,6 +156,7 @@ export async function readTreatmentQueue(
   const priority = { urgent: 4, high: 3, normal: 2, low: 1, none: 0 };
   const score = (x: (typeof items)[number]) =>
     (x.pending ? 5000 : 0) +
+    (x.executionToday ? 300 : 0) +
     (x.task.dueDate && x.task.dueDate < date ? 1000 : x.task.dueDate === date ? 500 : 0) +
     priority[x.task.priority] * 50 +
     (x.blockedBy.length ? 20 : 0) +
@@ -193,9 +202,17 @@ export async function readTreatmentQueue(
     pending,
     remaining: pending,
     context: items.length - pending - treated,
+    executionToday: items.filter((i) => i.executionToday).length,
+    deferred: items.filter((i) => i.deferred).length,
+    waiting: items.filter((i) => i.need.category === "waiting_return").length,
+    scheduled: items.filter((i) => i.need.category === "scheduled_review").length,
     skipped: items.filter((i) => i.pending && i.treatment?.status === "skipped").length,
     coverage: treated + pending ? Math.round((treated * 100) / (treated + pending)) : 100,
-    resumeTaskId: drafts[0]?.task.id ?? items.find((i) => i.pending)?.task.id ?? null,
+    resumeTaskId:
+      drafts[0]?.task.id ??
+      items.find((i) => i.pending)?.task.id ??
+      items.find((i) => i.executionToday)?.task.id ??
+      null,
     groups: [...groups.values()].sort((a, b) => b.pending - a.pending || a.name.localeCompare(b.name)),
     nearDueDays: TREATMENT_NEAR_DUE_DAYS,
     periodicDays: TREATMENT_PERIODIC_DAYS,
@@ -271,6 +288,8 @@ export async function executeTreatment(
     );
   if (c.notes.reviewOn && c.notes.reviewOn < date)
     throw new DomainError("VALIDATION_ERROR", "A data para rever não pode ser anterior ao dia do tratamento.");
+  if (c.status === "treated" && c.notes.deferredUntil && c.notes.deferredUntil <= date)
+    throw new DomainError("VALIDATION_ERROR", "A data para adiar precisa ser posterior ao dia do tratamento.");
   const all = await readTasks(tx, owner, c.scope);
   const ctx = await loadNeedContext(tx, owner, c.scope, [task]);
   const snap = snapshotOf(inputOf(task, new Map(all.map((t) => [t.id, t])), ctx, null));

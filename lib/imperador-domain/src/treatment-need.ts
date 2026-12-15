@@ -1,5 +1,6 @@
 import type {
   Task,
+  TreatmentCategory,
   TreatmentNeed,
   TreatmentNeedCode,
   TreatmentSnapshot,
@@ -14,6 +15,7 @@ export interface TreatmentLastDecision {
   date: string;
   reviewedVersion: number;
   reviewOn: string | null;
+  deferredUntil?: string | null;
   snapshot: TreatmentSnapshot | null;
 }
 export interface TreatmentNeedInput {
@@ -42,6 +44,7 @@ export function snapshotOf(i: Pick<TreatmentNeedInput, "task" | "blockedBy" | "f
     followupId: t.followupId,
     followupNext: i.followupNext,
     issue: i.executionIssue,
+    priority: t.priority,
   };
 }
 const fieldLabels: Array<[keyof TreatmentSnapshot, string]> = [
@@ -54,6 +57,7 @@ const fieldLabels: Array<[keyof TreatmentSnapshot, string]> = [
   ["followupId", "acompanhamento"],
   ["followupNext", "próxima checagem"],
   ["issue", "execução de estudo"],
+  ["priority", "prioridade"],
 ];
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -65,7 +69,15 @@ export function materialChanges(i: TreatmentNeedInput): { fields: string[]; prec
     return { fields: last.reviewedVersion !== i.task.version ? ["alteração sem detalhe"] : [], precise: false };
   const now = snapshotOf(i);
   return {
-    fields: fieldLabels.filter(([k]) => !same(now[k], last.snapshot![k])).map(([, l]) => l),
+    fields: fieldLabels
+      .filter(([k]) => {
+        // Snapshots anteriores não guardavam prioridade. Não transforme essa ausência
+        // retroativa em uma mudança para todos os tratamentos já registrados.
+        if (k === "priority" && !Object.prototype.hasOwnProperty.call(last.snapshot, k))
+          return false;
+        return !same(now[k], last.snapshot![k]);
+      })
+      .map(([, l]) => l),
     precise: true,
   };
 }
@@ -79,18 +91,39 @@ export function evaluateTreatmentNeed(
   const signals: Array<[TreatmentNeedCode, string]> = [];
   const reviewHold = !!dec?.reviewOn && dec.reviewOn > today;
   const external = t.dueKind === "external";
-  if (t.dueDate && t.dueDate < today)
+  const change = materialChanges(i);
+  const dueWasReviewed = !!dec && !!t.dueDate && dec.date >= t.dueDate;
+  const planWasReviewed = !!dec && !!t.plannedDate && dec.date >= t.plannedDate;
+  const externalCritical =
+    external &&
+    !!t.dueDate &&
+    t.dueDate <= addCivilDays(today, TREATMENT_NEAR_DUE_DAYS);
+  if (
+    t.dueDate &&
+    t.dueDate < today &&
+    (external || !dueWasReviewed || change.fields.includes("prazo"))
+  )
     signals.push(["overdue", `${external ? "Prazo externo vencido" : "Prazo vencido"} em ${br(t.dueDate)}`]);
   if (t.dueDate === today && (!i.studyLinked || external))
     signals.push(["due_today", external ? "Prazo externo hoje" : "Prazo hoje"]);
-  if (t.plannedDate && t.plannedDate < today && t.status !== "waiting")
+  if (
+    t.plannedDate &&
+    t.plannedDate < today &&
+    t.status !== "waiting" &&
+    (!planWasReviewed || change.fields.includes("planejamento"))
+  )
     signals.push(["lost_plan", `Planejamento perdido (${br(t.plannedDate)})`]);
   const knownBlock = new Set(dec?.snapshot?.blocked ?? []);
   if (i.blockedBy.some((id) => !knownBlock.has(id)))
     signals.push(["blocked", `${i.blockedBy.length} dependência(s) pendente(s)`]);
-  if (i.executionIssue) signals.push(["study_issue", "Sessão de estudo aguardando recuperação"]);
+  if (i.executionIssue && !dec?.snapshot?.issue)
+    signals.push(["study_issue", "Sessão de estudo aguardando recuperação"]);
   if (t.status === "waiting") {
-    if (i.followupNext && i.followupNext <= today)
+    if (
+      i.followupNext &&
+      i.followupNext <= today &&
+      (!dec || dec.date < i.followupNext || change.fields.includes("próxima checagem"))
+    )
       signals.push(["wait_check", `Checagem de espera vencida (${br(i.followupNext)})`]);
     else if (!i.followupNext && !dec)
       signals.push(["wait_undefined", "Espera sem checagem definida"]);
@@ -98,7 +131,6 @@ export function evaluateTreatmentNeed(
   if (t.status === "inbox" && !dec) signals.push(["inbox", "Entrada sem organização"]);
   if (t.status === "open" && !t.dueDate && !t.plannedDate && !dec)
     signals.push(["no_due", "Sem prazo nem planejamento: organizar"]);
-  const change = materialChanges(i);
   if (change.fields.length)
     signals.push([
       change.precise ? "changed" : "changed_unknown",
@@ -113,9 +145,15 @@ export function evaluateTreatmentNeed(
     t.dueDate <= addCivilDays(today, TREATMENT_NEAR_DUE_DAYS) &&
     (!reviewHold || external) &&
     (t.status !== "waiting" || external) &&
-    (!dec || dec.date < addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS))
+    (external || !dec || dec.date < addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS))
   )
     signals.push(["near_due", `Prazo em até ${TREATMENT_NEAR_DUE_DAYS} dias (${br(t.dueDate)})`]);
+  const deferredUntil = dec?.deferredUntil ?? null;
+  const deferActive = !!deferredUntil && deferredUntil > today;
+  const deferExpired = !!deferredUntil && deferredUntil <= today;
+  const deferHolding = deferActive && !externalCritical && change.fields.length === 0;
+  if (deferExpired)
+    signals.push(["deferred", `Adiamento chegou à data de revisão (${br(deferredUntil)})`]);
   const periodicOn = dec ? (dec.reviewOn ?? addCivilDays(dec.date, TREATMENT_PERIODIC_DAYS)) : null;
   // Estudo organizado não tem revisão periódica automática; só volta na data escolhida em "Rever em".
   if (dec && t.status !== "waiting" && periodicOn && periodicOn <= today && (!i.studyLinked || dec.reviewOn))
@@ -123,9 +161,14 @@ export function evaluateTreatmentNeed(
       dec.reviewOn ? "scheduled" : "periodic",
       dec.reviewOn ? `Revisão agendada para ${br(dec.reviewOn)}` : `Revisão periódica (${TREATMENT_PERIODIC_DAYS} dias)`,
     ]);
-  const decide = signals.length > 0;
+  const activeSignals = deferHolding ? [] : signals;
+  const decide = activeSignals.length > 0;
+  const executionToday =
+    !i.studyLinked && t.status !== "waiting" && t.plannedDate === today;
   const nextReviewDate = decide
     ? null
+    : deferHolding
+      ? deferredUntil
     : t.status === "waiting"
       ? i.followupNext
       : dec
@@ -133,23 +176,45 @@ export function evaluateTreatmentNeed(
         : t.dueDate && (!i.studyLinked || t.dueKind === "external") && t.dueDate > today
           ? addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS)
           : null;
-  const context = i.studyLinked
-    ? "Estudo programado; execute pelo fluxo de estudos"
-    : t.status === "waiting"
-      ? `Aguardando${i.followupNext ? `; próxima checagem ${br(i.followupNext)}` : ""}`
-      : dec
-        ? `Decidida em ${br(dec.date)}; próxima revisão ${nextReviewDate ? br(nextReviewDate) : "por mudança"}`
-        : t.dueDate
-          ? `Futura e organizada (prazo ${br(t.dueDate)})`
-          : "Organizada; sem exceção";
+  const context = deferHolding
+    ? `Revisão adiada até ${br(deferredUntil!)}; os dados da tarefa permanecem intactos`
+    : i.studyLinked
+      ? "Estudo programado; execute pelo fluxo de estudos"
+      : executionToday
+        ? "Planejada para hoje; execute pelo fluxo da tarefa"
+        : t.status === "waiting"
+          ? `Aguardando${i.followupNext ? `; próxima checagem ${br(i.followupNext)}` : ""}`
+          : t.dueDate && t.dueDate < today
+            ? `Prazo vencido em ${br(t.dueDate)}; já revisado e mantido no contexto`
+          : t.plannedDate && t.plannedDate < today
+              ? `Planejada para ${br(t.plannedDate)}; já revisada e mantida no contexto`
+              : dec
+                ? `Decidida em ${br(dec.date)}; próxima revisão ${nextReviewDate ? br(nextReviewDate) : "por mudança"}`
+                : t.dueDate
+                  ? `Futura e organizada (prazo ${br(t.dueDate)})`
+                  : "Organizada; sem exceção";
+  const category: TreatmentCategory = decide
+    ? "decision"
+    : deferHolding
+      ? "deferred"
+      : executionToday
+        ? "execution_today"
+        : t.status === "waiting"
+          ? "waiting_return"
+          : nextReviewDate
+            ? "scheduled_review"
+            : "context";
+  const primary = activeSignals[0]?.[1] ?? context;
   return {
     need: {
       decide,
-      code: signals[0]?.[0] ?? null,
-      reason: decide ? signals[0]![1] : context,
+      category,
+      code: activeSignals[0]?.[0] ?? null,
+      reason: primary,
+      secondaryReasons: activeSignals.slice(1).map((s) => s[1]),
       nextReviewDate,
     },
     changedSinceReview: change.fields.length > 0,
-    reasons: decide ? signals.map((s) => s[1]) : [context],
+    reasons: decide ? activeSignals.map((s) => s[1]) : [context],
   };
 }

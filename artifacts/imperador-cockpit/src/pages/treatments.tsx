@@ -88,7 +88,13 @@ import {
   parseDate,
 } from "@/lib/v1-api";
 
-type QueueFilter = "decide" | "context" | "all" | "decided";
+type QueueFilter =
+  | "execution"
+  | "decide"
+  | "returns"
+  | "context"
+  | "all"
+  | "decided";
 type WorkspaceTab = "decision" | "pending" | "adjust" | "history";
 
 const inFilter = (i: TreatmentQueueItem, f: QueueFilter) =>
@@ -96,6 +102,12 @@ const inFilter = (i: TreatmentQueueItem, f: QueueFilter) =>
     ? true
     : f === "decided"
       ? i.decidedToday
+      : f === "execution"
+        ? i.executionToday
+        : f === "returns"
+          ? i.deferred ||
+            i.need.category === "waiting_return" ||
+            i.need.category === "scheduled_review"
       : f === "context"
         ? !i.pending && !i.decidedToday
         : i.pending;
@@ -116,6 +128,7 @@ const blank: TreatmentNotes = {
   nextStep: "",
   result: "",
   reviewOn: "",
+  deferredUntil: "",
 };
 
 const notesOf = (t: TaskTreatment | null): TreatmentNotes =>
@@ -261,18 +274,38 @@ export default function Treatments() {
     const wanted = new URLSearchParams(search).get("id");
     const id = wanted ?? q.data.resumeTaskId;
     const initial = q.data.items.find((i) => i.task.id === id);
-    if (initial && (wanted || inFilter(initial, filter))) select(initial);
-  }, [q.data, search, selected]);
+    if (initial && (wanted || inFilter(initial, filter))) {
+      select(initial);
+      return;
+    }
+    if (!wanted && !q.data.pending) {
+      const execution = q.data.items.find((i) => i.executionToday);
+      if (execution) {
+        setFilter("execution");
+        select(execution);
+      }
+    }
+  }, [q.data, search, selected, filter]);
 
   const list = (q.data?.items ?? []).filter((i) => inFilter(i, filter));
 
   const currentIdx = list.findIndex((i) => i.task.id === selected);
   const filterLabel = {
+    execution: "Execução hoje",
     decide: "Decisões",
+    returns: "Retornos",
     context: "Contexto",
     all: "Todas",
     decided: "Decididas hoje",
   }[filter];
+  const categoryLabel = {
+    decision: "A decidir",
+    execution_today: "Executar hoje",
+    waiting_return: "Aguardando retorno",
+    deferred: "Adiada",
+    scheduled_review: "Revisão agendada",
+    context: "Contexto",
+  } as const;
 
   useEffect(() => {
     if (currentIdx >= 0) setPage(Math.floor(currentIdx / 20));
@@ -400,6 +433,8 @@ export default function Treatments() {
     setSavingTreatment(true);
     try {
       setError("");
+      const savedNotes = { ...notes, ...override };
+      const deferring = status === "treated" && Boolean(savedNotes.deferredUntil);
       const result = await run(
         {
           type: "treatment.save",
@@ -409,11 +444,13 @@ export default function Treatments() {
           expectedVersion: base.version,
           taskVersion: base.taskVersion,
           status,
-          notes: { ...notes, ...override },
+          notes: savedNotes,
           confirmed: status === "treated" && confirmed,
         },
-        status === "treated"
-          ? "Tratamento concluído; o estado da tarefa foi preservado."
+        deferring
+          ? `Revisão adiada até ${fmtDate(savedNotes.deferredUntil!)}; tarefa preservada.`
+          : status === "treated"
+          ? "Decisão registrada; o estado da tarefa foi preservado."
           : status === "skipped"
             ? "Pulo registrado. A tarefa continua pendente de revisão."
             : "Rascunho salvo para retomar.",
@@ -880,15 +917,17 @@ export default function Treatments() {
     (i.task.studySubjectId ? "Estudos" : "Tarefa avulsa");
 
   const reviewLabel = (i: TreatmentQueueItem) =>
-    i.decidedToday
-      ? "Decidida hoje"
-      : i.pending
+    i.pending
         ? i.treatment?.status === "skipped"
           ? "Pulada"
           : i.treatment?.status === "draft"
             ? "Rascunho"
             : "A decidir"
-        : "Em contexto";
+        : i.deferred
+          ? `Adiada até ${i.deferredUntil ? fmtDate(i.deferredUntil) : "retorno"}`
+          : i.decidedToday
+            ? "Decidida hoje"
+            : categoryLabel[i.need.category];
 
   const pendingRequiredChecklist = checklist.filter(
     (c) => c.required && !c.done,
@@ -1031,32 +1070,42 @@ export default function Treatments() {
               </dl>
 
               <div
-                className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-0.5"
+                className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-border bg-muted/40 p-1"
                 role="group"
                 aria-label="Filtrar fila"
               >
                 {(
                   [
-                    ["decide", "Decisões"],
-                    ["context", "Contexto"],
-                    ["all", "Todas"],
-                    ["decided", "Decididas"],
+                    ["execution", "Hoje", q.data!.executionToday],
+                    ["decide", "Decisões", q.data!.pending],
+                    [
+                      "returns",
+                      "Retornos",
+                      q.data!.deferred + q.data!.waiting + q.data!.scheduled,
+                    ],
+                    ["context", "Contexto", q.data!.context],
+                    ["all", "Todas", q.data!.totalOpen],
+                    ["decided", "Decididas", q.data!.treated],
                   ] as const
-                ).map(([value, label]) => (
+                ).map(([value, label, count]) => (
                   <Button
                     type="button"
                     key={value}
                     variant={filter === value ? "secondary" : "ghost"}
                     size="sm"
                     className={cn(
-                      "h-7 px-2.5 text-xs",
+                      "h-8 px-2.5 text-xs",
                       filter === value && "bg-card text-foreground shadow-xs",
                     )}
                     data-active={filter === value}
+                    data-testid={`filter-treatment-${value}`}
                     aria-pressed={filter === value}
                     onClick={() => changeFilter(value)}
                   >
                     {label}
+                    <span className="ml-1 font-mono text-label tabular-nums text-muted-foreground">
+                      {count}
+                    </span>
                   </Button>
                 ))}
               </div>
@@ -1185,15 +1234,30 @@ export default function Treatments() {
                       </ToneBadge>
                       <ToneBadge
                         tone={
-                          item.decidedToday
-                            ? "mint"
-                            : item.pending
-                              ? "gold"
+                          item.pending
+                            ? "gold"
+                            : item.deferred || item.decidedToday
+                              ? "mint"
                               : "sky"
                         }
                       >
                         {reviewLabel(item)}
                       </ToneBadge>
+                      <ToneBadge
+                        tone={
+                          item.need.category === "decision"
+                            ? "gold"
+                            : item.need.category === "deferred"
+                              ? "gold"
+                              : "sky"
+                        }
+                      >
+                        {categoryLabel[item.need.category]}
+                      </ToneBadge>
+                      {item.executionToday &&
+                        item.need.category !== "execution_today" && (
+                          <ToneBadge tone="mint">Executar hoje</ToneBadge>
+                        )}
                       {task.studySubjectId && (
                         <ToneBadge tone="violet">Estudos</ToneBadge>
                       )}
@@ -1314,9 +1378,13 @@ export default function Treatments() {
 
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     <strong className="text-foreground/90">
-                      {item.pending || item.decidedToday
-                        ? "Motivo da revisão:"
-                        : "Contexto:"}
+                      {item.pending
+                        ? "Motivo principal:"
+                        : item.executionToday
+                          ? "Execução:"
+                          : item.deferred
+                            ? "Retorno:"
+                            : "Contexto:"}
                     </strong>{" "}
                     {item.need.reason}
                     {item.lastDecisionDate
@@ -1327,9 +1395,20 @@ export default function Treatments() {
                     !item.need.reason.includes(
                       fmtDate(item.need.nextReviewDate),
                     )
-                      ? ` · próxima revisão ${fmtDate(item.need.nextReviewDate)}`
+                      ? ` · ${item.deferred ? "adiada até" : "próxima revisão"} ${fmtDate(item.need.nextReviewDate)}`
                       : ""}
                   </p>
+                  {item.need.secondaryReasons.length > 0 && (
+                    <ul
+                      className="grid gap-1 pl-4 text-xs leading-relaxed text-muted-foreground"
+                      aria-label="Outros motivos ativos"
+                      data-testid="treatment-secondary-reasons"
+                    >
+                      {item.need.secondaryReasons.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  )}
 
                   {task.waitingReason && (
                     <div className="rounded-lg border border-chart-3/30 bg-chart-3/10 px-3.5 py-2 text-xs text-foreground">
@@ -1705,11 +1784,8 @@ export default function Treatments() {
                             onChange={setConfirmed}
                             label="Revisei a situação atual desta tarefa."
                           />
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-label uppercase tracking-label text-muted-foreground">
-                              Rever em
-                            </span>
-                            <div className="w-[172px]">
+                          <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 sm:max-w-xl">
+                            <Field label="Rever em">
                               <DatePicker
                                 value={notes.reviewOn ?? ""}
                                 onChange={(v) =>
@@ -1717,7 +1793,16 @@ export default function Treatments() {
                                 }
                                 placeholder="Automático"
                               />
-                            </div>
+                            </Field>
+                            <Field label="Adiar revisão até">
+                              <DatePicker
+                                value={notes.deferredUntil ?? ""}
+                                onChange={(v) =>
+                                  setNotes({ ...notes, deferredUntil: v })
+                                }
+                                placeholder="Escolha uma data"
+                              />
+                            </Field>
                           </div>
                         </div>
 
@@ -1731,9 +1816,12 @@ export default function Treatments() {
                               onClick={() =>
                                 void save(
                                   "treated",
-                                  notes.decision.trim()
-                                    ? {}
-                                    : { decision: "Manter plano atual" },
+                                  {
+                                    deferredUntil: "",
+                                    ...(notes.decision.trim()
+                                      ? {}
+                                      : { decision: "Manter plano atual" }),
+                                  },
                                 )
                               }
                               aria-describedby={
@@ -1748,6 +1836,35 @@ export default function Treatments() {
                               notes.decision !== "Manter plano atual"
                                 ? "Registrar decisão e avançar"
                                 : "Manter plano e avançar"}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-9"
+                              disabled={
+                                pending ||
+                                stale ||
+                                !confirmed ||
+                                !notes.deferredUntil ||
+                                notes.deferredUntil <= q.data!.date
+                              }
+                              onClick={() =>
+                                void save("treated", {
+                                  deferredUntil: notes.deferredUntil,
+                                  reviewOn: "",
+                                  decision:
+                                    notes.decision.trim() ||
+                                    `Adiar até ${fmtDate(notes.deferredUntil)}`,
+                                })
+                              }
+                              aria-describedby={
+                                !confirmed ? "treatment-confirm-hint" : undefined
+                              }
+                              data-testid="button-treatment-defer"
+                            >
+                              <Hourglass className="h-3.5 w-3.5" />
+                              Adiar revisão
                             </Button>
                             <Button
                               type="button"
@@ -1784,9 +1901,11 @@ export default function Treatments() {
                         </div>
 
                         <p className="text-label text-muted-foreground">
-                          Registrar não conclui a tarefa. Sem data manual, ela
-                          retorna em {q.data!.periodicDays} dias ou quando o
-                          prazo entrar em {q.data!.nearDueDays} dias.
+                          Registrar não conclui nem altera a tarefa. Sem data
+                          manual, a revisão retorna em {q.data!.periodicDays} dias
+                          ou quando o prazo entrar em {q.data!.nearDueDays} dias.
+                          &nbsp;Adiamentos não escondem prazos externos críticos
+                          nem mudanças materiais.
                         </p>
                       </div>
                     </CardContent>
@@ -2226,9 +2345,11 @@ export default function Treatments() {
                               >
                                 <div className="font-mono text-xs font-semibold tabular-nums text-foreground">
                                   {fmtDate(h.date)} ·{" "}
-                                  {h.status === "treated"
-                                    ? "Tratada"
-                                    : h.status === "skipped"
+                                  {h.deferredUntil
+                                    ? `Adiada até ${fmtDate(h.deferredUntil)}`
+                                    : h.status === "treated"
+                                      ? "Decisão registrada"
+                                      : h.status === "skipped"
                                       ? "Pulada"
                                       : "Rascunho"}
                                 </div>
@@ -2431,10 +2552,16 @@ export default function Treatments() {
                               {i.task.title}
                             </span>
                             <span className="block text-xs text-muted-foreground">
-                              {projectName(i)} · {statusLabel[i.task.status]}
+                              {projectName(i)} · {statusLabel[i.task.status]} ·{" "}
+                              {categoryLabel[i.need.category]}
+                              {i.executionToday &&
+                                i.need.category !== "execution_today" &&
+                                " · executar hoje"}
                             </span>
                             <span className="block text-label leading-relaxed text-muted-foreground">
                               {i.need.reason}
+                              {i.need.secondaryReasons.length > 0 &&
+                                ` · +${i.need.secondaryReasons.length} motivo(s)`}
                             </span>
                           </span>
                           <ArrowRight
