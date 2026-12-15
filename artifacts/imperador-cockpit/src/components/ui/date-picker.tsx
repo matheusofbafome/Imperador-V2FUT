@@ -4,7 +4,11 @@ import { ptBR } from 'date-fns/locale';
 import { Calendar as SystemCalendar } from '@workspace/imperador-design-system/components/ui/calendar';
 import { MonthPicker as SystemMonthPicker } from '@workspace/imperador-design-system/components/ui/month-picker';
 import { FloatingPopover } from './floating-popover';
-import { formatLocalDateAsIso, parseIsoLocalDate } from './date-picker-date';
+import {
+  formatLocalDateAsIso,
+  isValidIsoYearMonth,
+  parseIsoLocalDate,
+} from './date-picker-date';
 import {
   fieldCls,
   leadIconCls,
@@ -26,9 +30,9 @@ function formatBrDate(iso: string) {
 }
 
 function formatBrMonth(ym: string) {
-  if (!/^\d{4}-\d{2}$/.test(ym)) return '';
+  if (!isValidIsoYearMonth(ym)) return '';
   const [y, m] = ym.split('-');
-  return `${MONTHS_SHORT[Number(m) - 1] ?? m}/${y}`;
+  return `${MONTHS_SHORT[Number(m) - 1]}/${y}`;
 }
 
 function todayIso() {

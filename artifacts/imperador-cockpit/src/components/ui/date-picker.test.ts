@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { formatLocalDateAsIso, parseIsoLocalDate } from './date-picker-date';
+import {
+  formatLocalDateAsIso,
+  isValidIsoYearMonth,
+  parseIsoLocalDate,
+} from './date-picker-date';
+
+it('accepts only strict YYYY-MM values with months 01 through 12', () => {
+  for (const value of ['2026-01', '2026-12']) {
+    assert.equal(isValidIsoYearMonth(value), true, value);
+  }
+
+  for (const value of [
+    '',
+    '2026-2',
+    '26-02',
+    '2026/02',
+    '2026-02-01',
+    '2026-00',
+    '2026-13',
+    '2026-99',
+  ]) {
+    assert.equal(isValidIsoYearMonth(value), false, value);
+  }
+});
 
 it('parses valid ISO dates as local calendar dates', () => {
   const date = parseIsoLocalDate('2026-12-14');
