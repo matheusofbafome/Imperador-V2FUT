@@ -130,6 +130,75 @@ function extractReferences(html) {
   return [...new Set(references)];
 }
 
+function extractStylesheetReferences(html) {
+  const references = [];
+  const tagPattern = /<([a-z][\w:-]*)\b([^>]*)>/gi;
+  let match;
+
+  while ((match = tagPattern.exec(html)) !== null) {
+    if (match[1].toLowerCase() !== "link") continue;
+    const attributes = parseAttributes(match[2]);
+    const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
+    const href = attributes.get("href");
+    if (rel.includes("stylesheet") && href && isLocalResource(href)) {
+      references.push(href);
+    }
+  }
+
+  return [...new Set(references)];
+}
+
+function removeCssComments(css) {
+  let result = "";
+  let quote;
+  let escaped = false;
+
+  for (let index = 0; index < css.length; index += 1) {
+    const character = css[index];
+    const next = css[index + 1];
+
+    if (quote) {
+      result += character;
+      if (escaped) escaped = false;
+      else if (character === "\\") escaped = true;
+      else if (character === quote) quote = undefined;
+      continue;
+    }
+
+    if (character === '"' || character === "'") {
+      quote = character;
+      result += character;
+      continue;
+    }
+
+    if (character === "/" && next === "*") {
+      const commentEnd = css.indexOf("*/", index + 2);
+      if (commentEnd === -1) break;
+      result += " ";
+      index = commentEnd + 1;
+      continue;
+    }
+
+    result += character;
+  }
+
+  return result;
+}
+
+function extractCssReferences(css) {
+  const references = [];
+  const urlPattern = /url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi;
+  const uncommentedCss = removeCssComments(css);
+  let match;
+
+  while ((match = urlPattern.exec(uncommentedCss)) !== null) {
+    const value = (match[2] ?? match[3] ?? "").trim();
+    if (isLocalResource(value)) references.push(value);
+  }
+
+  return [...new Set(references)];
+}
+
 function resolveReference(reference, pageDirectory) {
   const withoutQueryOrFragment = reference.split(/[?#]/, 1)[0];
   let decoded;
@@ -192,8 +261,9 @@ try {
   const html = await readFile(indexPath, "utf8");
   const pageDirectory = path.posix.dirname(indexRelativePath);
   const missing = [];
+  const localHtmlReferences = extractReferences(html);
 
-  for (const reference of extractReferences(html)) {
+  for (const reference of localHtmlReferences) {
     const resolved = resolveReference(reference, pageDirectory);
     const resourcePath = path.join(temporaryDirectory, ...resolved.split("/"));
     try {
@@ -207,14 +277,50 @@ try {
     }
   }
 
+  let cssReferenceCount = 0;
+  for (const reference of extractStylesheetReferences(html)) {
+    const stylesheetPath = resolveReference(reference, pageDirectory);
+    const absoluteStylesheetPath = path.join(
+      temporaryDirectory,
+      ...stylesheetPath.split("/"),
+    );
+    let css;
+    try {
+      css = await readFile(absoluteStylesheetPath, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT" || error.code === "EISDIR") continue;
+      throw error;
+    }
+
+    const stylesheetDirectory = path.posix.dirname(stylesheetPath);
+    const cssReferences = extractCssReferences(css);
+    cssReferenceCount += cssReferences.length;
+    for (const cssReference of cssReferences) {
+      const referenceDirectory = cssReference.startsWith("/")
+        ? pageDirectory
+        : stylesheetDirectory;
+      const resolved = resolveReference(cssReference, referenceDirectory);
+      const resourcePath = path.join(temporaryDirectory, ...resolved.split("/"));
+      try {
+        await readFile(resourcePath);
+      } catch (error) {
+        if (error.code === "ENOENT" || error.code === "EISDIR") {
+          missing.push(`${cssReference} in ${reference} (expected ${resolved})`);
+        } else {
+          throw error;
+        }
+      }
+    }
+  }
+
   if (missing.length > 0) {
     throw new Error(
-      `missing local resources referenced by index.html:\n  ${missing.join("\n  ")}`,
+      `missing local resources referenced by index.html or linked CSS:\n  ${missing.join("\n  ")}`,
     );
   }
 
   console.log(
-    `V1.1 archive is valid: ${indexRelativePath} and all ${extractReferences(html).length} local references are present.`,
+    `V1.1 archive is valid: ${indexRelativePath}, all ${localHtmlReferences.length} local HTML references, and all ${cssReferenceCount} local CSS references are present.`,
   );
 } catch (error) {
   console.error(`V1.1 archive integrity check failed: ${error.message}`);
