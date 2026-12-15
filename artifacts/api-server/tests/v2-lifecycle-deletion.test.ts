@@ -483,6 +483,128 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("registra contagens e tabelas realmente removidas numa purga seletiva em cascata", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto para purga seletiva",
+      });
+      const dependentTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Tarefa dependente do projeto",
+      });
+      const unrelatedTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa fora da seleção",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto para purga seletiva",
+      });
+      const unrelatedState = await f.store.getState(f.store.owner.id, "pessoal");
+      const unrelatedVersion = unrelatedState.tasks.find(
+        (task) => task.id === unrelatedTask.receipt.entityId,
+      )!.version;
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: unrelatedTask.receipt.entityId,
+        expectedVersion: unrelatedVersion,
+      });
+
+      const beforeCounts = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          projects: (
+            await tx.query<{ count: number }>(
+              "SELECT count(*)::integer AS count FROM projects WHERE id=$1",
+              [project.receipt.entityId],
+            )
+          ).rows[0].count,
+          tasks: (
+            await tx.query<{ count: number }>(
+              "SELECT count(*)::integer AS count FROM tasks WHERE id=$1",
+              [dependentTask.receipt.entityId],
+            )
+          ).rows[0].count,
+        }),
+      );
+      assert.deepEqual(beforeCounts, { projects: 1, tasks: 1 });
+
+      const preview = await f.previewPurge([
+        { table: "projects", id: project.receipt.entityId },
+      ]);
+      assert.deepEqual(preview.items, [
+        {
+          table: "tasks",
+          id: dependentTask.receipt.entityId,
+          title: "Tarefa dependente do projeto",
+        },
+      ]);
+      const result = await f.run({
+        type: "portability.purgeAll",
+        scope: "pessoal",
+        confirm: "ESVAZIAR_LIXEIRA",
+        items: [{ table: "projects", id: project.receipt.entityId }],
+        previewToken: preview.previewToken,
+      });
+      assert.equal(result.event.type, "portability.purged_all");
+
+      const afterCounts = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          projects: (
+            await tx.query<{ count: number }>(
+              "SELECT count(*)::integer AS count FROM projects WHERE id=$1",
+              [project.receipt.entityId],
+            )
+          ).rows[0].count,
+          tasks: (
+            await tx.query<{ count: number }>(
+              "SELECT count(*)::integer AS count FROM tasks WHERE id=$1",
+              [dependentTask.receipt.entityId],
+            )
+          ).rows[0].count,
+        }),
+      );
+      assert.deepEqual(afterCounts, { projects: 0, tasks: 0 });
+
+      const audit = await f.store.getMutationAudit(f.store.owner.id, "pessoal", 0, 100);
+      const purgeAudit = audit.items.find(
+        (item) => item.operationId === result.receipt.operationId,
+      );
+      assert.ok(purgeAudit);
+      assert.equal(purgeAudit.eventType, "portability.purged_all");
+      assert.equal(purgeAudit.outcome, "succeeded");
+      const afterField = (field: string) =>
+        purgeAudit.changedFields.find((changed) => changed.field === field)?.after;
+      assert.equal(afterField("purgedCount"), 1);
+      assert.equal(afterField("removedRows"), beforeCounts.projects + beforeCounts.tasks);
+      assert.deepEqual(afterField("tables"), ["projects", "tasks"]);
+
+      const remainingTrash = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.ok(
+        remainingTrash.items.some(
+          (item) => item.table === "tasks" && item.id === unrelatedTask.receipt.entityId,
+        ),
+        "a purga seletiva não deve remover itens fora da seleção",
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
   it("rejeita a confirmação quando a cascata muda desde a prévia", async () => {
     const f = await fixture();
     try {

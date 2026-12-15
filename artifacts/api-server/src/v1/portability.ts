@@ -1108,6 +1108,7 @@ async function hardDeleteRow(
   table: PortableTable,
   row: Row,
   visited: Set<string>,
+  removedTables = new Set<string>(),
 ): Promise<number> {
   const key = `${table.name}:${rowKey(table, row)}`;
   if (visited.has(key)) return 0;
@@ -1173,7 +1174,14 @@ async function hardDeleteRow(
           pkValues,
         );
       } else {
-        removed += await hardDeleteRow(tx, schema, childTable, child, visited);
+        removed += await hardDeleteRow(
+          tx,
+          schema,
+          childTable,
+          child,
+          visited,
+          removedTables,
+        );
       }
     }
   }
@@ -1186,7 +1194,9 @@ async function hardDeleteRow(
     `DELETE FROM ${qi(table.name)} WHERE ${pkWhere}`,
     pkValues,
   );
-  return removed + (del.affectedRows ?? 1);
+  const deletedRows = del.affectedRows ?? 1;
+  if (deletedRows > 0) removedTables.add(table.name);
+  return removed + deletedRows;
 }
 
 export async function executePortability(
@@ -1280,7 +1290,7 @@ export async function executePortability(
     const visited = new Set<string>();
     let purgedCount = 0;
     let removedRows = 0;
-    const purgedTables = new Set<string>();
+    const removedTables = new Set<string>();
     for (const { table, row } of targets) {
       const key = `${table.name}:${rowKey(table, row)}`;
       if (visited.has(key)) continue;
@@ -1291,9 +1301,15 @@ export async function executePortability(
         )
       ).rows[0]?.row;
       if (!stillThere) continue;
-      removedRows += await hardDeleteRow(tx, schema, table, stillThere, visited);
+      removedRows += await hardDeleteRow(
+        tx,
+        schema,
+        table,
+        stillThere,
+        visited,
+        removedTables,
+      );
       purgedCount += 1;
-      purgedTables.add(table.name);
     }
     await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
     await tx.query("SET CONSTRAINTS ALL DEFERRED");
@@ -1306,7 +1322,7 @@ export async function executePortability(
         scope: command.scope,
         purgedCount,
         removedRows,
-        tables: [...purgedTables].sort(),
+        tables: [...removedTables].sort(),
       },
     };
   }
