@@ -662,6 +662,95 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("restaura projeto e dependentes na Lixeira se a purga individual falhar na cascata", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto cuja purga individual falhará",
+      });
+      const firstTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Primeira dependente da purga individual",
+      });
+      const secondTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Segunda dependente da purga individual",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto cuja purga individual falhará",
+      });
+
+      const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
+      const trashedProject = trashBefore.items.find(
+        (item) => item.table === "projects" && item.id === project.receipt.entityId,
+      );
+      assert.ok(trashedProject);
+      assert.ok(
+        trashBefore.items.some((item) => item.table === "tasks" && item.id === firstTask.receipt.entityId),
+      );
+      assert.ok(
+        trashBefore.items.some((item) => item.table === "tasks" && item.id === secondTask.receipt.entityId),
+      );
+
+      // hardDeleteRow removes dependent tasks before it deletes their project.
+      // Fail at the project delete so the individual purge transaction restores them.
+      await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => {
+          await tx.exec(`
+            CREATE FUNCTION fail_individual_project_purge() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+              RAISE EXCEPTION 'simulated individual project purge failure';
+            END;
+            $$;
+            CREATE TRIGGER fail_individual_project_purge
+            BEFORE DELETE ON projects
+            FOR EACH ROW
+            EXECUTE FUNCTION fail_individual_project_purge();
+          `);
+        },
+      );
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purge",
+            scope: "pessoal",
+            table: "projects",
+            id: project.receipt.entityId,
+            expectedVersion: trashedProject.version,
+          }),
+        /simulated individual project purge failure/,
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(trashAfter.total, trashBefore.total);
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "projects" && item.id === project.receipt.entityId),
+      );
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "tasks" && item.id === firstTask.receipt.entityId),
+      );
+      assert.ok(
+        trashAfter.items.some((item) => item.table === "tasks" && item.id === secondTask.receipt.entityId),
+      );
+    } finally {
+      await f.close();
+    }
+  });
+
   it("serve a prévia de purga seletiva somente para sessão do proprietário", async () => {
     const f = await fixture();
     const server = createServer();
