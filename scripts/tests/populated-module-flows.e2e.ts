@@ -279,12 +279,12 @@ try {
     localStorage.setItem("imperador.scope", "pessoal");
     localStorage.setItem("imperador.theme", "dark");
   });
+  const accountEmail = `populated-e2e-${randomUUID()}@imperador.local`;
+  const accountPassword = "senha-temporaria-e2e";
   await desktop.goto(baseUrl);
   await desktop.getByTestId("input-register-name").fill("Conta de teste descartável");
-  await desktop.getByTestId("input-register-email").fill(
-    `populated-e2e-${randomUUID()}@imperador.local`,
-  );
-  await desktop.getByTestId("input-register-password").fill("senha-temporaria-e2e");
+  await desktop.getByTestId("input-register-email").fill(accountEmail);
+  await desktop.getByTestId("input-register-password").fill(accountPassword);
   await desktop.getByTestId("button-register-submit").click();
   await desktop.getByTestId("link-nav-inicio").waitFor();
 
@@ -477,6 +477,14 @@ try {
   await desktop.getByText("Descartada", { exact: true }).last().waitFor();
   await checkNoOverflow(desktop, "Atena desktop");
 
+  // As decisões da Atena devem continuar visíveis após uma navegação completa.
+  await desktop.reload();
+  await desktop.getByRole("heading", { name: "Atena", exact: true }).waitFor();
+  const reloadedAcceptedCard = desktop.getByTestId(`card-proposal-${acceptProposalId}`);
+  await reloadedAcceptedCard.getByText(/^Aceita /).waitFor();
+  const reloadedDismissedCard = desktop.getByTestId(`card-proposal-${dismissProposalId}`);
+  await reloadedDismissedCard.getByText("Descartada", { exact: true }).waitFor();
+
   // Atividade: os comandos do usuário e o aceite da Atena ficam filtráveis por origem.
   await openTestPage(desktop, "/atividade", "Atividade");
   await desktop.getByRole("button", { name: "Revisão e metas" }).click();
@@ -489,6 +497,31 @@ try {
   await desktop.getByText(data.projectName, { exact: true }).waitFor();
   await desktop.getByTestId("filter-source-dot").click();
   await desktop.getByText("Sem atividade registrada").waitFor();
+
+  // Uma nova sessão autenticada da mesma conta deve ler o mesmo registro com origem Atena.
+  const secondSessionContext = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  });
+  const secondSession = await secondSessionContext.newPage();
+  secondSession.on("pageerror", (error: Error) => pageErrors.push(error.message));
+  await secondSession.addInitScript(() => {
+    localStorage.setItem("imperador.scope", "pessoal");
+    localStorage.setItem("imperador.theme", "dark");
+  });
+  await secondSession.goto(baseUrl);
+  await secondSession.getByTestId("input-login-email").fill(accountEmail);
+  await secondSession.getByTestId("input-login-password").fill(accountPassword);
+  await secondSession.getByTestId("button-login-submit").click();
+  await secondSession.getByTestId("link-nav-inicio").waitFor();
+  await openTestPage(secondSession, "/atividade", "Atividade");
+  await secondSession.getByTestId("filter-source-atena").click();
+  const acceptedActivityRow = secondSession
+    .locator('[data-testid^="row-activity-"]')
+    .filter({ hasText: acceptedTitle });
+  await acceptedActivityRow.waitFor();
+  await acceptedActivityRow.getByText("Atena", { exact: true }).waitFor();
+  await secondSessionContext.close();
+
   await desktop.getByTestId("filter-source-all").click();
   await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
   await checkNoOverflow(desktop, "Activity dark desktop");
