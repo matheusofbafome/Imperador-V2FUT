@@ -34,6 +34,16 @@ async function unusedPort() {
 }
 
 async function sendCommand(page, command) {
+  const result = await sendCommandResponse(page, command);
+  assert.equal(
+    result.status < 300,
+    true,
+    `Command ${command.type} failed: ${JSON.stringify(result.body)}`,
+  );
+  return result.body.receipt.entityId;
+}
+
+async function sendCommandResponse(page, command) {
   const csrfToken = await page.evaluate(async () => {
     const response = await fetch("/api/session");
     return (await response.json()).csrfToken;
@@ -53,12 +63,7 @@ async function sendCommand(page, command) {
     },
     { requestCommand: command, token: csrfToken },
   );
-  assert.equal(
-    result.status < 300,
-    true,
-    `Command ${command.type} failed: ${JSON.stringify(result.body)}`,
-  );
-  return result.body.receipt.entityId;
+  return result;
 }
 
 async function getState(page) {
@@ -103,6 +108,7 @@ async function createFixture(page, label) {
     [3, "selector", "open"],
     [4, "drag-cancel", "waiting"],
     [5, "escape-cancel", "in_progress"],
+    [6, "stale-version", "open"],
   ]) {
     const plannedDate = `2027-02-${String(firstPlannedDay + index).padStart(2, "0")}`;
     const taskId = await sendCommand(page, {
@@ -277,6 +283,95 @@ try {
         .getByTestId(`stage-task-${taskId}`)
         .waitFor();
     };
+
+    const staleTask = fixture.tasks.find((task) => task.method === "stale-version");
+    const staleVersion = (await snapshotFor(staleTask.id)).version;
+    const updatedDueDate = name === "desktop" ? "2027-03-02" : "2027-03-12";
+    const updatedPlannedDate = name === "desktop" ? "2027-03-05" : "2027-03-15";
+    const updatedDueLabel = name === "desktop" ? "Prazo 02 de mar" : "Prazo 12 de mar";
+    let currentState = await getState(page);
+    let currentTask = currentState.tasks.find((item) => item.id === staleTask.id);
+    await sendCommand(page, {
+      type: "task.state",
+      scope: "pessoal",
+      taskId: staleTask.id,
+      expectedVersion: currentTask.version,
+      status: "in_progress",
+      waitingReason: "",
+    });
+    currentState = await getState(page);
+    currentTask = currentState.tasks.find((item) => item.id === staleTask.id);
+    await sendCommand(page, {
+      type: "task.configure",
+      scope: "pessoal",
+      taskId: staleTask.id,
+      expectedVersion: currentTask.version,
+      priority: currentTask.priority,
+      dueDate: updatedDueDate,
+      estimateMinutes: currentTask.estimateMinutes,
+      parentTaskId: currentTask.parentTaskId,
+      dependencyIds: currentTask.dependencyIds,
+    });
+    currentState = await getState(page);
+    currentTask = currentState.tasks.find((item) => item.id === staleTask.id);
+    await sendCommand(page, {
+      type: "task.details",
+      scope: "pessoal",
+      taskId: staleTask.id,
+      expectedVersion: currentTask.version,
+      dueKind: "target",
+      dueSource: "",
+      dueTime: "17:15",
+      plannedDate: updatedPlannedDate,
+      plannedTime: "11:30",
+      planningFlexible: false,
+      restDayException: "",
+    });
+
+    const staleSelector = page.getByRole("button", {
+      name: `Mover Tarefa stale-version ${name} para etapa`,
+    });
+    await activate(staleSelector);
+    const staleMoveResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/commands") &&
+        response.request().method() === "POST" &&
+        response.status() === 409,
+    );
+    await activate(page.getByRole("option", { name: "Etapa seguinte", exact: true }));
+    const staleMoveResponse = await staleMoveResponsePromise;
+    const staleMoveBody = await staleMoveResponse.json();
+    assert.equal(
+      staleMoveBody.code,
+      "VERSION_CONFLICT",
+      "The server must reject a stage move based on an outdated task version.",
+    );
+    await page
+      .getByText("Este registro mudou. Consulte a versão atual antes de alterar.", {
+        exact: true,
+      })
+      .waitFor();
+    await waitInStage(staleTask.id, fixture.stageOne);
+    await page
+      .getByTestId(`stage-column-${fixture.stageTwo}`)
+      .getByTestId(`stage-task-${staleTask.id}`)
+      .waitFor({ state: "detached" });
+    await page
+      .getByTestId(`stage-task-${staleTask.id}`)
+      .getByText("Em andamento", { exact: true })
+      .waitFor();
+    await page
+      .getByTestId(`stage-task-${staleTask.id}`)
+      .getByText(updatedDueLabel, { exact: true })
+      .waitFor();
+    const afterStaleMove = await snapshotFor(staleTask.id);
+    assert.equal(afterStaleMove.version, staleVersion + 3);
+    assert.equal(afterStaleMove.stageId, fixture.stageOne);
+    assert.equal(afterStaleMove.status, "in_progress");
+    assert.equal(afterStaleMove.dueDate, updatedDueDate);
+    assert.equal(afterStaleMove.dueTime, "17:15");
+    assert.equal(afterStaleMove.plannedDate, updatedPlannedDate);
+    assert.equal(afterStaleMove.plannedTime, "11:30");
 
     if (runAllMoves) {
       await page.getByTestId("view-kanban").click();

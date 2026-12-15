@@ -234,6 +234,9 @@ function Inner({
         if ((e as { status?: number })?.status === 423 || (e as { status?: number })?.status === 401) {
           void qc.invalidateQueries({ queryKey: ['account-status'] });
         }
+        if ((e as { code?: string })?.code === 'VERSION_CONFLICT') {
+          await qc.invalidateQueries({ queryKey: ['v1'] });
+        }
         options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
