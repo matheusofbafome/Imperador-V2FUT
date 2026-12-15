@@ -751,6 +751,171 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("preserva tarefa, subtarefa e dependência na Lixeira se a purga individual falhar", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto com relações na Lixeira",
+      });
+      const parent = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Tarefa principal da purga",
+      });
+      const child = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        parentTaskId: parent.receipt.entityId,
+        title: "Subtarefa da purga",
+      });
+      const dependent = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        dependencyIds: [parent.receipt.entityId],
+        title: "Tarefa dependente da purga",
+      });
+
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto com relações na Lixeira",
+      });
+
+      const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
+      const trashedParent = trashBefore.items.find(
+        (item) => item.table === "tasks" && item.id === parent.receipt.entityId,
+      );
+      assert.ok(trashedParent);
+      for (const id of [
+        project.receipt.entityId,
+        child.receipt.entityId,
+        dependent.receipt.entityId,
+      ])
+        assert.ok(
+          trashBefore.items.some(
+            (item) =>
+              (item.table === "projects" || item.table === "tasks") &&
+              item.id === id,
+          ),
+          `Registro relacionado ${id} deve estar na Lixeira antes da purga`,
+        );
+
+      const relationsBefore = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          task: (
+            await tx.query<{ parent_task_id: string | null }>(
+              "SELECT parent_task_id FROM tasks WHERE id=$1",
+              [child.receipt.entityId],
+            )
+          ).rows[0],
+          dependency: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE task_id=$1 AND depends_on_id=$2",
+              [dependent.receipt.entityId, parent.receipt.entityId],
+            )
+          ).rows[0],
+        }),
+      );
+      assert.equal(relationsBefore.task?.parent_task_id, parent.receipt.entityId);
+      assert.deepEqual(relationsBefore.dependency, {
+        task_id: dependent.receipt.entityId,
+        depends_on_id: parent.receipt.entityId,
+      });
+
+      // The root-task trigger verifies the child and dependency were already
+      // removed inside this transaction before raising the simulated failure.
+      await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => {
+          await tx.exec(`
+            CREATE FUNCTION fail_related_task_purge() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+              IF OLD.id = '${parent.receipt.entityId}'::uuid THEN
+                IF EXISTS (SELECT 1 FROM tasks WHERE id='${child.receipt.entityId}'::uuid) THEN
+                  RAISE EXCEPTION 'task cascade did not remove child before parent';
+                END IF;
+                IF EXISTS (
+                  SELECT 1 FROM task_dependencies
+                  WHERE task_id='${dependent.receipt.entityId}'::uuid
+                    AND depends_on_id='${parent.receipt.entityId}'::uuid
+                ) THEN
+                  RAISE EXCEPTION 'task cascade did not remove dependency before parent';
+                END IF;
+                RAISE EXCEPTION 'simulated individual task purge failure';
+              END IF;
+              RETURN OLD;
+            END;
+            $$;
+            CREATE TRIGGER fail_related_task_purge
+            BEFORE DELETE ON tasks
+            FOR EACH ROW
+            EXECUTE FUNCTION fail_related_task_purge();
+          `);
+        },
+      );
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purge",
+            scope: "pessoal",
+            table: "tasks",
+            id: parent.receipt.entityId,
+            expectedVersion: trashedParent.version,
+          }),
+        /simulated individual task purge failure/,
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(trashAfter.total, trashBefore.total);
+      for (const [table, id] of [
+        ["projects", project.receipt.entityId],
+        ["tasks", parent.receipt.entityId],
+        ["tasks", child.receipt.entityId],
+        ["tasks", dependent.receipt.entityId],
+      ])
+        assert.ok(
+          trashAfter.items.some(
+            (item) => item.table === table && item.id === id,
+          ),
+          `Registro relacionado ${id} deve continuar na Lixeira após a falha`,
+        );
+
+      const relationsAfter = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          task: (
+            await tx.query<{ parent_task_id: string | null }>(
+              "SELECT parent_task_id FROM tasks WHERE id=$1",
+              [child.receipt.entityId],
+            )
+          ).rows[0],
+          dependency: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE task_id=$1 AND depends_on_id=$2",
+              [dependent.receipt.entityId, parent.receipt.entityId],
+            )
+          ).rows[0],
+        }),
+      );
+      assert.deepEqual(relationsAfter, relationsBefore);
+    } finally {
+      await f.close();
+    }
+  });
+
   it("serve a prévia de purga seletiva somente para sessão do proprietário", async () => {
     const f = await fixture();
     const server = createServer();
