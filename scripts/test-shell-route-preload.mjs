@@ -56,6 +56,7 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
+  let noticesImportAttempts = 0;
 
   await page.route("**/api/**", (route) =>
     route.fulfill({
@@ -64,6 +65,18 @@ try {
       body: JSON.stringify({}),
     }),
   );
+  await page.route("**/src/pages/notices.tsx", async (route) => {
+    noticesImportAttempts += 1;
+    if (noticesImportAttempts === 1) {
+      await route.fulfill({
+        status: 503,
+        contentType: "text/javascript",
+        body: "throw new Error('Simulated preload import failure');",
+      });
+      return;
+    }
+    await route.continue();
+  });
   await page.route("**/api/accounts/status", (route) =>
     route.fulfill({ status: 404, body: "" }),
   );
@@ -80,6 +93,12 @@ try {
   );
   await page.goto(origin);
   await page.getByTestId("link-nav-projetos").waitFor();
+  await page.evaluate(() => {
+    window.__routePreloadUnhandledRejections = [];
+    window.addEventListener("unhandledrejection", (event) => {
+      window.__routePreloadUnhandledRejections.push(String(event.reason));
+    });
+  });
 
   const requestForRoute = (route) =>
     page.waitForRequest(
@@ -127,9 +146,49 @@ try {
     "the menu link should activate after the pointerdown preload",
   );
 
+  const noticesLink = page.getByTestId("link-nav-avisos");
+  const failedNoticesPreload = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/src/pages/notices.tsx" &&
+      response.status() === 503,
+    { timeout: 5000 },
+  );
+  await noticesLink.dispatchEvent("pointerdown", {
+    pointerType: "touch",
+    button: 0,
+  });
+  await failedNoticesPreload;
+  assert.equal(
+    noticesImportAttempts,
+    1,
+    "the first notices import should fail during preloading",
+  );
+
+  await noticesLink.click();
+  await page.waitForURL(`${origin}/avisos`);
+  await page.waitForFunction(
+    () =>
+      Boolean(
+        document.querySelector('[data-testid="text-page-title"]') ||
+          document.querySelector('[data-testid="status-error-boundary"]'),
+      ),
+    { timeout: 10_000 },
+  );
+  const preloadRejections =
+    await page.evaluate(() => window.__routePreloadUnhandledRejections);
+  assert.deepEqual(
+    preloadRejections,
+    [],
+    "a failed optional preload should not create an unhandled rejection",
+  );
+  assert.ok(
+    noticesImportAttempts >= 1,
+    "the navigation click should still attempt to load the route",
+  );
+
   await context.close();
   console.log(
-    "Shell route preload verified for pointerdown, hover, and focus; pointerdown precedes link activation.",
+    "Shell route preload verified for pointerdown, hover, focus, and recovery after a failed optional import.",
   );
 } finally {
   await browser?.close();
