@@ -170,7 +170,8 @@ function Inner({
   const [scope, setScopeRaw] = useState<Scope>(() =>
     localStorage.getItem('imperador.scope') === 'pessoal' ? 'pessoal' : 'profissional',
   );
-  const [pending, setPending] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const pending = pendingCount > 0;
 
   const setScope = useCallback((s: Scope) => {
     setScopeRaw(s);
@@ -224,7 +225,7 @@ function Inner({
 
   const run = useCallback(
     async (command: Command, receipt?: string, options?: RunOptions) => {
-      setPending(true);
+      setPendingCount((count) => count + 1);
       try {
         const result = await postCommand(session.csrfToken, command);
         await qc.invalidateQueries({ queryKey: ['v1'] });
@@ -241,7 +242,7 @@ function Inner({
         toast(messageOf(e), 'error');
         return null;
       } finally {
-        setPending(false);
+        setPendingCount((count) => Math.max(0, count - 1));
       }
     },
     [qc, session.csrfToken, toast],
@@ -249,7 +250,7 @@ function Inner({
 
   const post = useCallback(
     async <T,>(url: string, body?: unknown, receipt?: string, options?: RunOptions) => {
-      setPending(true);
+      setPendingCount((count) => count + 1);
       try {
         const r = await postJson<T>(session.csrfToken, url, body);
         await qc.invalidateQueries({ queryKey: ['v1'] });
@@ -263,7 +264,7 @@ function Inner({
         toast(messageOf(e), 'error');
         return null;
       } finally {
-        setPending(false);
+        setPendingCount((count) => Math.max(0, count - 1));
       }
     },
     [qc, session.csrfToken, toast],

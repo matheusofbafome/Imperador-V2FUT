@@ -492,11 +492,12 @@ export function Shell({ children }: { children: ReactNode }) {
                         onPointerDown={() => preloadRoute(path)}
                         onMouseEnter={() => preloadRoute(path)}
                         onFocus={() => preloadRoute(path)}
+                        aria-label={label}
                         aria-current={active ? 'page' : undefined}
                         data-active={active}
                         data-testid={`link-nav-${path.replace('/', '') || 'inicio'}`}
                         className={cn(
-                          'group relative flex min-h-[36px] items-center rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                          'group relative flex min-h-10 items-center rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
                           collapsed
                             ? 'mx-auto w-10 justify-center px-0'
                             : 'gap-2.5 px-2.5',

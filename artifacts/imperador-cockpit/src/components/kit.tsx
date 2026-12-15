@@ -95,7 +95,7 @@ export function ToneBadge({
     <Badge
       variant="outline"
       className={cn(
-        'h-5 rounded-md px-2 font-mono text-[10px] font-medium uppercase tracking-[0.06em] whitespace-nowrap',
+        'h-5 rounded-md px-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] whitespace-nowrap',
         toneBadgeClasses[tone] ?? toneBadgeClasses.neutral,
         className,
       )}
@@ -331,7 +331,7 @@ export function Modal({
         <DialogHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-border px-5 py-4 text-left">
           <div className="min-w-0 flex-1">
             {kicker ? (
-              <div className="mb-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+              <div className="mb-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                 {kicker}
               </div>
             ) : null}
@@ -374,7 +374,7 @@ export function Field({
 }) {
   return (
     <label className="grid content-start gap-1.5">
-      <span className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+      <span className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
         {label}
       </span>
       {children}
@@ -400,7 +400,7 @@ export function Stat({
   return (
     <div className="flex h-full min-h-[118px] flex-col justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
           {label}
         </span>
         <span

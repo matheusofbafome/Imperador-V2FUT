@@ -93,6 +93,23 @@ try {
   );
   await page.goto(origin);
   await page.getByTestId("link-nav-projetos").waitFor();
+  const projectsLink = page.getByTestId("link-nav-projetos");
+  assert.equal(
+    await projectsLink.getAttribute("aria-label"),
+    "Projetos",
+    "navigation links should retain an accessible name",
+  );
+  await page.getByTestId("button-toggle-sidebar").click();
+  assert.ok(
+    await projectsLink.evaluate((link) => link.getBoundingClientRect().height >= 40),
+    "collapsed navigation targets should remain at least 40px tall",
+  );
+  assert.equal(
+    await projectsLink.getAttribute("aria-label"),
+    "Projetos",
+    "collapsed navigation links should keep their accessible name",
+  );
+  await page.getByTestId("button-toggle-sidebar").click();
   await page.evaluate(() => {
     window.__routePreloadUnhandledRejections = [];
     window.addEventListener("unhandledrejection", (event) => {
@@ -107,7 +124,6 @@ try {
       { timeout: 5000 },
     );
 
-  const projectsLink = page.getByTestId("link-nav-projetos");
   const projectsPreload = requestForRoute("projects");
   await projectsLink.dispatchEvent("pointerdown", {
     pointerType: "touch",
