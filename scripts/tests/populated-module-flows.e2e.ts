@@ -826,12 +826,27 @@ try {
 
   // Atividade: os comandos do usuário e o aceite da Atena ficam filtráveis por origem.
   await openTestPage(desktop, "/atividade", "Atividade");
+  await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
+  const dismissedActivityRow = desktop
+    .locator('[data-testid^="row-activity-"]')
+    .filter({ hasText: dismissedTitle });
+  check(
+    (await dismissedActivityRow.count()) === 0,
+    "The dismissed Atena proposal appeared in Activity across all sources.",
+  );
   await desktop.getByRole("button", { name: "Revisão e metas" }).click();
   await desktop.getByRole("heading", { name: "Revisão semanal e metas" }).waitFor();
   await exerciseVisibleCheckboxes(desktop, "Revisão semanal desktop", "keyboard");
   await openTestPage(desktop, "/atividade", "Atividade");
   await desktop.getByTestId("filter-source-atena").click();
   await desktop.getByText(acceptedTitle, { exact: true }).waitFor();
+  check(
+    (await desktop
+      .locator('[data-testid^="row-activity-"]')
+      .filter({ hasText: dismissedTitle })
+      .count()) === 0,
+    "The dismissed Atena proposal appeared in Activity filtered to Atena.",
+  );
   await desktop.getByTestId("filter-source-user").click();
   await desktop.getByText(data.projectName, { exact: true }).waitFor();
   await desktop.getByTestId("filter-source-dot").click();
