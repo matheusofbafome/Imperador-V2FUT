@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
 import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
 import { createStore } from "../../artifacts/api-server/src/v1/store";
+import type { FinanceCashflow } from "../../lib/imperador-contracts/src/finance";
 import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
@@ -155,6 +156,34 @@ async function assertKeyboardCashflowTooltip(page: any, accountName: string) {
   assert.ok(text.includes(accountName), `Keyboard tooltip omitted ${accountName}.`);
   assert.ok(text.includes("Entradas"), "Keyboard tooltip omitted Entradas.");
   assert.ok(text.includes("Saídas"), "Keyboard tooltip omitted Saídas.");
+}
+
+async function assertCashflowHasNoNonzeroBars(page: any, accountName: string) {
+  const chart = page.getByTestId("finance-cashflow-chart");
+  await chart.getByText(accountName, { exact: true }).waitFor();
+  await page.waitForFunction(() =>
+    Array.from(
+      document.querySelectorAll(
+        '[data-testid="finance-cashflow-chart"] .recharts-rectangle',
+      ),
+    ).every((bar) => {
+      const box = bar.getBoundingClientRect();
+      return box.width <= 0 || box.height <= 0;
+    }),
+  );
+  const nonzeroBars = await chart
+    .locator(".recharts-rectangle")
+    .evaluateAll((bars: SVGRectElement[]) =>
+      bars.filter((bar) => {
+        const box = bar.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      }).length,
+    );
+  assert.equal(
+    nonzeroBars,
+    0,
+    `${accountName} showed a chart bar for a transfer-only balance.`,
+  );
 }
 
 async function cashflowAxisTicks(page: any): Promise<string[]> {
@@ -745,6 +774,53 @@ try {
   await desktop.getByTestId("button-submit-finance").click();
   await waitForDialogClose(desktop, "Income settlement");
 
+  const initialCashflow = (await store.queryFinance(store.owner.id, "pessoal", {
+    view: "cashflow",
+    currency: "BRL",
+  })) as FinanceCashflow;
+  const transferSource = await store.execute(store.owner.id, {
+    command: {
+      type: "financeAccount.create",
+      scope: "pessoal",
+      name: "Transferência E2E origem",
+      institution: "Teste descartável",
+      nickname: "",
+      kind: "checking",
+      currency: "BRL",
+      openingCents: 0,
+      openingDate: initialCashflow.today,
+    },
+    operationId: randomUUID(),
+  });
+  const transferDestination = await store.execute(store.owner.id, {
+    command: {
+      type: "financeAccount.create",
+      scope: "pessoal",
+      name: "Transferência E2E destino",
+      institution: "Teste descartável",
+      nickname: "",
+      kind: "checking",
+      currency: "BRL",
+      openingCents: 0,
+      openingDate: initialCashflow.today,
+    },
+    operationId: randomUUID(),
+  });
+  await store.execute(store.owner.id, {
+    command: {
+      type: "financeTransfer.record",
+      scope: "pessoal",
+      fromAccountId: transferSource.receipt.entityId,
+      toAccountId: transferDestination.receipt.entityId,
+      date: initialCashflow.today,
+      amountCents: 4321,
+      description: "Transferência E2E descartável",
+    },
+    operationId: randomUUID(),
+  });
+
+  await desktop.reload();
+  await desktop.getByRole("heading", { name: "Financeiro", exact: true }).waitFor();
   await desktop.getByTestId("tab-finance-cashflow").click();
   await desktop.getByTestId("finance-cashflow-chart").waitFor();
 
@@ -854,6 +930,49 @@ try {
     },
     currentMonthTicks,
   );
+
+  const transferSourceResponse = waitForCashflowResponse(
+    desktop,
+    "transfer source account filter",
+    (url) => url.searchParams.get("accountId") === transferSource.receipt.entityId,
+  );
+  await accountFilter.click();
+  await desktop
+    .getByRole("option", { name: "Transferência E2E origem", exact: true })
+    .click();
+  const transferSourceCashflow = await transferSourceResponse;
+  assert.equal(transferSourceCashflow.body.accounts.length, 1);
+  assert.equal(transferSourceCashflow.body.accounts[0].realizedInCents, 0);
+  assert.equal(transferSourceCashflow.body.accounts[0].realizedOutCents, 0);
+  assert.equal(transferSourceCashflow.body.accounts[0].transferInCents, 0);
+  assert.equal(transferSourceCashflow.body.accounts[0].transferOutCents, 4321);
+  await assertCashflowHasNoNonzeroBars(desktop, "Transferência E2E origem");
+
+  const transferDestinationResponse = waitForCashflowResponse(
+    desktop,
+    "transfer destination account filter",
+    (url) => url.searchParams.get("accountId") === transferDestination.receipt.entityId,
+  );
+  await accountFilter.click();
+  await desktop
+    .getByRole("option", { name: "Transferência E2E destino", exact: true })
+    .click();
+  const transferDestinationCashflow = await transferDestinationResponse;
+  assert.equal(transferDestinationCashflow.body.accounts.length, 1);
+  assert.equal(transferDestinationCashflow.body.accounts[0].realizedInCents, 0);
+  assert.equal(transferDestinationCashflow.body.accounts[0].realizedOutCents, 0);
+  assert.equal(transferDestinationCashflow.body.accounts[0].transferInCents, 4321);
+  assert.equal(transferDestinationCashflow.body.accounts[0].transferOutCents, 0);
+  await assertCashflowHasNoNonzeroBars(desktop, "Transferência E2E destino");
+
+  await accountFilter.click();
+  await desktop
+    .getByRole("option", { name: "Conta E2E secundária", exact: true })
+    .click();
+  await desktop
+    .getByTestId("finance-cashflow-chart")
+    .getByText("Conta E2E secundária", { exact: true })
+    .waitFor();
 
   await choose(desktop, "select-finance-currency", "USD");
   await desktop.getByTestId("finance-cashflow-chart").waitFor({

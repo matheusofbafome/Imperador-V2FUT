@@ -139,7 +139,7 @@ export default function FinanceCashflowChart({
               interval={compact ? 0 : undefined}
               minTickGap={compact ? 8 : undefined}
               height={
-                compact ? Math.max(30, tickLineCount * 12 + 8) : undefined
+                compact ? Math.max(30, tickLineCount * 12 + 8) : 30
               }
               tick={
                 compact ? (

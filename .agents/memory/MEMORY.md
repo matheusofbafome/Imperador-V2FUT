@@ -2,7 +2,7 @@
 - [API workflow PGlite locks](api-workflow-stale-lock.md) — Confirm the lock PID is dead before removing it after a managed API restart.
 - [Popovers in Field labels and Dialogs](popover-portal-and-label-clicks.md) — Render custom dropdowns/pickers via `FloatingPopover` portal so `<label>` never reopens them and cards/modals never clip them.
 - [Playwright browser in Replit](playwright-browser.md) — Use the preinstalled Chromium through `REPLIT_PLAYWRIGHT_CHROMIUM_EXECUTABLE` when Playwright's browser cache is empty.
-- [Cashflow chart browser checks](cashflow-chart-browser-checks.md) — Wait for Recharts bars to finish drawing before hover checks; cached filters may update the chart without another request.
+- [Cashflow chart browser checks](cashflow-chart-browser-checks.md) — Use explicit desktop axis heights; wait for bars to finish drawing and account for cached filters.
 - [Accessible custom chart tooltips](accessible-chart-tooltips.md) — Recharts keyboard navigation does not make custom tooltip content a live announcement by itself.
 - [Picker hit targets](picker-hit-targets.md) — Prefer real 40px picker controls and validate calendar cell width; overlapping invisible hitboxes can steal taps.
 - [Tablet Focus inspector layout](tablet-focus-inspector.md) — At 1024px landscape, keep the inspector beside the timer; stack it in 834px portrait.

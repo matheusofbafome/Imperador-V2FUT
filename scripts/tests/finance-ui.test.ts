@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type {
+  FinanceAccount,
+  FinanceMovement,
   FinanceImportPreview,
   FinanceImportPreviewLine,
   FinanceImportInput,
 } from "../../lib/imperador-contracts/src/finance";
-import { parseFinanceCommand } from "../../lib/imperador-domain/src/finance";
+import {
+  financeCashflow,
+  parseFinanceCommand,
+} from "../../lib/imperador-domain/src/finance";
 import {
   financeMoneyInput,
   readFinanceMoney,
@@ -120,6 +125,104 @@ describe("Finance cashflow chart preserves realized totals", () => {
       [
         { name: "Conta A", realizedIn: 2.5, realizedOut: 0 },
         { name: "Conta B", realizedIn: 0, realizedOut: 9.75 },
+      ],
+    );
+  });
+
+  it("keeps both transfer legs out of realized chart totals", () => {
+    const sourceId = "33333333-3333-4333-8333-333333333333";
+    const destinationId = "44444444-4444-4444-8444-444444444444";
+    const account = (id: string, name: string): FinanceAccount => ({
+      id,
+      scope: "pessoal",
+      name,
+      institution: "",
+      nickname: "",
+      kind: "checking",
+      currency: "BRL",
+      openingCents: 0,
+      openingDate: "2026-12-01",
+      baseLocked: true,
+      balanceCents: 0,
+      archivedAt: null,
+      version: 1,
+    });
+    const transfer = (
+      id: string,
+      accountId: string,
+      flow: "in" | "out",
+    ): FinanceMovement => ({
+      id,
+      scope: "pessoal",
+      kind: "transfer",
+      accountId,
+      flow,
+      amountCents: 4321,
+      currency: "BRL",
+      date: "2026-12-15",
+      description: "Transferência descartável",
+      obligationId: null,
+      transferId: "55555555-5555-4555-8555-555555555555",
+      reversesId: null,
+      reversedById: null,
+      reason: null,
+      classification: null,
+      createdAt: "2026-12-15T12:00:00.000Z",
+    });
+    const cashflow = financeCashflow({
+      scope: "pessoal",
+      month: "2026-12",
+      currency: "BRL",
+      today: "2026-12-15",
+      accounts: [
+        account(sourceId, "Origem descartável"),
+        account(destinationId, "Destino descartável"),
+      ],
+      movements: [
+        transfer(
+          "66666666-6666-4666-8666-666666666666",
+          sourceId,
+          "out",
+        ),
+        transfer(
+          "77777777-7777-4777-8777-777777777777",
+          destinationId,
+          "in",
+        ),
+      ],
+      obligations: [],
+    });
+
+    assert.deepEqual(
+      cashflow.accounts.map((item) => ({
+        accountName: item.accountName,
+        realizedInCents: item.realizedInCents,
+        realizedOutCents: item.realizedOutCents,
+        transferInCents: item.transferInCents,
+        transferOutCents: item.transferOutCents,
+      })),
+      [
+        {
+          accountName: "Origem descartável",
+          realizedInCents: 0,
+          realizedOutCents: 0,
+          transferInCents: 0,
+          transferOutCents: 4321,
+        },
+        {
+          accountName: "Destino descartável",
+          realizedInCents: 0,
+          realizedOutCents: 0,
+          transferInCents: 4321,
+          transferOutCents: 0,
+        },
+      ],
+    );
+    assert.deepEqual(
+      buildFinanceCashflowChartData(cashflow.accounts),
+      [
+        { name: "Origem descartável", realizedIn: 0, realizedOut: 0 },
+        { name: "Destino descartável", realizedIn: 0, realizedOut: 0 },
       ],
     );
   });
