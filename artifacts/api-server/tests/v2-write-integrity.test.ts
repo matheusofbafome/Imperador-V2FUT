@@ -11,7 +11,7 @@ import { DomainError } from '@imperador/domain';
 import { createRequestHandler } from '../src/v1/app';
 import { commandRequirement } from '../src/v1/agent-authz';
 import { issueDotCredentialScoped } from '../src/v1/agent-credentials';
-import { localUser } from '../src/v1/executor';
+import { executeCommand, localUser } from '../src/v1/executor';
 import { verifyExport } from '../src/v1/export';
 import { handleMcpRequest } from '../src/v1/mcp';
 import { restoreScopeExport, verifyRestoredScope } from '../src/v1/recovery';
@@ -709,6 +709,105 @@ describe('V2 Write Integrity — Scope isolation for task and milestone updates'
         for (const scope of ['pessoal', 'profissional'] as const)
           assert.equal(await h.store.getReceipt(h.store.owner.id, scope, operationId), null);
       }
+    } finally {
+      await h.close();
+    }
+  });
+
+  it('rejects cross-owner cascade deletes before changing the original task graph', async () => {
+    const h = await createHarness();
+    try {
+      const ownerId = h.store.owner.id;
+      const otherOwnerId = randomUUID();
+      const parent = await h.store.execute(ownerId, {
+        operationId: randomUUID(),
+        command: {
+          type: 'task.create',
+          scope: 'pessoal',
+          projectId: null,
+          title: 'Tarefa principal',
+        },
+      });
+      const parentId = parent.receipt.entityId;
+      const child = await h.store.execute(ownerId, {
+        operationId: randomUUID(),
+        command: {
+          type: 'task.create',
+          scope: 'pessoal',
+          projectId: null,
+          title: 'Subtarefa',
+          parentTaskId: parentId,
+        },
+      });
+      const dependent = await h.store.execute(ownerId, {
+        operationId: randomUUID(),
+        command: {
+          type: 'task.create',
+          scope: 'pessoal',
+          projectId: null,
+          title: 'Tarefa dependente',
+          dependencyIds: [child.receipt.entityId],
+        },
+      });
+      const operationId = randomUUID();
+      const before = await h.store.getState(ownerId, 'pessoal');
+      const dependenciesBefore = await h.store.runHostedAuth(async (tx) => {
+        const result = await tx.query(
+          'SELECT task_id,depends_on_id FROM task_dependencies WHERE owner_id=$1 AND scope=$2 ORDER BY task_id,depends_on_id',
+          [ownerId, 'pessoal'],
+        );
+        return result.rows;
+      });
+
+      await h.store.runHostedAuth(async (tx) => {
+        await tx.query('INSERT INTO owners(id,name) VALUES($1,$2)', [otherOwnerId, 'Outro proprietário']);
+        await tx.query(
+          "INSERT INTO workspace_revisions(owner_id,scope) VALUES($1,'pessoal'),($1,'profissional')",
+          [otherOwnerId],
+        );
+      });
+
+      await assert.rejects(
+        h.store.runHostedAuth((tx) =>
+          executeCommand(
+            tx,
+            otherOwnerId,
+            {
+              operationId,
+              command: {
+                type: 'task.delete',
+                scope: 'pessoal',
+                taskId: parentId,
+                expectedVersion: 1,
+                cascade: true,
+              },
+            },
+            localUser,
+            new Date('2026-12-10T15:00:00.000Z'),
+          ),
+        ),
+        (error: unknown) => error instanceof DomainError && error.code === 'NOT_FOUND',
+      );
+
+      const after = await h.store.getState(ownerId, 'pessoal');
+      assert.deepEqual(after.tasks, before.tasks);
+      assert.equal(after.revision, before.revision);
+      const dependenciesAfter = await h.store.runHostedAuth(async (tx) => {
+        const result = await tx.query(
+          'SELECT task_id,depends_on_id FROM task_dependencies WHERE owner_id=$1 AND scope=$2 ORDER BY task_id,depends_on_id',
+          [ownerId, 'pessoal'],
+        );
+        const receipts = await tx.query(
+          'SELECT owner_id FROM command_receipts WHERE operation_id=$1',
+          [operationId],
+        );
+        return { rows: result.rows, receipts: receipts.rows };
+      });
+      assert.deepEqual(dependenciesAfter.rows, dependenciesBefore);
+      assert.deepEqual(dependenciesAfter.receipts, []);
+      assert.ok(before.tasks.some((task) => task.id === parentId));
+      assert.ok(before.tasks.some((task) => task.id === child.receipt.entityId));
+      assert.ok(before.tasks.some((task) => task.id === dependent.receipt.entityId));
     } finally {
       await h.close();
     }
