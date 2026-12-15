@@ -276,6 +276,57 @@ try {
   check(dismissNotice, "The generated dismiss notice was not found.");
   await openTestPage(desktop, "/avisos", "Avisos");
   await exerciseVisibleCheckboxes(desktop, "Avisos desktop", "keyboard", 1);
+  const noticeFilter = desktop.getByTestId("checkbox-mute-task_due");
+  const initialFilterState = await noticeFilter.getAttribute("aria-checked");
+  check(
+    initialFilterState === "true" || initialFilterState === "false",
+    "The task-deadline notice filter has no boolean checked state.",
+  );
+  const changedFilterState = initialFilterState === "true" ? "false" : "true";
+  try {
+    await noticeFilter.click();
+    await desktop.waitForFunction(
+      ({ node, value }: { node: HTMLElement; value: string }) =>
+        node.getAttribute("aria-checked") === value,
+      { node: await noticeFilter.elementHandle(), value: changedFilterState },
+    );
+    await desktop.getByTestId("button-save-notice-settings").click();
+    await desktop
+      .getByText("Preferências de aviso salvas.", { exact: true })
+      .waitFor();
+
+    await desktop.reload();
+    await desktop.getByRole("heading", { name: "Avisos", exact: true }).waitFor();
+    const reloadedNoticeFilter = desktop.getByTestId("checkbox-mute-task_due");
+    await reloadedNoticeFilter.waitFor();
+    await desktop.waitForFunction(
+      ({ node, value }: { node: HTMLElement; value: string }) =>
+        node.getAttribute("aria-checked") === value,
+      { node: await reloadedNoticeFilter.elementHandle(), value: changedFilterState },
+    );
+    assert.equal(
+      await reloadedNoticeFilter.getAttribute("aria-checked"),
+      changedFilterState,
+      "The task-deadline notice filter did not persist after reloading.",
+    );
+  } finally {
+    await openTestPage(desktop, "/avisos", "Avisos");
+    const filterToRestore = desktop.getByTestId("checkbox-mute-task_due");
+    await filterToRestore.waitFor();
+    const currentFilterState = await filterToRestore.getAttribute("aria-checked");
+    if (currentFilterState !== initialFilterState) {
+      await filterToRestore.click();
+      await desktop.waitForFunction(
+        ({ node, value }: { node: HTMLElement; value: string }) =>
+          node.getAttribute("aria-checked") === value,
+        { node: await filterToRestore.elementHandle(), value: initialFilterState },
+      );
+      await desktop.getByTestId("button-save-notice-settings").click();
+      await desktop
+        .getByText("Preferências de aviso salvas.", { exact: true })
+        .waitFor();
+    }
+  }
   const snoozeRow = desktop.getByTestId(`row-notice-${snoozeNotice.id}`);
   await snoozeRow.getByTestId(`menu-notice-${snoozeNotice.id}`).click();
   await desktop.getByTestId(`button-snooze-${snoozeNotice.id}`).click();
