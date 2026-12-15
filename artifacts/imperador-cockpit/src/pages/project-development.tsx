@@ -483,7 +483,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
                 OBJETIVO
               </div>
               <p className="text-sm leading-relaxed text-foreground">

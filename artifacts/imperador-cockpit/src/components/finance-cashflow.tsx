@@ -102,7 +102,7 @@ export function FinanceCashflowPanel({
               <CardContent className="p-4">
                 <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                   <div className="min-w-0">
-                    <dt className="font-mono text-[10px] uppercase tracking-[0.07em] text-muted-foreground">
+                    <dt className="font-mono text-[11px] uppercase tracking-[0.07em] text-muted-foreground">
                       Saldo inicial registrado
                     </dt>
                     <dd className="mt-1.5 font-mono text-lg font-semibold text-foreground tabular-nums">
@@ -110,7 +110,7 @@ export function FinanceCashflowPanel({
                     </dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="font-mono text-[10px] uppercase tracking-[0.07em] text-muted-foreground">
+                    <dt className="font-mono text-[11px] uppercase tracking-[0.07em] text-muted-foreground">
                       Saldo ao fim do mês
                     </dt>
                     <dd className="mt-1.5 font-mono text-lg font-semibold text-foreground tabular-nums">
@@ -118,7 +118,7 @@ export function FinanceCashflowPanel({
                     </dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="font-mono text-[10px] uppercase tracking-[0.07em] text-muted-foreground">
+                    <dt className="font-mono text-[11px] uppercase tracking-[0.07em] text-muted-foreground">
                       A receber no mês
                     </dt>
                     <dd className="mt-1.5 font-mono text-lg font-semibold text-chart-4 tabular-nums">
@@ -126,7 +126,7 @@ export function FinanceCashflowPanel({
                     </dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="font-mono text-[10px] uppercase tracking-[0.07em] text-muted-foreground">
+                    <dt className="font-mono text-[11px] uppercase tracking-[0.07em] text-muted-foreground">
                       A pagar no mês
                     </dt>
                     <dd className="mt-1.5 font-mono text-lg font-semibold text-chart-3 tabular-nums">
@@ -134,7 +134,7 @@ export function FinanceCashflowPanel({
                     </dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="font-mono text-[10px] uppercase tracking-[0.07em] text-muted-foreground">
+                    <dt className="font-mono text-[11px] uppercase tracking-[0.07em] text-muted-foreground">
                       Saldo projetado
                     </dt>
                     <dd

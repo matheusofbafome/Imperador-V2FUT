@@ -680,7 +680,7 @@ export default function Calendar() {
                                 it.kind === "execution") && (
                                 <span
                                   className={cn(
-                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-[9px] font-medium uppercase tracking-[0.06em]",
+                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em]",
                                     it.kind === "deadline"
                                       ? "bg-chart-3/20 text-chart-3"
                                       : "bg-primary/20 text-primary",

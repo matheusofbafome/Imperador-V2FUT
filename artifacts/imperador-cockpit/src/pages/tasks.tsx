@@ -1024,7 +1024,7 @@ export default function Tasks() {
               <Textarea rows={3} maxLength={10000} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Contexto, referências ou critérios..." />
             </Field>
             <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Pré-requisitos">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                 Pré-requisitos
               </div>
               {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).length === 0 ? (
@@ -1046,7 +1046,7 @@ export default function Tasks() {
             </div>
             <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Checklist inicial">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                   Checklist inicial
                 </div>
                 <Button
@@ -1271,7 +1271,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                   TAREFA · {statusLabel[task.status].toUpperCase()} · {priorityLabel[task.priority].toUpperCase()}
                 </div>
                 <DialogPrimitive.Title asChild>
@@ -1583,7 +1583,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       </div>
 
                       <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Planejamento interno">
-                        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                           PLANEJADO (interno)
                         </div>
                         <div className="grid gap-2">
@@ -1594,7 +1594,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       </div>
 
                       <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Prazo">
-                        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                           PRAZO (compromisso externo ou meta)
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -2419,7 +2419,7 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
                   ACOMPANHAMENTO · {({ active: 'ATIVO', paused: 'PAUSADO', resolved: 'RESOLVIDO' } as Record<string, string>)[followup.status] ?? followup.status.toUpperCase()} · {followupModeLabel[followup.recurrenceMode ?? 'after_contact']}
                 </div>
                 <DialogPrimitive.Title asChild>

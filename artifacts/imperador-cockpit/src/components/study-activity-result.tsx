@@ -181,7 +181,7 @@ export function StudyActivityResult({
       </Field>
       {tasks.length > 0 && (
         <fieldset className="grid gap-2.5 rounded-lg border border-border bg-muted/30 p-3.5">
-          <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+          <legend className="px-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
             Tarefas vinculadas
           </legend>
           <p className="text-xs text-muted-foreground">

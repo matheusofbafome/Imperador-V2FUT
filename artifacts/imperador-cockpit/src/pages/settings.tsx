@@ -188,7 +188,7 @@ export default function Settings() {
                 </Field>
 
                 <div className="space-y-2">
-                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                     Dias de descanso
                   </div>
                   <div className="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-muted/50 p-1">
@@ -399,7 +399,7 @@ export default function Settings() {
                   </Field>
 
                   <div className="grid gap-2.5 rounded-xl border border-chart-2/30 bg-chart-2/5 p-4">
-                    <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-chart-2">
+                    <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-chart-2">
                       OAuth 2.1 · PKCE S256 · Cliente fixo + DCR
                     </div>
                     <p className="text-xs leading-relaxed text-muted-foreground">
@@ -428,7 +428,7 @@ export default function Settings() {
                 </div>
 
                 <div className="grid min-w-0 gap-2.5 rounded-xl border border-border bg-muted/40 p-4">
-                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                     Como conectar no ChatGPT
                   </div>
                   <ol className="list-decimal space-y-2 pl-4 text-xs leading-relaxed text-muted-foreground">

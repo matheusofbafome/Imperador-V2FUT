@@ -249,15 +249,25 @@ export function Empty({
       className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-card/50 px-6 py-8 text-center"
       data-testid="status-empty"
     >
-      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground">
-        {icon ?? <Inbox className="h-4 w-4" />}
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="flex flex-col items-center gap-2"
+      >
+        <div
+          aria-hidden="true"
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-muted-foreground"
+        >
+          {icon ?? <Inbox className="h-4 w-4" />}
+        </div>
+        <strong className="text-sm font-semibold text-foreground">{title}</strong>
+        {children ? (
+          <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+            {children}
+          </p>
+        ) : null}
       </div>
-      <strong className="text-sm font-semibold text-foreground">{title}</strong>
-      {children ? (
-        <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
-          {children}
-        </p>
-      ) : null}
       {action ? <div className="mt-2">{action}</div> : null}
     </div>
   );

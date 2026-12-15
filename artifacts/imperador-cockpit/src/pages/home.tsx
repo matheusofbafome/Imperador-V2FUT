@@ -325,7 +325,7 @@ export default function Home() {
               data-testid="card-next-action"
             >
               <CardContent className="p-5 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-medium uppercase tracking-[0.12em]">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em]">
                   <span className="inline-flex items-center gap-2 text-primary">
                     <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     Próxima ação
@@ -417,7 +417,7 @@ export default function Home() {
                 <CardTitle className="text-sm font-semibold text-foreground">
                   Prioridades calculadas do dia
                 </CardTitle>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   Top {dayPriorities.length} de{' '}
                   {day.data?.pendingTotal ?? dayPriorities.length}
                 </span>
@@ -481,7 +481,7 @@ export default function Home() {
                     <AlertTriangle className="h-4 w-4 text-chart-3" />
                     Atenção do dia
                   </span>
-                  <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                     <span>{signalsSummary}</span>
                     <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                   </span>
@@ -611,7 +611,7 @@ export default function Home() {
                 <h2 className="text-sm font-semibold text-foreground">
                   Fila de prioridades
                 </h2>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   {queue.length} abertas
                 </span>
               </div>
@@ -726,7 +726,7 @@ export default function Home() {
                 <h2 className="text-sm font-semibold text-foreground">
                   Projetos em movimento
                 </h2>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   {projects.length} ativos
                 </span>
               </div>
@@ -819,11 +819,11 @@ export default function Home() {
                   <div className="text-sm font-semibold leading-tight text-foreground">
                     Atena
                   </div>
-                  <div className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                  <div className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                     Confirmação humana
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-chart-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-chart-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
                   Ativa
                 </span>
@@ -967,7 +967,7 @@ export default function Home() {
                   <CalendarDays className="h-4 w-4 text-chart-4" />
                   Hoje no radar
                 </h3>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
                   {items.length} itens
                 </span>
               </div>
@@ -1051,7 +1051,7 @@ export default function Home() {
 
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
                     <Timer className="h-3 w-3" />
                     Foco hoje
                   </div>
@@ -1067,7 +1067,7 @@ export default function Home() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
                     <CheckCircle2 className="h-3 w-3" />
                     Concluídas
                   </div>
@@ -1083,7 +1083,7 @@ export default function Home() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
                     <Gauge className="h-3 w-3" />
                     Reservado
                   </div>
@@ -1102,7 +1102,7 @@ export default function Home() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
                     <ListTodo className="h-3 w-3" />
                     Atenção
                   </div>
@@ -1116,7 +1116,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center gap-2 font-mono text-[10px] text-muted-foreground">
+              <div className="mt-3 flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
                 Sincronizado · revisão {state?.revision ?? '—'}
               </div>

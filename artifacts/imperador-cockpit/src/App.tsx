@@ -212,6 +212,176 @@ function PageFallback() {
     );
   }
 
+  if (path === '/calendario') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Calendário"
+        className="space-y-5 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-8 w-52" />
+            <Skeleton className="h-4 w-80 max-w-full" />
+          </div>
+          <Skeleton className="h-9 w-40" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex gap-1 rounded-lg border border-border bg-muted/40 p-1">
+            <Skeleton className="h-7 w-14" />
+            <Skeleton className="h-7 w-16" />
+            <Skeleton className="h-7 w-14" />
+            <Skeleton className="h-7 w-16" />
+          </div>
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-32" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+          <Skeleton className="h-9" />
+        </div>
+        <div className="overflow-x-auto rounded-xl border border-border bg-card p-3">
+          <div className="min-w-[740px]">
+            <div className="mb-2 grid grid-cols-7 gap-2">
+              {Array.from({ length: 7 }, (_, index) => (
+                <Skeleton key={index} className="h-5" />
+              ))}
+            </div>
+            <div className="grid grid-cols-7 gap-2">
+              {Array.from({ length: 35 }, (_, index) => (
+                <Skeleton key={index} className="h-24 rounded-lg" />
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (path === '/estudos') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Estudos"
+        className="space-y-5 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-8 w-44" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-9 w-40" />
+            <Skeleton className="h-9 w-44" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div key={index} className="grid gap-3 rounded-xl border border-border bg-card p-5">
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-7 w-24" />
+              <Skeleton className="h-3 w-full" />
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1">
+          {Array.from({ length: 6 }, (_, index) => (
+            <Skeleton key={index} className="h-8 w-32" />
+          ))}
+        </div>
+        <div className="grid gap-3 rounded-xl border border-border bg-card p-5">
+          <Skeleton className="h-5 w-44" />
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (path === '/foco') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Foco e Lazer"
+        className="space-y-5 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-44" />
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <Skeleton className="h-9 w-32" />
+        </div>
+        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/40 p-1">
+          {Array.from({ length: 4 }, (_, index) => (
+            <Skeleton key={index} className="h-9 w-28" />
+          ))}
+        </div>
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="grid min-h-[380px] place-items-center rounded-xl border border-border bg-card p-6">
+            <div className="grid justify-items-center gap-5">
+              <Skeleton className="h-[260px] w-[260px] rounded-full" />
+              <div className="flex gap-2">
+                <Skeleton className="h-10 w-28" />
+                <Skeleton className="h-10 w-28" />
+              </div>
+            </div>
+          </div>
+          <div className="grid gap-4">
+            <Skeleton className="h-40 w-full rounded-xl" />
+            <Skeleton className="h-40 w-full rounded-xl" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (path === '/configuracoes') {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        aria-label="Carregando Configurações"
+        className="space-y-6 p-1"
+      >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-8 w-56" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </div>
+          <Skeleton className="h-9 w-48" />
+        </div>
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          {Array.from({ length: 2 }, (_, index) => (
+            <div key={index} className="grid gap-4 rounded-xl border border-border bg-card p-5">
+              <div className="flex items-center justify-between gap-3">
+                <Skeleton className="h-5 w-48" />
+                <Skeleton className="h-6 w-24" />
+              </div>
+              {Array.from({ length: 4 }, (_, row) => (
+                <div key={row} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Skeleton className="h-9" />
+                  <Skeleton className="h-9" />
+                </div>
+              ))}
+              <Skeleton className="h-9 w-32 justify-self-end" />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div role="status" aria-live="polite" aria-label="Carregando" className="grid gap-4 p-1">
       <Skeleton className="h-8 w-1/3" />

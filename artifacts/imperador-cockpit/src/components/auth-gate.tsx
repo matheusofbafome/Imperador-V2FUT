@@ -189,7 +189,7 @@ export function AuthGate({
               <ImperadorMark size={40} />
             )}
             <div className="min-w-0">
-              <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                 {isLocked
                   ? 'Sessão bloqueada'
                   : isBootstrap
@@ -226,7 +226,7 @@ export function AuthGate({
                     {status.account!.email}
                   </div>
                 </div>
-                <Badge variant="secondary" className="shrink-0 font-mono text-[10px] uppercase">
+                <Badge variant="secondary" className="shrink-0 font-mono text-[11px] uppercase">
                   {status.account!.role === 'admin' ? 'Admin' : 'Conta'}
                 </Badge>
               </div>

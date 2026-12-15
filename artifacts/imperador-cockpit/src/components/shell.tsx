@@ -465,7 +465,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={cn(groupIdx > 0 && 'mt-5 border-t border-sidebar-border/70 pt-4')}
               >
                 {!collapsed ? (
-                  <div className="mb-1.5 px-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  <div className="mb-1.5 px-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
                     {group.label}
                   </div>
                 ) : null}
@@ -717,7 +717,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Timer className={cn('h-3.5 w-3.5 shrink-0', hudToneClass)} />
                 <span
                   className={cn(
-                    'hidden font-mono text-[10px] font-medium uppercase tracking-[0.08em] xl:inline',
+                    'hidden font-mono text-[11px] font-medium uppercase tracking-[0.08em] xl:inline',
                     hudToneClass,
                   )}
                 >
@@ -969,7 +969,7 @@ export function Shell({ children }: { children: ReactNode }) {
               />
             </div>
 
-            <div className="px-3 pb-1.5 pt-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <div className="px-3 pb-1.5 pt-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
               Ações e destinos
             </div>
 
@@ -1021,11 +1021,11 @@ export function Shell({ children }: { children: ReactNode }) {
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between border-t border-border bg-muted/40 px-3.5 py-2 font-mono text-[10px] text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-border bg-muted/40 px-3.5 py-2 font-mono text-[11px] text-muted-foreground">
               <span>ENTER executa · ESC fecha</span>
               <Badge
                 variant="outline"
-                className="h-5 gap-1 font-mono text-[10px] uppercase"
+                className="h-5 gap-1 font-mono text-[11px] uppercase"
               >
                 Âmbito {scope}
                 <ArrowRight className="h-2.5 w-2.5" />

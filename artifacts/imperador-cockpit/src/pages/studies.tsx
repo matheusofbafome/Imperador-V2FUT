@@ -652,7 +652,7 @@ function StudiesInner() {
                             <div className="grid gap-3 border-b border-border pb-4">
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
-                                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+                                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
                                     {subjectName(activeCurriculum.subjectId)} · CRONOGRAMA
                                   </div>
                                   <h2 className="mt-1 break-words text-lg font-semibold tracking-tight text-foreground">

@@ -702,7 +702,7 @@ export function AdvancedStudiesPanel({
           />
         </Field>
         <div className="grid gap-2">
-          <h4 className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+          <h4 className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
             Currículos da matéria
           </h4>
           {curricula
@@ -764,7 +764,7 @@ export function AdvancedStudiesPanel({
           </ol>
         )}
         <div className="grid gap-2">
-          <h4 className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+          <h4 className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
             Matérias pré-requisito
           </h4>
           {subjects
@@ -876,7 +876,7 @@ export function AdvancedStudiesPanel({
             key={q.id}
             className="grid gap-3 rounded-xl border border-border bg-muted/25 p-4"
           >
-            <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+            <legend className="px-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
               Questão {index + 1}
             </legend>
             <Field label="Tópico">

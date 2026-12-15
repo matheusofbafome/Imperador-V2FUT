@@ -263,7 +263,7 @@ export default function Focus() {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
                     <div
-                      className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground"
+                      className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground"
                       data-testid="text-focus-kind"
                     >
                       {ex?.current

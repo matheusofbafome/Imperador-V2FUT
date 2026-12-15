@@ -139,7 +139,7 @@ export function ProjectTemplateContentEditor({
             className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-3.5"
             key={index}
           >
-            <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+            <legend className="px-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
               Marco {index + 1}
             </legend>
             <Field label={`Título do marco ${index + 1}`}>
@@ -326,7 +326,7 @@ export function ProjectTemplateContentEditor({
               </div>
 
               <fieldset className="grid min-w-0 gap-2 rounded-lg border border-border bg-muted/20 p-3">
-                <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <legend className="px-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                   Depende de
                 </legend>
                 {content.tasks.filter((_, i) => i !== index).length === 0 ? (
@@ -358,7 +358,7 @@ export function ProjectTemplateContentEditor({
               </fieldset>
 
               <fieldset className="grid min-w-0 gap-2.5 rounded-lg border border-border bg-muted/20 p-3">
-                <legend className="px-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <legend className="px-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                   Checklist
                 </legend>
                 {item.checklist.map((raw, checkIndex) => {

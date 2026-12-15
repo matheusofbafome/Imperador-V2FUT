@@ -1483,7 +1483,7 @@ export default function Treatments() {
 
                       {/* Quick Decision Presets */}
                       <div className="space-y-2">
-                        <span className="block font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <span className="block font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                           Decisão rápida
                         </span>
                         <div
@@ -1522,7 +1522,7 @@ export default function Treatments() {
                         data-testid="treatment-inline-reschedule"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          <span className="mr-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                             Reagendar planejamento
                           </span>
                           {(
@@ -1706,7 +1706,7 @@ export default function Treatments() {
                             label="Revisei a situação atual desta tarefa."
                           />
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-muted-foreground">
+                            <span className="font-mono text-[11px] uppercase tracking-[0.09em] text-muted-foreground">
                               Rever em
                             </span>
                             <div className="w-[172px]">
@@ -2345,7 +2345,7 @@ export default function Treatments() {
                       >
                         <summary className="cursor-pointer text-xs font-semibold text-foreground">
                           <span>{g.name}</span>
-                          <span className="mt-0.5 block font-mono text-[10px] font-normal tabular-nums text-muted-foreground">
+                          <span className="mt-0.5 block font-mono text-[11px] font-normal tabular-nums text-muted-foreground">
                             {g.total} em estudo · {g.pending} a decidir
                             {g.overdue
                               ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}`

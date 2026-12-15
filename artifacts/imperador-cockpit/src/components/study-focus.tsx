@@ -345,7 +345,7 @@ export function StudyFocusPanel() {
             <h3 className="break-words text-base font-semibold tracking-tight text-foreground">
               {active.topic || "Estudo livre"}
             </h3>
-            <div className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
               {focus.studyUncertain
                 ? "Intervalo a confirmar"
                 : active.status === "paused"

@@ -465,7 +465,7 @@ export default function Notices() {
                 ) : null}
 
                 <div className="space-y-2.5">
-                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                     Tipos silenciados
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">

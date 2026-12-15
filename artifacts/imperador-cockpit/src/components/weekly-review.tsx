@@ -74,7 +74,7 @@ function Measure({
   return (
     <Card className="flex flex-col justify-between">
       <CardContent className="grid gap-1.5 p-4">
-        <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
           {title}
         </div>
         <div className="font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums">

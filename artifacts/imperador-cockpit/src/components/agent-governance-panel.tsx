@@ -745,7 +745,7 @@ export function AgentGovernancePanel() {
               ) : null}
 
               <div className="space-y-2">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                   Âmbitos autorizados
                 </div>
                 <div className="flex flex-wrap gap-4">
@@ -763,7 +763,7 @@ export function AgentGovernancePanel() {
               </div>
 
               <div className="space-y-2">
-                <div className="font-mono text-[10px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
                   Permissões por módulo e ação
                 </div>
                 <div className="grid gap-2">
