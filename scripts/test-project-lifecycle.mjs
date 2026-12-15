@@ -379,6 +379,134 @@ try {
     );
 
     await page.goto(new URL(personalTaskUrl, frontendOrigin).toString());
+    const taskEditor = page.getByTestId("drawer-task");
+    await taskEditor.waitFor();
+
+    // Two independent authenticated browser sessions edit the same task.
+    const concurrentTaskContext = await browser.newContext({
+      viewport,
+      hasTouch: touch,
+      deviceScaleFactor: touch ? 2 : 1,
+    });
+    await concurrentTaskContext.addInitScript(() => {
+      if (!localStorage.getItem("imperador.scope")) {
+        localStorage.setItem("imperador.scope", "pessoal");
+      }
+    });
+    const concurrentTaskPage = await concurrentTaskContext.newPage();
+    concurrentTaskPage.setDefaultTimeout(10_000);
+    await concurrentTaskPage.route("**/api/accounts/status", (route) =>
+      route.fulfill({ status: 404, body: "" }),
+    );
+    const activateConcurrentTask = async (locator) => {
+      if (touch) await locator.tap();
+      else await locator.click();
+    };
+    try {
+      await concurrentTaskPage.goto(new URL(personalTaskUrl, frontendOrigin).toString());
+      const concurrentTaskEditor = concurrentTaskPage.getByTestId("drawer-task");
+      await concurrentTaskEditor.waitFor();
+
+      const [taskSessionA, taskSessionB] = await Promise.all([
+        page.evaluate(async () => (await fetch("/api/session")).json()),
+        concurrentTaskPage.evaluate(async () => (await fetch("/api/session")).json()),
+      ]);
+      assert.notEqual(
+        taskSessionA.csrfToken,
+        taskSessionB.csrfToken,
+        "Cada editor de tarefa deve usar uma sessão autenticada independente.",
+      );
+
+      const taskVersionA = await page.evaluate(async (taskId) => {
+        const response = await fetch("/api/state?scope=pessoal");
+        const state = await response.json();
+        return state.tasks.find((task) => task.id === taskId)?.version;
+      }, personalTaskId);
+      const taskVersionB = await concurrentTaskPage.evaluate(async (taskId) => {
+        const response = await fetch("/api/state?scope=pessoal");
+        const state = await response.json();
+        return state.tasks.find((task) => task.id === taskId)?.version;
+      }, personalTaskId);
+      assert.equal(
+        taskVersionA,
+        taskVersionB,
+        "As duas sessões devem abrir a mesma versão inicial da tarefa.",
+      );
+
+      const remoteTaskTitle = `${linkedTaskTitle} salvo na sessão B`;
+      const remoteTaskNotes = "Notas gravadas pela sessão B";
+      await concurrentTaskPage.getByTestId("input-task-title").fill(remoteTaskTitle);
+      await concurrentTaskEditor.locator("textarea").first().fill(remoteTaskNotes);
+      await activateConcurrentTask(
+        concurrentTaskPage.getByTestId("button-save-task-details"),
+      );
+      await concurrentTaskPage.getByText("Tarefa salva.", { exact: true }).waitFor();
+
+      const localTaskDraftTitle = `${linkedTaskTitle} rascunho local da sessão A`;
+      const localTaskDraftNotes = "Notas locais que devem permanecer visíveis";
+      await page.getByTestId("input-task-title").fill(localTaskDraftTitle);
+      await taskEditor.locator("textarea").first().fill(localTaskDraftNotes);
+
+      const taskConflictResponsePromise = page.waitForResponse(
+        (response) =>
+          response.url().includes(`/api/v1/tasks/${personalTaskId}/editor`) &&
+          response.status() === 409,
+      );
+      await activate(page.getByTestId("button-save-task-details"));
+      const taskConflictResponse = await taskConflictResponsePromise;
+      const taskConflictBody = await taskConflictResponse.json();
+      assert.equal(
+        taskConflictBody.code,
+        "VERSION_CONFLICT",
+        "A gravação desatualizada da tarefa deve ser rejeitada como conflito de versão.",
+      );
+      await taskEditor
+        .getByText("Este registro mudou. Consulte a versão atual antes de alterar.", {
+          exact: true,
+        })
+        .waitFor();
+      assert.equal(
+        await page.getByTestId("input-task-title").inputValue(),
+        localTaskDraftTitle,
+        "O conflito deve manter visível o título do rascunho local.",
+      );
+      assert.equal(
+        await taskEditor.locator("textarea").first().inputValue(),
+        localTaskDraftNotes,
+        "O conflito deve manter visíveis as notas do rascunho local.",
+      );
+
+      const persistedTask = await concurrentTaskPage.evaluate(async (taskId) => {
+        const response = await fetch("/api/state?scope=pessoal");
+        const state = await response.json();
+        return state.tasks.find((task) => task.id === taskId);
+      }, personalTaskId);
+      assert.deepEqual(
+        { title: persistedTask.title, notes: persistedTask.notes },
+        { title: remoteTaskTitle, notes: remoteTaskNotes },
+        "A gravação em conflito não deve substituir os dados salvos pela outra sessão.",
+      );
+
+      const loadLatestTask = page.getByRole("button", {
+        name: "Descartar rascunho e carregar versão atual",
+      });
+      await loadLatestTask.waitFor();
+      await activate(loadLatestTask);
+      await page.waitForFunction(
+        (expectedTitle) =>
+          document.querySelector('[data-testid="input-task-title"]')?.value ===
+          expectedTitle,
+        remoteTaskTitle,
+      );
+      assert.equal(
+        await taskEditor.locator("textarea").first().inputValue(),
+        remoteTaskNotes,
+        "A ação explícita de recarregar deve mostrar as notas mais recentes.",
+      );
+    } finally {
+      await concurrentTaskContext.close();
+    }
+
     await page.getByTestId("input-task-title").fill(`${linkedTaskTitle} editada`);
     await activate(page.getByTestId("button-save-task-details"));
     await page.getByText("Tarefa salva.", { exact: true }).waitFor();
