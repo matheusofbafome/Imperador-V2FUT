@@ -292,6 +292,91 @@ describe('V2 Write Integrity — Task stage project ownership', () => {
 });
 
 describe('V2 Write Integrity — Scope isolation for task and milestone updates', () => {
+  it('moves assigned tasks to the selected destination and compacts stage order on valid deletion', async () => {
+    const h = await createHarness();
+    try {
+      for (const scope of ['pessoal', 'profissional'] as const) {
+        const project = await h.store.execute(h.store.owner.id, {
+          operationId: randomUUID(),
+          command: { type: 'project.create', scope, name: `Projeto ${scope}`, outcome: 'Entrega' },
+        });
+        const projectId = project.receipt.entityId;
+        const stageIds: string[] = [];
+
+        for (const name of ['Antes', 'Etapa removida', 'Destino']) {
+          const stage = await h.store.execute(h.store.owner.id, {
+            operationId: randomUUID(),
+            command: {
+              type: 'stage.create',
+              scope,
+              projectId,
+              name: `${name} ${scope}`,
+            },
+          });
+          stageIds.push(stage.receipt.entityId);
+        }
+
+        const taskIds: string[] = [];
+        for (const [index, stageId] of stageIds.entries()) {
+          const task = await h.store.execute(h.store.owner.id, {
+            operationId: randomUUID(),
+            command: {
+              type: 'task.create',
+              scope,
+              projectId,
+              title: `Tarefa ${index} ${scope}`,
+            },
+          });
+          const assignment = await h.store.execute(h.store.owner.id, {
+            operationId: randomUUID(),
+            command: {
+              type: 'task.stage',
+              scope,
+              taskId: task.receipt.entityId,
+              expectedVersion: 1,
+              stageId,
+            },
+          });
+          taskIds.push(assignment.receipt.entityId);
+        }
+
+        const beforeDeletion = await h.store.getState(h.store.owner.id, scope);
+        const deletion = await h.rest('/api/commands', {
+          method: 'POST',
+          body: JSON.stringify({
+            operationId: randomUUID(),
+            command: {
+              type: 'stage.delete',
+              scope,
+              stageId: stageIds[1],
+              expectedVersion: beforeDeletion.stages.find((stage) => stage.id === stageIds[1])!.version,
+              destinationStageId: stageIds[2],
+            },
+          }),
+        });
+        assert.equal(deletion.status, 201);
+
+        const after = await h.store.getState(h.store.owner.id, scope);
+        const projectStages = after.stages
+          .filter((stage) => stage.projectId === projectId)
+          .sort((a, b) => a.position - b.position);
+        assert.deepEqual(projectStages.map((stage) => stage.id), [stageIds[0], stageIds[2]]);
+        assert.deepEqual(projectStages.map((stage) => stage.position), [0, 1]);
+
+        for (const [index, taskId] of taskIds.entries()) {
+          const task = after.tasks.find((item) => item.id === taskId);
+          assert.equal(
+            task?.stageId,
+            index === 1 ? stageIds[2] : stageIds[index],
+            `task ${index} should retain or receive its expected stage in ${scope}`,
+          );
+        }
+      }
+    } finally {
+      await h.close();
+    }
+  });
+
   it('rejects opposite-scope stage deletions without changing assignments, order, or revisions', async () => {
     const h = await createHarness();
     try {
