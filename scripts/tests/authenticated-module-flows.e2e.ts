@@ -10,7 +10,10 @@ import type { AddressInfo } from "node:net";
 import { createMultiUserManager } from "../../artifacts/api-server/src/v1/multi-user";
 import { createRequestHandler } from "../../artifacts/api-server/src/v1/app";
 import { createStore } from "../../artifacts/api-server/src/v1/store";
-import type { FinanceCashflow } from "../../lib/imperador-contracts/src/finance";
+import type {
+  FinanceBook,
+  FinanceCashflow,
+} from "../../lib/imperador-contracts/src/finance";
 import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
@@ -778,6 +781,110 @@ try {
     view: "cashflow",
     currency: "BRL",
   })) as FinanceCashflow;
+  const financeBook = (await store.queryFinance(store.owner.id, "pessoal", {
+    view: "book",
+  })) as FinanceBook;
+  const expenseCategory = financeBook.categories.find(
+    (category) => category.name === "Despesas E2E",
+  );
+  const incomeCategory = financeBook.categories.find(
+    (category) => category.name === "Receitas E2E",
+  );
+  check(expenseCategory, "The disposable expense category was not found.");
+  check(incomeCategory, "The disposable income category was not found.");
+  const reversalAccount = await store.execute(store.owner.id, {
+    command: {
+      type: "financeAccount.create",
+      scope: "pessoal",
+      name: "Estorno E2E",
+      institution: "Teste descartável",
+      nickname: "",
+      kind: "checking",
+      currency: "BRL",
+      openingCents: 0,
+      openingDate: initialCashflow.today,
+    },
+    operationId: randomUUID(),
+  });
+  const settledExpense = await store.execute(store.owner.id, {
+    command: {
+      type: "financeObligation.create",
+      scope: "pessoal",
+      direction: "pay",
+      description: "Despesa de estorno E2E",
+      amountCents: 4321,
+      currency: "BRL",
+      dueDate: initialCashflow.today,
+      competence: null,
+      categoryId: expenseCategory.id,
+      projectIds: [],
+    },
+    operationId: randomUUID(),
+  });
+  const settledIncome = await store.execute(store.owner.id, {
+    command: {
+      type: "financeObligation.create",
+      scope: "pessoal",
+      direction: "receive",
+      description: "Receita preservada E2E",
+      amountCents: 7525,
+      currency: "BRL",
+      dueDate: initialCashflow.today,
+      competence: null,
+      categoryId: incomeCategory.id,
+      projectIds: [],
+    },
+    operationId: randomUUID(),
+  });
+  const expenseSettlement = await store.execute(store.owner.id, {
+    command: {
+      type: "financeSettlement.record",
+      scope: "pessoal",
+      obligationId: settledExpense.receipt.entityId,
+      accountId: reversalAccount.receipt.entityId,
+      date: initialCashflow.today,
+      amountCents: 4321,
+      expectedVersion: 1,
+    },
+    operationId: randomUUID(),
+  });
+  await store.execute(store.owner.id, {
+    command: {
+      type: "financeSettlement.record",
+      scope: "pessoal",
+      obligationId: settledIncome.receipt.entityId,
+      accountId: reversalAccount.receipt.entityId,
+      date: initialCashflow.today,
+      amountCents: 7525,
+      expectedVersion: 1,
+    },
+    operationId: randomUUID(),
+  });
+  const beforeReversal = (await store.queryFinance(store.owner.id, "pessoal", {
+    view: "cashflow",
+    currency: "BRL",
+    accountId: reversalAccount.receipt.entityId,
+  })) as FinanceCashflow;
+  assert.equal(beforeReversal.accounts[0].realizedInCents, 7525);
+  assert.equal(beforeReversal.accounts[0].realizedOutCents, 4321);
+  await store.execute(store.owner.id, {
+    command: {
+      type: "financeMovement.reverse",
+      scope: "pessoal",
+      movementId: expenseSettlement.receipt.entityId,
+      date: initialCashflow.today,
+      reason: "Teste descartável do total realizado",
+    },
+    operationId: randomUUID(),
+  });
+  const afterReversal = (await store.queryFinance(store.owner.id, "pessoal", {
+    view: "cashflow",
+    currency: "BRL",
+    accountId: reversalAccount.receipt.entityId,
+  })) as FinanceCashflow;
+  assert.equal(afterReversal.accounts[0].realizedInCents, 7525);
+  assert.equal(afterReversal.accounts[0].realizedOutCents, 0);
+
   const transferSource = await store.execute(store.owner.id, {
     command: {
       type: "financeAccount.create",
@@ -964,6 +1071,20 @@ try {
   assert.equal(transferDestinationCashflow.body.accounts[0].transferInCents, 4321);
   assert.equal(transferDestinationCashflow.body.accounts[0].transferOutCents, 0);
   await assertCashflowHasNoNonzeroBars(desktop, "Transferência E2E destino");
+
+  const reversalAccountResponse = waitForCashflowResponse(
+    desktop,
+    "reversed movement account filter",
+    (url) =>
+      url.searchParams.get("accountId") === reversalAccount.receipt.entityId,
+  );
+  await accountFilter.click();
+  await desktop.getByRole("option", { name: "Estorno E2E", exact: true }).click();
+  const reversalAccountCashflow = await reversalAccountResponse;
+  assert.equal(reversalAccountCashflow.body.accounts.length, 1);
+  assert.equal(reversalAccountCashflow.body.accounts[0].realizedInCents, 7525);
+  assert.equal(reversalAccountCashflow.body.accounts[0].realizedOutCents, 0);
+  await assertCashflowTooltip(desktop, "Estorno E2E", "Entradas", "75[,.]25");
 
   await accountFilter.click();
   await desktop

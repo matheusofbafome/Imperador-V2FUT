@@ -226,6 +226,95 @@ describe("Finance cashflow chart preserves realized totals", () => {
       ],
     );
   });
+
+  it("removes a reversed settled movement without removing other realized totals", () => {
+    const accountId = "88888888-8888-4888-8888-888888888888";
+    const account: FinanceAccount = {
+      id: accountId,
+      scope: "pessoal",
+      name: "Conta descartável com estorno",
+      institution: "",
+      nickname: "",
+      kind: "checking",
+      currency: "BRL",
+      openingCents: 0,
+      openingDate: "2026-12-01",
+      baseLocked: true,
+      balanceCents: 0,
+      archivedAt: null,
+      version: 1,
+    };
+    const movement = (
+      id: string,
+      flow: "in" | "out",
+      amountCents: number,
+      kind: "settlement" | "reversal",
+      reversesId: string | null = null,
+      reversedById: string | null = null,
+    ): FinanceMovement => ({
+      id,
+      scope: "pessoal",
+      kind,
+      accountId,
+      flow,
+      amountCents,
+      currency: "BRL",
+      date: "2026-12-15",
+      description: "Movimento de teste",
+      obligationId: null,
+      transferId: null,
+      reversesId,
+      reversedById,
+      reason: kind === "reversal" ? "Correção de teste" : null,
+      classification: null,
+      createdAt: "2026-12-15T12:00:00.000Z",
+    });
+    const income = movement(
+      "99999999-9999-4999-8999-999999999991",
+      "in",
+      7525,
+      "settlement",
+    );
+    const expense = movement(
+      "99999999-9999-4999-8999-999999999992",
+      "out",
+      4321,
+      "settlement",
+      null,
+      "99999999-9999-4999-8999-999999999993",
+    );
+    const reversal = movement(
+      "99999999-9999-4999-8999-999999999993",
+      "in",
+      4321,
+      "reversal",
+      expense.id,
+    );
+    const cashflow = financeCashflow({
+      scope: "pessoal",
+      month: "2026-12",
+      currency: "BRL",
+      today: "2026-12-15",
+      accounts: [account],
+      movements: [income, expense, reversal],
+      obligations: [],
+    });
+
+    assert.deepEqual(
+      cashflow.accounts.map((item) => ({
+        realizedInCents: item.realizedInCents,
+        realizedOutCents: item.realizedOutCents,
+      })),
+      [{ realizedInCents: 7525, realizedOutCents: 0 }],
+    );
+    assert.deepEqual(buildFinanceCashflowChartData(cashflow.accounts), [
+      {
+        name: "Conta descartável com estorno",
+        realizedIn: 75.25,
+        realizedOut: 0,
+      },
+    ]);
+  });
 });
 
 describe("Finance import decisions require explicit conflict resolution", () => {
