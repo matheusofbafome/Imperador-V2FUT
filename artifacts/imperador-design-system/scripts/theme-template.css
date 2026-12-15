@@ -47,6 +47,7 @@
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-destructive-border: var(--destructive-border);
+  --color-input-surface: hsl(var(--input-surface));
 
   --color-chart-1: hsl(var(--chart-1));
   --color-chart-2: hsl(var(--chart-2));
@@ -141,6 +142,7 @@ __DS_TYPOGRAPHY_THEME__
   --destructive: __DS_LIGHT_DESTRUCTIVE__;
   --destructive-foreground: __DS_LIGHT_DESTRUCTIVEFOREGROUND__;
   --input: __DS_LIGHT_INPUT__;
+  --input-surface: __DS_LIGHT_INPUTSURFACE__;
   --ring: __DS_LIGHT_RING__;
   --chart-1: __DS_LIGHT_CHART1__;
   --chart-2: __DS_LIGHT_CHART2__;
@@ -209,6 +211,7 @@ __DS_TYPOGRAPHY_THEME__
   --destructive: __DS_DARK_DESTRUCTIVE__;
   --destructive-foreground: __DS_DARK_DESTRUCTIVEFOREGROUND__;
   --input: __DS_DARK_INPUT__;
+  --input-surface: __DS_DARK_INPUTSURFACE__;
   --ring: __DS_DARK_RING__;
   --chart-1: __DS_DARK_CHART1__;
   --chart-2: __DS_DARK_CHART2__;

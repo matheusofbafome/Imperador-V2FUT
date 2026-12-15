@@ -19,6 +19,10 @@ Tailwind import or a `node_modules` source path in a Tailwind v4 consumer.
 Tailwind v3 consumers keep their existing `@tailwind` directives and add
 `node_modules/@workspace/imperador-design-system/src/components` to `content`.
 
+Use `border-input` for interactive field outlines. Use `bg-input-surface` only
+for quiet fills such as unchecked switches; do not reuse the border color as a
+filled surface.
+
 ## Typography
 
 Use the semantic text utilities generated from `tokens.json`: `text-page-title`,

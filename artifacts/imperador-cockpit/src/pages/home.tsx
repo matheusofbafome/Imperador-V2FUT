@@ -675,7 +675,7 @@ export default function Home() {
                       }
                       aria-label={`Concluir ${t.title}`}
                       data-testid={`button-complete-${t.id}`}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-input bg-background text-transparent transition-colors hover:border-chart-2 hover:bg-chart-2/15 hover:text-chart-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-border bg-background text-transparent transition-colors hover:border-chart-2 hover:bg-chart-2/15 hover:text-chart-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <Check className="h-3 w-3" />
                     </button>

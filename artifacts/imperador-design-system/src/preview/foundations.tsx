@@ -31,7 +31,8 @@ const SURFACE_SWATCHES: Array<{ name: string; tokenKey: ColorKey; className: str
   { name: 'Foreground', tokenKey: 'foreground', className: 'bg-foreground' },
   { name: 'Muted text', tokenKey: 'mutedForeground', className: 'bg-muted-foreground' },
   { name: 'Border', tokenKey: 'border', className: 'bg-border' },
-  { name: 'Input', tokenKey: 'input', className: 'bg-input' },
+  { name: 'Field border', tokenKey: 'input', className: 'border-2 border-input bg-background' },
+  { name: 'Input surface', tokenKey: 'inputSurface', className: 'bg-input-surface' },
   { name: 'Focus ring', tokenKey: 'ring', className: 'bg-ring' },
 ];
 

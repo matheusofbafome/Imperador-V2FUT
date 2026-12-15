@@ -20,6 +20,7 @@ Fundação visual do cockpit pessoal e profissional: **precisão calma, leitura 
 | Superfícies | `--card` / `--popover` / `--muted` | Tema claro e escuro do pacote |
 | Ação primária / foco | `--primary` / `--ring` | Tema claro e escuro do pacote |
 | Texto secundário / divisores | `--muted-foreground` / `--border` | Tema claro e escuro do pacote |
+| Borda / preenchimento discreto de campos | `--input` / `--input-surface` | Borda interativa e superfície independente |
 | Navegação | `--sidebar` e tokens `--sidebar-*` | Tema claro e escuro do pacote |
 | Estados e gráficos | `--chart-1` a `--chart-5` | Paleta semântica do pacote |
 
@@ -49,6 +50,7 @@ Escala do Tailwind baseada em 4 px, definida pelo token `spacing.base` do pacote
 
 - O token de raio base é 8 px; use os raios derivados do tema para controles, cartões e painéis.
 - Use `--border` e os tokens de borda dos componentes para agrupar; realce a borda apenas em hover, seleção, foco ou estado.
+- Campos, seletores e outros controles que usam `--input` mantêm contraste mínimo de 3:1 contra a superfície adjacente em repouso; use `--input-surface` apenas para preenchimentos discretos.
 - Elevação é sutil e escura. Gradientes limitam-se a superfícies de profundidade e não devem competir com conteúdo.
 - Movimento é breve e funcional: entrada suave, translação de poucos pixels e feedback de ação. Anime apenas `transform` e `opacity` quando possível; evite movimento contínuo sem significado.
 - `prefers-reduced-motion: reduce` desativa ou reduz animações e transições. O conteúdo e a confirmação de estado permanecem compreensíveis sem movimento.

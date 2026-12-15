@@ -24,6 +24,7 @@ const themes = [
 ];
 const textContrastMinimum = 4.5;
 const iconContrastMinimum = 3;
+const fieldBorderContrastMinimum = 3;
 
 async function unusedPort() {
   const server = net.createServer();
@@ -38,8 +39,8 @@ async function unusedPort() {
   return port;
 }
 
-async function contrastFor(locator, colorProperty = "color") {
-  return locator.evaluate((element, colorProperty) => {
+async function contrastFor(locator, colorProperty = "color", pseudoElement = null) {
+  return locator.evaluate((element, { colorProperty, pseudoElement }) => {
     const colorCanvas = document.createElement("canvas");
     const colorContext = colorCanvas.getContext("2d", {
       willReadFrequently: true,
@@ -96,7 +97,7 @@ async function contrastFor(locator, colorProperty = "color") {
       background = composite(color, background);
     }
 
-    const foregroundColor = getComputedStyle(element).getPropertyValue(
+    const foregroundColor = getComputedStyle(element, pseudoElement).getPropertyValue(
       colorProperty,
     );
     const foreground = composite(parseColor(foregroundColor), background);
@@ -122,7 +123,7 @@ async function contrastFor(locator, colorProperty = "color") {
       ratio,
       backgroundLayers,
     };
-  }, colorProperty);
+  }, { colorProperty, pseudoElement });
 }
 
 function assertContrast(label, result, minimum, theme, viewport) {
@@ -255,6 +256,88 @@ try {
       );
       console.log(
         `Month picker contrast verified: ${theme.name} theme, ${viewport.name}.`,
+      );
+    }
+  }
+
+  for (const viewport of viewports) {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
+
+    for (const theme of themes) {
+      await page.goto(`${origin}/#page=overview`);
+      await page.getByRole("button", { name: theme.button, exact: true }).click();
+      await page.waitForFunction(
+        (rootClass) =>
+          document.documentElement.classList.contains("dark") ===
+          (rootClass === "dark"),
+        theme.rootClass,
+      );
+
+      const input = page.locator("#overview-name");
+      await input.waitFor();
+      assertContrast(
+        "Text field border",
+        await contrastFor(input, "border-top-color"),
+        fieldBorderContrastMinimum,
+        theme.name,
+        viewport.name,
+      );
+      assertContrast(
+        "Text field placeholder",
+        await contrastFor(input, "color", "::placeholder"),
+        textContrastMinimum,
+        theme.name,
+        viewport.name,
+      );
+
+      await input.focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(
+        await page.evaluate(() => document.activeElement?.id),
+        "overview-name",
+        "The text field should regain keyboard focus.",
+      );
+      assert.notEqual(
+        await input.evaluate((element) => getComputedStyle(element).boxShadow),
+        "none",
+        `The text field focus ring should be visible in ${theme.name} theme.`,
+      );
+
+      await page.goto(`${origin}/#page=select`);
+      await page.getByRole("button", { name: theme.button, exact: true }).click();
+      await page.waitForFunction(
+        (rootClass) =>
+          document.documentElement.classList.contains("dark") ===
+          (rootClass === "dark"),
+        theme.rootClass,
+      );
+
+      const select = page.getByRole("combobox").first();
+      await select.waitFor();
+      assertContrast(
+        "Select trigger border",
+        await contrastFor(select, "border-top-color"),
+        fieldBorderContrastMinimum,
+        theme.name,
+        viewport.name,
+      );
+      const disabledSelect = page.getByRole("combobox").nth(1);
+      assert.equal(
+        await disabledSelect.isDisabled(),
+        true,
+        "The disabled selector should remain disabled.",
+      );
+      assert.equal(
+        await disabledSelect.evaluate((element) => getComputedStyle(element).opacity),
+        "0.5",
+        "The disabled selector should keep its distinct disabled appearance.",
+      );
+      console.log(
+        `Field contrast, focus, and disabled states verified: ${theme.name} theme, ${viewport.name}.`,
       );
     }
   }
