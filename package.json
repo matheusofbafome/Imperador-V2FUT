@@ -22,7 +22,8 @@
     "test:built": "node ./scripts/test-built-runtime.mjs",
     "test:date-picker": "node ./scripts/test-date-picker.mjs",
     "test:month-picker-focus": "node ./scripts/test-month-picker-focus.mjs",
-    "test:month-picker-contrast": "node ./scripts/test-month-picker-contrast.mjs"
+    "test:month-picker-contrast": "node ./scripts/test-month-picker-contrast.mjs",
+    "test:purge-preview-cancel": "node ./scripts/test-purge-preview-cancel.mjs"
   },
   "private": true,
   "dependencies": {
