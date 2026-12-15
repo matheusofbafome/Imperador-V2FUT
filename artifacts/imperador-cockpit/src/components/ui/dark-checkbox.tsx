@@ -16,7 +16,7 @@ export function Checkbox({
 }) {
   const labelId = useId();
   return (
-    <span className="inline-flex w-fit items-center gap-2.5 py-0.5 text-[13px] text-foreground">
+    <span className="inline-flex w-fit items-center gap-2.5 py-0.5 text-control text-foreground">
       <DsCheckbox
         checked={checked}
         disabled={disabled}

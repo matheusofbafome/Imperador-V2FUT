@@ -45,12 +45,13 @@ const SEMANTIC_SWATCHES: Array<{ name: string; tokenKey: ColorKey; className: st
 ];
 
 const TYPE_SCALE = [
-  { label: 'Display', meta: '36px · 700', className: 'text-4xl font-bold tracking-tight' },
-  { label: 'Heading', meta: '24px · 600', className: 'text-2xl font-semibold tracking-tight' },
-  { label: 'Subheading', meta: '18px · 600', className: 'text-lg font-semibold' },
-  { label: 'Body', meta: '16px · 400', className: 'text-base' },
-  { label: 'Label', meta: '14px · 500', className: 'text-sm font-medium' },
-  { label: 'Caption', meta: '12px · 400', className: 'text-xs text-muted-foreground' },
+  { label: 'Page title', meta: '28px · 600', className: 'text-page-title font-semibold tracking-tight' },
+  { label: 'Heading', meta: '24px · 600', className: 'text-heading font-semibold tracking-tight' },
+  { label: 'Body', meta: '14px · 400', className: 'text-body' },
+  { label: 'Control', meta: '13px · 500', className: 'text-control font-medium' },
+  { label: 'Label', meta: '11px · 500', className: 'text-label font-medium tracking-label' },
+  { label: 'Metadata', meta: '12px · 400', className: 'text-meta text-muted-foreground' },
+  { label: 'Micro metadata', meta: '10px · 400', className: 'text-micro font-mono text-muted-foreground' },
 ] as const;
 
 const SPACING_SCALE = [
@@ -79,7 +80,7 @@ function Swatch({
       <div className={`h-14 rounded-lg ${className}`} />
       <div>
         <p className="text-sm font-medium leading-tight">{name}</p>
-        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+        <p className="mt-0.5 font-mono text-label text-muted-foreground">
           {tokens.color.dark[tokenKey]} / {tokens.color.light[tokenKey]}
         </p>
       </div>
@@ -277,7 +278,7 @@ export function FontsPage() {
           <p className="mt-3 text-3xl font-bold tracking-tight">
             Calm precision, tactical clarity.
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-body text-muted-foreground">
             Inter (weights 400–700) provides crisp optical clarity across dense
             workspace lists, dialogs, and KPI summaries on PC and iPad.
           </p>
@@ -290,7 +291,7 @@ export function FontsPage() {
           <p className="mt-3 font-mono text-2xl font-medium">
             01:45:00 · R$ 4.820,50
           </p>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-2 text-body text-muted-foreground">
             JetBrains Mono with tabular numerals keeps financial figures,
             timers, FSRS intervals, and timestamps vertically aligned.
           </p>
@@ -310,7 +311,7 @@ export function FontsPage() {
               <span className="block text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {entry.label}
               </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
+              <span className="font-mono text-label text-muted-foreground">
                 {entry.meta}
               </span>
             </div>
@@ -331,7 +332,7 @@ export function FontsPage() {
             },
             {
               kind: 'do',
-              text: 'Keep headings compact and direct, maintaining legible supporting copy at 12px or above.',
+              text: 'Keep headings compact and direct; use the semantic body and metadata styles for supporting copy.',
             },
             {
               kind: 'dont',
@@ -389,7 +390,7 @@ export function LayoutPage() {
                 className={`flex h-24 flex-col justify-end border bg-muted p-3.5 ${radius.className}`}
               >
                 <span className="text-xs font-medium">{radius.label}</span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-label text-muted-foreground">
                   {radius.role}
                 </span>
               </div>

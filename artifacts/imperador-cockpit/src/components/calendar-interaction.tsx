@@ -193,7 +193,7 @@ export function CalendarChangeReview({
                     : `Conflitos que já existiam antes (não causados por esta operação): ${list.length}`}
                 </strong>
                 {list.map((c, index) => (
-                  <p key={index} className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <p key={index} className="font-mono text-label tabular-nums text-muted-foreground">
                     {fmtDate(c.date)} ·{" "}
                     {String(Math.floor(c.start / 60)).padStart(2, "0")}:
                     {String(c.start % 60).padStart(2, "0")}–

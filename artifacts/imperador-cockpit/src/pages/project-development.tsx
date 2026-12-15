@@ -393,7 +393,7 @@ function TimeEvidence({
       </p>
       {!!measure.evidence.length && (
         <details className="mt-2">
-          <summary className="cursor-pointer font-mono text-[11px] text-muted-foreground hover:text-foreground">
+          <summary className="cursor-pointer font-mono text-label text-muted-foreground hover:text-foreground">
             Fontes ({measure.evidence.length})
           </summary>
           <ul className="mt-2 grid gap-1 pl-4 text-xs text-muted-foreground list-disc">
@@ -483,7 +483,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         <CardContent className="space-y-4 p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1 space-y-1">
-              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+              <div className="font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
                 OBJETIVO
               </div>
               <p className="text-sm leading-relaxed text-foreground">
@@ -547,7 +547,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-sm">
-            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
               Próxima ação
             </span>
             <strong
@@ -625,7 +625,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </strong>
               </div>
               <div className="space-y-1.5">
-                <h4 className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <h4 className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                   Critérios de conclusão
                 </h4>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -633,7 +633,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 </p>
               </div>
               <div className="space-y-1.5">
-                <h4 className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <h4 className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                   Contexto
                 </h4>
                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
@@ -714,7 +714,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                           {m.criteria}
                         </p>
                       )}
-                      <p className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <p className="mt-1 font-mono text-label tabular-nums text-muted-foreground">
                         {m.dueDate ? fmtDate(m.dueDate) : "Sem prazo"} ·{" "}
                         {m.evidence || "Sem evidência de conclusão"}
                       </p>
@@ -775,7 +775,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                       >
                         {t.title}
                       </Link>
-                      <div className="mt-1 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <div className="mt-1 font-mono text-label tabular-nums text-muted-foreground">
                         {t.plannedDate
                           ? `Planejada ${fmtDate(t.plannedDate)}`
                           : "Sem planejamento"}{" "}
@@ -880,7 +880,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                         )}
                       </div>
                     </div>
-                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <p className="font-mono text-label tabular-nums text-muted-foreground">
                       {note.source === "user" ? "Você" : "Agente MCP"} ·{" "}
                       {fmtDateTime(note.updatedAt)} · versão {note.version}
                     </p>
@@ -1083,7 +1083,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       {a.note || "Sem observação adicional."}
                     </p>
-                    <span className="mt-1 block font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <span className="mt-1 block font-mono text-label tabular-nums text-muted-foreground">
                       {a.kind === "complete" ? "Conclusão" : "Avanço"} ·{" "}
                       {fmtDateTime(a.createdAt)}
                     </span>

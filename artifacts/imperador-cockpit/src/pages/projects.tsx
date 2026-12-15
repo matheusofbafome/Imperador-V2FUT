@@ -295,7 +295,7 @@ export default function Projects() {
               data-testid={testId}
             >
               {label}
-              <span className="font-mono text-[11px] tabular-nums opacity-70">
+              <span className="font-mono text-label tabular-nums opacity-70">
                 {count}
               </span>
             </Button>
@@ -484,7 +484,7 @@ export default function Projects() {
                       <span className="font-mono text-base font-semibold tabular-nums text-foreground">
                         {pr.pct}%
                       </span>
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <span className="font-mono text-label tabular-nums text-muted-foreground">
                         {pr.done}/{pr.tasks} tarefas · {pr.milestonesDone}/{pr.milestones} marcos
                       </span>
                     </div>
@@ -789,7 +789,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground">
                   PROJETO · {project.archivedAt ? 'ARQUIVADO' : lifecycleLabel[project.lifecycle].toUpperCase()}
                 </div>
                 <DialogPrimitive.Title asChild>
@@ -897,7 +897,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
                         <div className="min-w-0">
-                          <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                             Próxima ação
                           </div>
                           {nextTask ? (
@@ -1163,7 +1163,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                   const blocked = stageTasks.filter((t) => isBlocked(t)).length;
                                   return (
                                     <>
-                                      <div className="font-mono text-[11px] tabular-nums text-muted-foreground" data-testid={`stage-progress-${s.id}`}>
+                                      <div className="font-mono text-label tabular-nums text-muted-foreground" data-testid={`stage-progress-${s.id}`}>
                                         {st.total === 0 ? 'Etapa sem tarefas · não é concluída automaticamente' : `${st.done}/${st.total} concluídas · ${st.open} pendentes${blocked ? ` · ${blocked} bloqueada(s)` : ''}`}
                                       </div>
                                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`Progresso da etapa ${s.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct}>
@@ -1297,7 +1297,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       ))}
 
                       <div className="grid gap-2.5 rounded-lg border border-border bg-muted/30 p-3.5">
-                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                           Novo marco
                         </div>
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1523,7 +1523,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
 
                     {otherProjects.length > 0 && (
                       <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-3.5">
-                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                           Nova relação
                         </div>
                         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">

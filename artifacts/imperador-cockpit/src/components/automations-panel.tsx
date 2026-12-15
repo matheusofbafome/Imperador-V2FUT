@@ -62,7 +62,7 @@ function Disclosure({
         >
           <span>{title}</span>
           <span className="flex items-center gap-2">
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-label tabular-nums text-muted-foreground">
               {count}
             </span>
             <ChevronDown
@@ -261,7 +261,7 @@ export function AutomationsPanel() {
             q.data.history.map((r) => (
               <p
                 key={r.id}
-                className="font-mono text-[11px] leading-relaxed text-muted-foreground break-words"
+                className="font-mono text-label leading-relaxed text-muted-foreground break-words"
               >
                 {fmtDateTime(r.occurredAt)} ·{" "}
                 {q.data?.rules.find((x) => x.id === r.ruleId)?.name ?? "Regra"} ·{" "}
@@ -279,7 +279,7 @@ export function AutomationsPanel() {
             q.data.failures.map((f) => (
               <p
                 key={f.id}
-                className="font-mono text-[11px] leading-relaxed text-muted-foreground break-words"
+                className="font-mono text-label leading-relaxed text-muted-foreground break-words"
               >
                 {fmtDateTime(f.occurredAt)} ·{" "}
                 {q.data?.rules.find((r) => r.id === f.ruleId)?.name ?? "Regra"} · {f.code}

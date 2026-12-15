@@ -57,14 +57,14 @@ export default function FocusDailyChart({
             tickMargin={6}
             interval={compact ? 0 : undefined}
             minTickGap={compact ? 4 : undefined}
-            className="font-mono text-[10px]"
+            className="font-mono text-micro"
           />
           <YAxis
             tickLine={false}
             axisLine={false}
             allowDecimals={false}
             width={compact ? 30 : undefined}
-            className="font-mono text-[10px]"
+            className="font-mono text-micro"
           />
           <ChartTooltip
             accessibilityLayer

@@ -354,7 +354,7 @@ export function FinanceLedger({
         details.data && (
           <div className="grid gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-4 py-3">
-              <span className="font-mono text-xs uppercase tracking-[0.08em] text-muted-foreground">
+              <span className="font-mono text-xs uppercase tracking-overline text-muted-foreground">
                 Saldo atual · histórico completo da conta
               </span>
               <strong className="font-mono text-base font-semibold text-foreground tabular-nums">
@@ -587,7 +587,7 @@ export function FinanceObligationDetails({
           <div className="grid gap-3">
             <div className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-muted/30 p-3 sm:grid-cols-3">
               <div>
-                <div className="font-mono text-[11px] uppercase text-muted-foreground">
+                <div className="font-mono text-label uppercase text-muted-foreground">
                   Total
                 </div>
                 <div className="font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -595,7 +595,7 @@ export function FinanceObligationDetails({
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[11px] uppercase text-muted-foreground">
+                <div className="font-mono text-label uppercase text-muted-foreground">
                   Baixado
                 </div>
                 <div className="font-mono text-sm font-semibold text-chart-2 tabular-nums">
@@ -603,7 +603,7 @@ export function FinanceObligationDetails({
                 </div>
               </div>
               <div>
-                <div className="font-mono text-[11px] uppercase text-muted-foreground">
+                <div className="font-mono text-label uppercase text-muted-foreground">
                   Restante
                 </div>
                 <div className="font-mono text-sm font-semibold text-chart-3 tabular-nums">

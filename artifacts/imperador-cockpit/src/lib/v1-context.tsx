@@ -85,7 +85,7 @@ export function V1Provider({ children }: { children: ReactNode }) {
       >
         <div className="flex flex-col items-center gap-4">
           <ImperadorMark size={40} />
-          <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+          <p className="font-mono text-label uppercase tracking-display text-muted-foreground">
             Abrindo sessão
           </p>
           <Skeleton className="h-1.5 w-44 rounded-full" />

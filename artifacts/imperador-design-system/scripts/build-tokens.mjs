@@ -139,6 +139,54 @@ function colorEntries(scope, tokens) {
   return out;
 }
 
+function tokenEntries(group, tokens) {
+  const out = {};
+  for (const [name, node] of Object.entries(group)) {
+    if (name.startsWith("$")) continue;
+    out[name] = resolveValue(node, tokens);
+  }
+  return out;
+}
+
+function buildTypographyTheme(tokens) {
+  const declarations = [];
+  const { fontWeight, textStyles, letterSpacing } = tokens.typography;
+
+  for (const [name, node] of Object.entries(fontWeight)) {
+    if (name.startsWith("$")) continue;
+    const value = resolveValue(node, tokens);
+    if (!Number.isInteger(value) || value < 100 || value > 900) {
+      throw new Error(`Invalid typography.fontWeight.${name} token.`);
+    }
+    declarations.push(`--font-weight-${name}: ${value};`);
+  }
+
+  for (const [name, node] of Object.entries(textStyles)) {
+    if (name.startsWith("$")) continue;
+    const value = resolveValue(node, tokens);
+    if (
+      !value ||
+      typeof value.fontSize !== "string" ||
+      typeof value.lineHeight !== "string"
+    ) {
+      throw new Error(`Invalid typography.textStyles.${name} token.`);
+    }
+    declarations.push(`--text-${name}: ${value.fontSize};`);
+    declarations.push(`--text-${name}--line-height: ${value.lineHeight};`);
+  }
+
+  for (const [name, node] of Object.entries(letterSpacing)) {
+    if (name.startsWith("$")) continue;
+    const value = resolveValue(node, tokens);
+    if (typeof value !== "string") {
+      throw new Error(`Invalid typography.letterSpacing.${name} token.`);
+    }
+    declarations.push(`--tracking-${name}: ${value};`);
+  }
+
+  return declarations.map((declaration) => `  ${declaration}`).join("\n");
+}
+
 function buildCss(tokens) {
   let css = readFileSync(templatePath, "utf8");
   const replacements = {};
@@ -159,6 +207,7 @@ function buildCss(tokens) {
   replacements.__DS_FONT_MONO__ = toFontStack(
     resolveValue(tokens.typography.fontFamily.mono, tokens),
   );
+  replacements.__DS_TYPOGRAPHY_THEME__ = buildTypographyTheme(tokens);
   replacements.__DS_RADIUS__ = resolveValue(tokens.radius.base, tokens);
   replacements.__DS_SPACING__ = resolveValue(tokens.spacing.base, tokens);
 
@@ -185,6 +234,11 @@ function buildTs(tokens) {
       sans: resolveValue(tokens.typography.fontFamily.sans, tokens),
       serif: resolveValue(tokens.typography.fontFamily.serif, tokens),
       mono: resolveValue(tokens.typography.fontFamily.mono, tokens),
+    },
+    typography: {
+      fontWeight: tokenEntries(tokens.typography.fontWeight, tokens),
+      textStyles: tokenEntries(tokens.typography.textStyles, tokens),
+      letterSpacing: tokenEntries(tokens.typography.letterSpacing, tokens),
     },
     radius: resolveValue(tokens.radius.base, tokens),
     spacing: resolveValue(tokens.spacing.base, tokens),

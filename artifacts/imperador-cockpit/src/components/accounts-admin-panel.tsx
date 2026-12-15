@@ -169,7 +169,7 @@ export function AccountsAdminPanel() {
                 className="grid gap-2 rounded-lg border border-chart-2/30 bg-chart-2/5 p-3"
                 data-testid="box-fresh-invite-code"
               >
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-chart-2">
+                <div className="font-mono text-label font-medium uppercase tracking-label text-chart-2">
                   Código gerado (exibido apenas uma vez)
                 </div>
                 <div className="flex items-center gap-2">
@@ -273,7 +273,7 @@ export function AccountsAdminPanel() {
                       </ToneBadge>
                     </div>
                     <p className="text-xs text-muted-foreground break-all">{acc.email}</p>
-                    <p className="font-mono text-[11px] text-muted-foreground break-all">
+                    <p className="font-mono text-label text-muted-foreground break-all">
                       MCP: {acc.mcpPath}
                     </p>
                   </div>

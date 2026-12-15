@@ -196,7 +196,7 @@ export default function ActivityPageView() {
                       className="grid grid-cols-1 items-start gap-2 px-4 py-3 sm:grid-cols-[148px_20px_minmax(0,1fr)] sm:gap-3"
                       data-testid={`row-activity-${i.id}`}
                     >
-                      <span className="font-mono text-[11px] tabular-nums text-muted-foreground sm:pt-0.5">
+                      <span className="font-mono text-label tabular-nums text-muted-foreground sm:pt-0.5">
                         {fmtDateTime(i.occurredAt)}
                       </span>
                       <Icon
@@ -211,9 +211,9 @@ export default function ActivityPageView() {
                           <ToneBadge tone={sourceTone[src]}>{sourceLabel[src]}</ToneBadge>
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                          <span className="font-mono text-[11px]">{describe(i.type)}</span>
+                          <span className="font-mono text-label">{describe(i.type)}</span>
                           <span>·</span>
-                          <span className="font-mono text-[11px] tabular-nums">
+                          <span className="font-mono text-label tabular-nums">
                             rev {i.revision}
                           </span>
                         </div>

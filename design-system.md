@@ -30,6 +30,9 @@ Use as classes semânticas do tema; não use valores hexadecimais para recriar e
 - Interface e títulos: **Inter**, conforme o token `sans`.
 - Medidas, horas, revisões e metadados técnicos: **JetBrains Mono**, conforme o token `mono`; use numerais tabulares quando comparar valores.
 - Títulos devem ser claros e compactos, sem tracking excessivo. Texto de apoio precisa manter contraste e leitura de pelo menos 11 px sempre que possível; reserve tamanhos menores para metadados compactos e eixos de gráficos.
+- Use os estilos semânticos do pacote: `text-page-title` (28/36 px), `text-heading` (24/32 px), `text-body` (14/20 px), `text-control` (13/20 px), `text-meta` (12/16 px), `text-label` (11/16 px) e `text-micro` (10/14 px). `text-micro` fica reservado a eixos, contadores e metadados técnicos compactos.
+- Pesos usam os tokens `font-normal` (400), `font-medium` (500), `font-semibold` (600) e `font-bold` (700). Para letras espaçadas, use os tokens `tracking-compact`, `tracking-numeric`, `tracking-overline`, `tracking-label`, `tracking-section`, `tracking-kicker`, `tracking-broad` e `tracking-display`.
+- Não repita tamanhos ou tracking em pixels/em arbitrários quando houver um estilo semântico equivalente.
 - Fallbacks sem rede: `sans-serif` e `monospace`. A fonte externa é melhoria progressiva, não requisito de funcionamento.
 
 ### Espaçamento e densidade

@@ -257,7 +257,7 @@ export default function General() {
               data-active={active}
               onClick={() => select(key as Section)}
               className={cn(
-                'shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'shrink-0 border-b-2 px-3 py-2.5 text-control font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 active
                   ? 'border-primary text-foreground font-semibold'
                   : 'border-transparent text-muted-foreground hover:text-foreground',
@@ -382,7 +382,7 @@ export default function General() {
                 className="h-9 pl-9"
               />
             </div>
-            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+            <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
               {filtered.length} registros
             </span>
           </div>
@@ -402,7 +402,7 @@ export default function General() {
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-border/80 hover:bg-accent/40 sm:flex-nowrap"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="line-clamp-2 text-[13px] font-semibold text-foreground">
+                    <div className="line-clamp-2 text-control font-semibold text-foreground">
                       {it.title}
                     </div>
                     <div className="mt-0.5 text-xs text-muted-foreground">
@@ -621,7 +621,7 @@ function GeneralCalendar({ open }: { open: OpenRecord }) {
               className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 sm:flex-nowrap"
             >
               <div className="min-w-0 flex-1">
-                <div className="line-clamp-2 text-[13px] font-semibold text-foreground">
+                <div className="line-clamp-2 text-control font-semibold text-foreground">
                   {item.title ?? 'Ocupação'}
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">

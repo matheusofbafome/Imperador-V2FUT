@@ -492,7 +492,7 @@ export function PortabilityPanel() {
             </Field>
 
             {filename ? (
-              <p className="font-mono text-[11px] text-muted-foreground break-all">{filename}</p>
+              <p className="font-mono text-label text-muted-foreground break-all">{filename}</p>
             ) : null}
 
             <Button
@@ -679,7 +679,7 @@ export function PortabilityPanel() {
                         <div className="text-xs font-semibold text-foreground break-words">
                           {item.title}
                         </div>
-                        <div className="font-mono text-[11px] text-muted-foreground">
+                        <div className="font-mono text-label text-muted-foreground">
                           {name(item.table)} · excluído {fmtDateTime(item.deletedAt)}
                         </div>
                       </div>
@@ -821,7 +821,7 @@ export function PortabilityPanel() {
           {purgeTarget ? (
             <div className="space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-xs">
               <p className="font-semibold text-foreground break-words">{purgeTarget.title}</p>
-              <p className="font-mono text-[11px] text-muted-foreground">
+              <p className="font-mono text-label text-muted-foreground">
                 {name(purgeTarget.table)} · excluído {fmtDateTime(purgeTarget.deletedAt)}
               </p>
               <p className="text-muted-foreground">

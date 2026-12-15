@@ -61,7 +61,7 @@ function DefaultFallback({ error, resetError }: ErrorFallbackProps) {
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-2">
               <ImperadorMark size={16} />
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+              <span className="font-mono text-label uppercase tracking-broad text-muted-foreground">
                 Interrupção inesperada
               </span>
             </div>

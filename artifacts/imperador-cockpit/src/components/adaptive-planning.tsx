@@ -103,7 +103,7 @@ function Capacity({
               : `${fmtMinutes(capacity.reservedMinutes)} reservados (inclui ${fmtMinutes(capacity.workReserveBalance)} de trabalho) · ${capacity.breakMinutes === null ? "pausas não informadas" : `${fmtMinutes(capacity.breakMinutes)} de pausas`}`}
       </div>
       {!unavailable && (
-        <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+        <div className="font-mono text-label text-muted-foreground tabular-nums">
           {uncertain
             ? "Capacidade inconclusiva; faltam durações ou pausas."
             : `${fmtMinutes(Math.max(0, capacity.unallocatedMinutes ?? 0))} disponíveis antes da proposta`}
@@ -453,7 +453,7 @@ export function AdaptivePlanning({
           aria-label="Proposta calculada"
           data-testid="planning-proposal"
         >
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground tabular-nums">
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-overline text-muted-foreground tabular-nums">
             {fmtDate(prepared.value.from)} a {fmtDate(prepared.value.to)}
           </h3>
           <div className="grid gap-2">
@@ -507,7 +507,7 @@ export function AdaptivePlanning({
               </div>
             ))}
           </div>
-          <h4 className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <h4 className="font-mono text-label font-semibold uppercase tracking-overline text-muted-foreground">
             Não alocadas ({prepared.value.unplaced.length})
           </h4>
           {prepared.value.unplaced.length === 0 ? (
@@ -549,7 +549,7 @@ export function AdaptivePlanning({
           aria-label="Prévia de replanejamento"
           data-testid="planning-replan"
         >
-          <h3 className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+          <h3 className="font-mono text-xs font-semibold uppercase tracking-overline text-muted-foreground">
             Capacidade após as mudanças
           </h3>
           <Capacity capacity={prepared.value.capacityAfter} />

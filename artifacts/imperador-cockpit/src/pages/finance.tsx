@@ -830,7 +830,7 @@ function FinanceInner() {
                           <div className="truncate text-xs font-medium text-foreground">
                             {a.name}
                           </div>
-                          <div className="truncate text-[11px] text-muted-foreground">
+                          <div className="truncate text-label text-muted-foreground">
                             {kindLabel[a.kind]}
                             {a.institution ? ` · ${a.institution}` : ""}
                           </div>
@@ -843,7 +843,7 @@ function FinanceInner() {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground"
+                            className="h-7 px-2 text-label text-muted-foreground hover:text-foreground"
                             onClick={() =>
                               showArchive({
                                 kind: "account",
@@ -959,7 +959,7 @@ function FinanceInner() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-label"
                             onClick={() =>
                               showArchive({
                                 kind: "account",
@@ -986,7 +986,7 @@ function FinanceInner() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[11px]"
+                            className="h-7 px-2 text-label"
                             onClick={() =>
                               showArchive({
                                 kind: "category",

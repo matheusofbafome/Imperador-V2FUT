@@ -383,7 +383,7 @@ export default function Tasks() {
         <div className="space-y-4">
           {savedViews.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+              <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                 Visões salvas:
               </span>
               {savedViews.map((sv) => (
@@ -521,7 +521,7 @@ export default function Tasks() {
                   data-testid={`filter-status-${s}`}
                 >
                   {statusLabel[s]}
-                  <span className="font-mono text-[11px] tabular-nums opacity-70">
+                  <span className="font-mono text-label tabular-nums opacity-70">
                     {(state?.tasks ?? []).filter((t) => !t.archivedAt && t.status === s).length}
                   </span>
                 </Button>
@@ -536,7 +536,7 @@ export default function Tasks() {
                 onClick={() => setStatus('archived')}
               >
                 Arquivadas
-                <span className="font-mono text-[11px] tabular-nums opacity-70">
+                <span className="font-mono text-label tabular-nums opacity-70">
                   {(state?.tasks ?? []).filter((t) => !!t.archivedAt).length}
                 </span>
               </Button>
@@ -634,7 +634,7 @@ export default function Tasks() {
                                 {t.title}
                               </span>
                               {when && (
-                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-micro tabular-nums text-muted-foreground">
                                   {when}
                                 </span>
                               )}
@@ -714,10 +714,10 @@ export default function Tasks() {
                   return (
                     <KanbanDropColumn status={s} key={s} data-testid={`column-${s}`}>
                       <div className="flex items-center justify-between gap-2 px-1 pb-1">
-                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                        <span className="text-xs font-semibold uppercase tracking-overline text-foreground">
                           {statusLabel[s]}
                         </span>
-                        <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted-foreground">
+                        <span className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-label font-medium tabular-nums text-muted-foreground">
                           {col.length}
                         </span>
                       </div>
@@ -1024,7 +1024,7 @@ export default function Tasks() {
               <Textarea rows={3} maxLength={10000} value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} placeholder="Contexto, referências ou critérios..." />
             </Field>
             <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Pré-requisitos">
-              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+              <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                 Pré-requisitos
               </div>
               {(state?.tasks ?? []).filter(t => !t.archivedAt && t.projectId === (form.projectId || null)).length === 0 ? (
@@ -1046,7 +1046,7 @@ export default function Tasks() {
             </div>
             <div className="grid gap-2.5 rounded-xl border border-border bg-muted/20 p-3.5" role="group" aria-label="Checklist inicial">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                   Checklist inicial
                 </div>
                 <Button
@@ -1271,7 +1271,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground">
                   TAREFA · {statusLabel[task.status].toUpperCase()} · {priorityLabel[task.priority].toUpperCase()}
                 </div>
                 <DialogPrimitive.Title asChild>
@@ -1413,7 +1413,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
 
                         <section className="space-y-2.5 rounded-lg border border-border bg-muted/20 p-3.5" aria-label="Resumo do checklist" data-testid="editor-checklist-summary">
                           <div className="flex items-center justify-between gap-2">
-                            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
+                            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-overline text-foreground">
                               <ListChecks className="h-3.5 w-3.5 text-chart-2" />
                               Checklist
                             </h3>
@@ -1474,7 +1474,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                                   <span data-done={t.status === 'completed'} className={cn(t.status === 'completed' && 'line-through text-muted-foreground')}>
                                     {t.title}
                                   </span>
-                                  <span className="font-mono text-[11px] text-muted-foreground">{statusLabel[t.status]}</span>
+                                  <span className="font-mono text-label text-muted-foreground">{statusLabel[t.status]}</span>
                                 </div>
                               ))}
                               {subtasks.length === 0 && (
@@ -1530,7 +1530,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                                   <span className="min-w-0 flex-1 break-words text-foreground/90">
                                     {a.kind === 'complete' ? 'Conclusão' : 'Avanço'} · {a.note || 'Sem observação'}
                                   </span>
-                                  <small className="shrink-0 font-mono text-[10px] tabular-nums text-muted-foreground">
+                                  <small className="shrink-0 font-mono text-micro tabular-nums text-muted-foreground">
                                     {fmtDateTime(a.createdAt)}
                                   </small>
                                 </div>
@@ -1583,7 +1583,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       </div>
 
                       <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Planejamento interno">
-                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                           PLANEJADO (interno)
                         </div>
                         <div className="grid gap-2">
@@ -1594,7 +1594,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                       </div>
 
                       <div className="grid gap-2.5 rounded-lg border border-border bg-muted/25 p-3" role="group" aria-label="Prazo">
-                        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                           PRAZO (compromisso externo ou meta)
                         </div>
                         <div className="grid grid-cols-2 gap-2">
@@ -2419,7 +2419,7 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
           >
             <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
               <div className="min-w-0 flex-1 space-y-1">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground">
                   ACOMPANHAMENTO · {({ active: 'ATIVO', paused: 'PAUSADO', resolved: 'RESOLVIDO' } as Record<string, string>)[followup.status] ?? followup.status.toUpperCase()} · {followupModeLabel[followup.recurrenceMode ?? 'after_contact']}
                 </div>
                 <DialogPrimitive.Title asChild>

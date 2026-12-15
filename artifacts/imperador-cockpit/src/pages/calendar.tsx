@@ -534,7 +534,7 @@ export default function Calendar() {
                 {weekdays.map((w) => (
                   <div
                     key={w}
-                    className="text-center font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground"
+                    className="text-center font-mono text-label font-medium uppercase tracking-label text-muted-foreground"
                   >
                     {w}
                   </div>
@@ -588,7 +588,7 @@ export default function Calendar() {
                   >
                     <div className="flex items-center gap-1.5">
                       {mode !== "month" && (
-                        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                        <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                           {weekdays[(d.getDay() + 6) % 7]}
                         </span>
                       )}
@@ -626,7 +626,7 @@ export default function Calendar() {
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-7 px-1.5 font-mono text-[11px] tabular-nums"
+                            className="h-7 px-1.5 font-mono text-label tabular-nums"
                             key={h}
                             onClick={() =>
                               openCreate(
@@ -680,7 +680,7 @@ export default function Calendar() {
                                 it.kind === "execution") && (
                                 <span
                                   className={cn(
-                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em]",
+                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-micro font-medium uppercase tracking-compact",
                                     it.kind === "deadline"
                                       ? "bg-chart-3/20 text-chart-3"
                                       : "bg-primary/20 text-primary",
@@ -691,7 +691,7 @@ export default function Calendar() {
                                 </span>
                               )}
                               {it.time && (
-                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                <span className="font-mono text-label tabular-nums text-muted-foreground">
                                   {it.time.slice(0, 5)} ·{" "}
                                 </span>
                               )}
@@ -699,7 +699,7 @@ export default function Calendar() {
                                 {it.title ?? "Ocupação"}
                               </span>
                               {it.minutes !== null && (
-                                <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                <span className="font-mono text-label tabular-nums text-muted-foreground">
                                   {" "}
                                   · {fmtMinutes(it.minutes)}
                                 </span>
@@ -714,7 +714,7 @@ export default function Calendar() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-7 w-full text-[11px]"
+                          className="h-7 w-full text-label"
                           onClick={() => {
                             setAnchor(d);
                             setMode("day");

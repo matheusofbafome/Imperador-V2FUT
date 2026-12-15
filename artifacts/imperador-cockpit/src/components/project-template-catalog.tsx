@@ -301,7 +301,7 @@ export function ProjectTemplateCatalog({
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {template.description || "Sem descrição."}
                   </p>
-                  <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <p className="font-mono text-label tabular-nums text-muted-foreground">
                     {template.content.stages.length} etapas ·{" "}
                     {template.content.milestones.length} marcos ·{" "}
                     {template.content.tasks.length} tarefas
@@ -492,7 +492,7 @@ export function ProjectTemplateCatalog({
                     <strong className="text-xs font-semibold text-foreground">
                       {index + 1}. {task.title}
                     </strong>
-                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <p className="font-mono text-label tabular-nums text-muted-foreground">
                       Prazo: {task.dueDate ?? "sem prazo"} · estimativa:{" "}
                       {task.estimateMinutes === null
                         ? "não informada"

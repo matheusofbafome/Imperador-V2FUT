@@ -65,7 +65,7 @@ function NavigationItems({
 
       {groups.map((group) => (
         <div key={group.name}>
-          <p className="px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="px-2.5 text-label font-semibold uppercase tracking-wider text-muted-foreground">
             {group.name}
           </p>
           <div className="mt-1.5 space-y-0.5 border-l border-sidebar-border pl-2">
@@ -166,7 +166,7 @@ export function DesignSystemBrowser() {
             <p className="text-sm font-semibold tracking-tight text-foreground">
               Imperador
             </p>
-            <p className="font-mono text-[11px] text-muted-foreground">
+            <p className="font-mono text-label text-muted-foreground">
               Design System · Obsidiana
             </p>
           </div>

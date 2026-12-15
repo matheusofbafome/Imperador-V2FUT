@@ -91,7 +91,7 @@ function TaskCard({
             <ToneBadge tone="neutral">{statusLabel[task.status as TaskStatus]}</ToneBadge>
             <PriorityBadge priority={task.priority as TaskPriority} />
             {task.dueDate && (
-              <span className="font-mono text-[11px] tabular-nums">
+              <span className="font-mono text-label tabular-nums">
                 Prazo {fmtDate(task.dueDate)}
               </span>
             )}
@@ -381,7 +381,7 @@ export function ProjectStageBoard({
                       {g.name}
                     </h4>
                     <span
-                      className="font-mono text-[11px] tabular-nums text-muted-foreground"
+                      className="font-mono text-label tabular-nums text-muted-foreground"
                       data-testid={`stage-count-${g.id}`}
                     >
                       {stats.done}/{stats.total} concluídas · {stats.pct}%

@@ -325,7 +325,7 @@ export default function Home() {
               data-testid="card-next-action"
             >
               <CardContent className="p-5 md:p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em]">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-label font-medium uppercase tracking-kicker">
                   <span className="inline-flex items-center gap-2 text-primary">
                     <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     Próxima ação
@@ -351,7 +351,7 @@ export default function Home() {
                   {nextTask.dueDate ? (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono text-[11px]">
+                      <span className="font-mono text-label">
                         Prazo{' '}
                         {nextTask.dueDate
                           .split('-')
@@ -417,7 +417,7 @@ export default function Home() {
                 <CardTitle className="text-sm font-semibold text-foreground">
                   Prioridades calculadas do dia
                 </CardTitle>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                   Top {dayPriorities.length} de{' '}
                   {day.data?.pendingTotal ?? dayPriorities.length}
                 </span>
@@ -444,7 +444,7 @@ export default function Home() {
                         )}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="line-clamp-2 text-[13px] font-medium text-foreground group-hover:text-foreground">
+                        <div className="line-clamp-2 text-control font-medium text-foreground group-hover:text-foreground">
                           {p.title}
                         </div>
                         <div className="mt-0.5 text-xs text-muted-foreground">
@@ -481,7 +481,7 @@ export default function Home() {
                     <AlertTriangle className="h-4 w-4 text-chart-3" />
                     Atenção do dia
                   </span>
-                  <span className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                  <span className="flex items-center gap-2 font-mono text-label uppercase tracking-overline text-muted-foreground">
                     <span>{signalsSummary}</span>
                     <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                   </span>
@@ -611,7 +611,7 @@ export default function Home() {
                 <h2 className="text-sm font-semibold text-foreground">
                   Fila de prioridades
                 </h2>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                   {queue.length} abertas
                 </span>
               </div>
@@ -680,7 +680,7 @@ export default function Home() {
                       <Check className="h-3 w-3" />
                     </button>
 
-                    <span className="w-14 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <span className="w-14 shrink-0 font-mono text-label tabular-nums text-muted-foreground">
                       {taskWhen(t)}
                     </span>
 
@@ -688,7 +688,7 @@ export default function Home() {
                       href={`/tarefas?id=${t.id}`}
                       className="min-w-0 flex-1"
                     >
-                      <div className="line-clamp-2 text-[13px] font-medium leading-snug text-foreground">
+                      <div className="line-clamp-2 text-control font-medium leading-snug text-foreground">
                         {t.title}
                       </div>
                       <div className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -698,7 +698,7 @@ export default function Home() {
 
                     <div className="ml-auto flex shrink-0 items-center gap-2.5">
                       <PriorityBadge priority={t.priority} />
-                      <span className="min-w-[44px] text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                      <span className="min-w-[44px] text-right font-mono text-label tabular-nums text-muted-foreground">
                         {fmtMinutes(t.estimateMinutes)}
                       </span>
                     </div>
@@ -726,7 +726,7 @@ export default function Home() {
                 <h2 className="text-sm font-semibold text-foreground">
                   Projetos em movimento
                 </h2>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                   {projects.length} ativos
                 </span>
               </div>
@@ -768,7 +768,7 @@ export default function Home() {
                             toneDotClasses[tone],
                           )}
                         />
-                        <span className="truncate text-[13px] font-semibold text-foreground">
+                        <span className="truncate text-control font-semibold text-foreground">
                           {p.name}
                         </span>
                       </div>
@@ -819,11 +819,11 @@ export default function Home() {
                   <div className="text-sm font-semibold leading-tight text-foreground">
                     Atena
                   </div>
-                  <div className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                  <div className="mt-0.5 font-mono text-label uppercase tracking-overline text-muted-foreground">
                     Confirmação humana
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.08em] text-chart-2">
+                <span className="inline-flex items-center gap-1.5 font-mono text-label uppercase tracking-overline text-chart-2">
                   <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
                   Ativa
                 </span>
@@ -967,7 +967,7 @@ export default function Home() {
                   <CalendarDays className="h-4 w-4 text-chart-4" />
                   Hoje no radar
                 </h3>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                   {items.length} itens
                 </span>
               </div>
@@ -1009,14 +1009,14 @@ export default function Home() {
                             toneDotClasses[tone],
                           )}
                         />
-                        <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                        <span className="font-mono text-label tabular-nums text-muted-foreground">
                           {it.time?.slice(0, 5) ?? 'dia'}
                         </span>
                         <div className="min-w-0">
                           <div className="truncate text-xs font-semibold text-foreground">
                             {it.title ?? 'Ocupação'}
                           </div>
-                          <div className="mt-0.5 text-[11px] text-muted-foreground">
+                          <div className="mt-0.5 text-label text-muted-foreground">
                             {it.minutes ? fmtMinutes(it.minutes) : 'Sem duração'}
                             {it.done ? ' · feito' : ''}
                           </div>
@@ -1051,7 +1051,7 @@ export default function Home() {
 
               <div className="mt-3 grid grid-cols-2 gap-2.5">
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-label uppercase tracking-compact text-muted-foreground">
                     <Timer className="h-3 w-3" />
                     Foco hoje
                   </div>
@@ -1061,13 +1061,13 @@ export default function Home() {
                   >
                     {todayReport ? fmtSeconds(todayReport.focusSeconds) : '0 min'}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 truncate text-label text-muted-foreground">
                     {todayReport?.executions ?? 0} execuções
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-label uppercase tracking-compact text-muted-foreground">
                     <CheckCircle2 className="h-3 w-3" />
                     Concluídas
                   </div>
@@ -1077,20 +1077,20 @@ export default function Home() {
                   >
                     {completedToday}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 truncate text-label text-muted-foreground">
                     tarefas hoje
                   </div>
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-label uppercase tracking-compact text-muted-foreground">
                     <Gauge className="h-3 w-3" />
                     Reservado
                   </div>
                   <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground">
                     {cap ? fmtMinutes(cap.reservedMinutes) : '—'}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 truncate text-label text-muted-foreground">
                     {cap?.state === 'unconfigured'
                       ? 'sem política'
                       : cap?.overloadMinutes
@@ -1102,21 +1102,21 @@ export default function Home() {
                 </div>
 
                 <div className="rounded-lg border border-border bg-background/50 p-3">
-                  <div className="flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                  <div className="flex items-center gap-1.5 font-mono text-label uppercase tracking-compact text-muted-foreground">
                     <ListTodo className="h-3 w-3" />
                     Atenção
                   </div>
                   <div className="mt-1.5 font-mono text-base font-semibold tabular-nums text-foreground">
                     {dayAttention.length + dayConflicts.length}
                   </div>
-                  <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  <div className="mt-0.5 truncate text-label text-muted-foreground">
                     {dayBlocked.length} bloqueadas · {dayConflicts.length}{' '}
                     conflitos
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+              <div className="mt-3 flex items-center gap-2 font-mono text-label text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
                 Sincronizado · revisão {state?.revision ?? '—'}
               </div>

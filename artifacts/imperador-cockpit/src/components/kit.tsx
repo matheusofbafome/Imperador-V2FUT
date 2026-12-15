@@ -95,7 +95,7 @@ export function ToneBadge({
     <Badge
       variant="outline"
       className={cn(
-        'h-5 rounded-md px-2 font-mono text-[11px] font-medium uppercase tracking-[0.06em] whitespace-nowrap',
+        'h-5 rounded-md px-2 font-mono text-label font-medium uppercase tracking-compact whitespace-nowrap',
         toneBadgeClasses[tone] ?? toneBadgeClasses.neutral,
         className,
       )}
@@ -157,14 +157,14 @@ export function PageHead({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <div className="flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+        <div className="flex items-center gap-2 font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
           <span className="truncate">{kicker}</span>
         </div>
         <h1
           tabIndex={-1}
           data-testid={titleTestId}
-          className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground focus:outline-none md:text-[28px] md:leading-tight"
+          className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground focus:outline-none md:text-page-title md:leading-tight"
         >
           {title}
         </h1>
@@ -341,7 +341,7 @@ export function Modal({
         <DialogHeader className="flex flex-row items-center justify-between gap-3 space-y-0 border-b border-border px-5 py-4 text-left">
           <div className="min-w-0 flex-1">
             {kicker ? (
-              <div className="mb-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+              <div className="mb-0.5 font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground">
                 {kicker}
               </div>
             ) : null}
@@ -384,7 +384,7 @@ export function Field({
 }) {
   return (
     <label className="grid content-start gap-1.5">
-      <span className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+      <span className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
         {label}
       </span>
       {children}
@@ -410,7 +410,7 @@ export function Stat({
   return (
     <div className="flex h-full min-h-[118px] flex-col justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+        <span className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
           {label}
         </span>
         <span

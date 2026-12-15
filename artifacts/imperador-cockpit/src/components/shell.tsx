@@ -465,7 +465,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 className={cn(groupIdx > 0 && 'mt-5 border-t border-sidebar-border/70 pt-4')}
               >
                 {!collapsed ? (
-                  <div className="mb-1.5 px-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  <div className="mb-1.5 px-2.5 font-mono text-label font-medium uppercase tracking-broad text-muted-foreground">
                     {group.label}
                   </div>
                 ) : null}
@@ -497,7 +497,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         data-active={active}
                         data-testid={`link-nav-${path.replace('/', '') || 'inicio'}`}
                         className={cn(
-                          'group relative flex min-h-10 items-center rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+                          'group relative flex min-h-10 items-center rounded-lg text-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring',
                           collapsed
                             ? 'mx-auto w-10 justify-center px-0'
                             : 'gap-2.5 px-2.5',
@@ -529,7 +529,7 @@ export function Shell({ children }: { children: ReactNode }) {
                             {badgeValue !== null ? (
                               <span
                                 className={cn(
-                                  'rounded-md px-1.5 py-0.5 font-mono text-[10px] tabular-nums',
+                                  'rounded-md px-1.5 py-0.5 font-mono text-micro tabular-nums',
                                   active
                                     ? 'bg-sidebar-primary/15 text-sidebar-primary'
                                     : 'bg-muted text-muted-foreground',
@@ -560,7 +560,7 @@ export function Shell({ children }: { children: ReactNode }) {
                           <TooltipContent side="right" className="flex items-center gap-2">
                             <span>{label}</span>
                             {badgeValue !== null ? (
-                              <span className="font-mono text-[10px] text-muted-foreground">
+                              <span className="font-mono text-micro text-muted-foreground">
                                 ({badgeValue})
                               </span>
                             ) : null}
@@ -603,7 +603,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 data-testid="status-environment"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-[11px] font-medium text-foreground">
+                  <div className="flex items-center gap-2 text-label font-medium text-foreground">
                     <span
                       className={cn(
                         'h-2 w-2 shrink-0 rounded-full',
@@ -614,11 +614,11 @@ export function Shell({ children }: { children: ReactNode }) {
                       {stateQuery.isError ? 'API indisponível' : 'Ambiente local'}
                     </span>
                   </div>
-                  <span className="font-mono text-[10px] text-muted-foreground">
+                  <span className="font-mono text-micro text-muted-foreground">
                     REV {state?.revision ?? '—'}
                   </span>
                 </div>
-                <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                <p className="mt-1 text-label leading-snug text-muted-foreground">
                   Contextos separados. Atenção no que move o dia.
                 </p>
               </div>
@@ -717,7 +717,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Timer className={cn('h-3.5 w-3.5 shrink-0', hudToneClass)} />
                 <span
                   className={cn(
-                    'hidden font-mono text-[11px] font-medium uppercase tracking-[0.08em] xl:inline',
+                    'hidden font-mono text-label font-medium uppercase tracking-overline xl:inline',
                     hudToneClass,
                   )}
                 >
@@ -846,7 +846,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     data-testid="button-account-menu"
                   >
                     <Avatar className="h-7 w-7 rounded-md border border-border">
-                      <AvatarFallback className="rounded-md bg-primary/15 font-mono text-[11px] font-semibold text-primary">
+                      <AvatarFallback className="rounded-md bg-primary/15 font-mono text-label font-semibold text-primary">
                         {ownerInitials || 'IM'}
                       </AvatarFallback>
                     </Avatar>
@@ -969,7 +969,7 @@ export function Shell({ children }: { children: ReactNode }) {
               />
             </div>
 
-            <div className="px-3 pb-1.5 pt-2.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+            <div className="px-3 pb-1.5 pt-2.5 font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground">
               Ações e destinos
             </div>
 
@@ -994,7 +994,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     onClick={run}
                     data-testid={`button-command-${i}`}
                     className={cn(
-                      'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-[13px] transition-colors',
+                      'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-left text-control transition-colors',
                       selected
                         ? 'bg-accent text-accent-foreground font-medium'
                         : 'text-foreground/85 hover:bg-accent/60',
@@ -1021,11 +1021,11 @@ export function Shell({ children }: { children: ReactNode }) {
               ) : null}
             </div>
 
-            <div className="flex items-center justify-between border-t border-border bg-muted/40 px-3.5 py-2 font-mono text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between border-t border-border bg-muted/40 px-3.5 py-2 font-mono text-label text-muted-foreground">
               <span>ENTER executa · ESC fecha</span>
               <Badge
                 variant="outline"
-                className="h-5 gap-1 font-mono text-[11px] uppercase"
+                className="h-5 gap-1 font-mono text-label uppercase"
               >
                 Âmbito {scope}
                 <ArrowRight className="h-2.5 w-2.5" />

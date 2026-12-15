@@ -74,7 +74,7 @@ function Measure({
   return (
     <Card className="flex flex-col justify-between">
       <CardContent className="grid gap-1.5 p-4">
-        <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+        <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
           {title}
         </div>
         <div className="font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums">
@@ -92,7 +92,7 @@ function Measure({
           <details className="mt-1 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-xs">
             <summary className="flex cursor-pointer items-center justify-between font-medium text-foreground">
               <span>Ver fontes</span>
-              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+              <span className="font-mono text-micro text-muted-foreground tabular-nums">
                 {measure.evidence.length}
               </span>
             </summary>
@@ -509,7 +509,7 @@ export function WeeklyReviewPanel() {
                           >
                             {t.title}
                           </Link>
-                          <div className="text-[11px] text-muted-foreground">
+                          <div className="text-label text-muted-foreground">
                             {[
                               t.waiting ? "Aguardando" : "",
                               t.blocked ? "Dependência pendente" : "",
@@ -547,7 +547,7 @@ export function WeeklyReviewPanel() {
                           >
                             {p.name}
                           </Link>
-                          <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                          <div className="font-mono text-label text-muted-foreground tabular-nums">
                             {p.pending} pendentes · {p.completed} concluídas no
                             total
                           </div>

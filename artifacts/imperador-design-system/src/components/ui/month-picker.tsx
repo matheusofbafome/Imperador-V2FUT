@@ -85,7 +85,7 @@ function MonthPicker({
         >
           <ChevronLeft aria-hidden="true" />
         </Button>
-        <strong className="text-[13px] font-semibold tabular-nums text-popover-foreground">
+        <strong className="text-control font-semibold tabular-nums text-popover-foreground">
           {formatYear(year)}
         </strong>
         <Button

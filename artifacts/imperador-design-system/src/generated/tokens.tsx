@@ -89,6 +89,54 @@ export const tokens = {
       "monospace"
     ]
   },
+  "typography": {
+    "fontWeight": {
+      "normal": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700
+    },
+    "textStyles": {
+      "micro": {
+        "fontSize": "0.625rem",
+        "lineHeight": "0.875rem"
+      },
+      "label": {
+        "fontSize": "0.6875rem",
+        "lineHeight": "1rem"
+      },
+      "meta": {
+        "fontSize": "0.75rem",
+        "lineHeight": "1rem"
+      },
+      "control": {
+        "fontSize": "0.8125rem",
+        "lineHeight": "1.25rem"
+      },
+      "body": {
+        "fontSize": "0.875rem",
+        "lineHeight": "1.25rem"
+      },
+      "heading": {
+        "fontSize": "1.5rem",
+        "lineHeight": "2rem"
+      },
+      "page-title": {
+        "fontSize": "1.75rem",
+        "lineHeight": "2.25rem"
+      }
+    },
+    "letterSpacing": {
+      "compact": "0.06em",
+      "numeric": "0.07em",
+      "overline": "0.08em",
+      "label": "0.09em",
+      "section": "0.11em",
+      "kicker": "0.12em",
+      "broad": "0.14em",
+      "display": "0.16em"
+    }
+  },
   "radius": "0.5rem",
   "spacing": "0.25rem"
 } as const;

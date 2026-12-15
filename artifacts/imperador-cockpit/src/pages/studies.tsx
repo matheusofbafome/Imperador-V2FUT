@@ -652,7 +652,7 @@ function StudiesInner() {
                             <div className="grid gap-3 border-b border-border pb-4">
                               <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="min-w-0 flex-1">
-                                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+                                  <div className="font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
                                     {subjectName(activeCurriculum.subjectId)} · CRONOGRAMA
                                   </div>
                                   <h2 className="mt-1 break-words text-lg font-semibold tracking-tight text-foreground">
@@ -1070,7 +1070,7 @@ function StudiesInner() {
                             <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
                               {st.total ? `${pct}%` : '—'}
                             </span>
-                            <span className="text-right font-mono text-[11px] text-muted-foreground tabular-nums">
+                            <span className="text-right font-mono text-label text-muted-foreground tabular-nums">
                               {st.done}/{st.total} aulas · {st.curricula} cronograma(s)
                               {st.minutesLeft > 0 ? ` · ${fmtMinutes(st.minutesLeft)} restantes` : ''}
                               {st.missingEstimates > 0 ? ` · ${st.missingEstimates} sem estimativa` : ''}

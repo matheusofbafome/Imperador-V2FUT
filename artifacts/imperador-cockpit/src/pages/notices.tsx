@@ -331,7 +331,7 @@ export default function Notices() {
                 : `Resumo disponível a partir de ${q.data.settings.settings.digestTime} no fuso configurado, fora da janela de silêncio. Avisos prioritários continuam visíveis antes do resumo.`}
             </p>
             {q.data.summary?.available ? (
-              <p className="font-mono text-[11px] text-muted-foreground">
+              <p className="font-mono text-label text-muted-foreground">
                 {q.data.summary.byKind
                   .map((group) => `${kindLabel[group.kind]}: ${group.count}`)
                   .join(" · ")}
@@ -465,7 +465,7 @@ export default function Notices() {
                 ) : null}
 
                 <div className="space-y-2.5">
-                  <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                  <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                     Tipos silenciados
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -538,14 +538,14 @@ export default function Notices() {
                   Salvar preferências
                 </Button>
 
-                <p className="font-mono text-[11px] text-muted-foreground">
+                <p className="font-mono text-label text-muted-foreground">
                   Fuso {q.data?.timezone ?? "—"} · canal: interface
                 </p>
               </CollapsibleContent>
             </Collapsible>
 
             <div
-              className="mt-3 border-t border-border pt-3 font-mono text-[11px] text-muted-foreground"
+              className="mt-3 border-t border-border pt-3 font-mono text-label text-muted-foreground"
               data-testid="notice-prefs-summary"
             >
               Silêncio{" "}

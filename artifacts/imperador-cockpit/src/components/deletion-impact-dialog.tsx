@@ -181,11 +181,11 @@ export function DeletionImpactDialog({
                             variant={
                               item.effect === "delete" ? "destructive" : "secondary"
                             }
-                            className="font-mono text-[11px] tabular-nums"
+                            className="font-mono text-label tabular-nums"
                           >
                             {item.count}
                           </Badge>
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-label text-muted-foreground">
                             {item.effect === "delete" ? "Lixeira" : "Desvincular"}
                           </span>
                         </div>

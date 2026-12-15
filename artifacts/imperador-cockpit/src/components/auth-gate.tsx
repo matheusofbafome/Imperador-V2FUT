@@ -189,7 +189,7 @@ export function AuthGate({
               <ImperadorMark size={40} />
             )}
             <div className="min-w-0">
-              <div className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              <div className="font-mono text-label font-medium uppercase tracking-broad text-muted-foreground">
                 {isLocked
                   ? 'Sessão bloqueada'
                   : isBootstrap
@@ -226,7 +226,7 @@ export function AuthGate({
                     {status.account!.email}
                   </div>
                 </div>
-                <Badge variant="secondary" className="shrink-0 font-mono text-[11px] uppercase">
+                <Badge variant="secondary" className="shrink-0 font-mono text-label uppercase">
                   {status.account!.role === 'admin' ? 'Admin' : 'Conta'}
                 </Badge>
               </div>
@@ -246,7 +246,7 @@ export function AuthGate({
               <div className="space-y-2">
                 <Label
                   htmlFor="unlock-password"
-                  className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                  className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                 >
                   Senha da conta
                 </Label>
@@ -324,7 +324,7 @@ export function AuthGate({
                   <div className="space-y-2">
                     <Label
                       htmlFor="login-email"
-                      className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                      className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                     >
                       E-mail
                     </Label>
@@ -344,7 +344,7 @@ export function AuthGate({
                   <div className="space-y-2">
                     <Label
                       htmlFor="login-password"
-                      className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                      className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                     >
                       Senha
                     </Label>
@@ -376,7 +376,7 @@ export function AuthGate({
                     <div className="space-y-2">
                       <Label
                         htmlFor="register-invite"
-                        className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                        className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                       >
                         Código de convite *
                       </Label>
@@ -396,7 +396,7 @@ export function AuthGate({
                   <div className="space-y-2">
                     <Label
                       htmlFor="register-name"
-                      className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                      className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                     >
                       Seu nome *
                     </Label>
@@ -416,7 +416,7 @@ export function AuthGate({
                   <div className="space-y-2">
                     <Label
                       htmlFor="register-email"
-                      className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                      className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                     >
                       E-mail *
                     </Label>
@@ -435,7 +435,7 @@ export function AuthGate({
                   <div className="space-y-2">
                     <Label
                       htmlFor="register-password"
-                      className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground"
+                      className="font-mono text-label uppercase tracking-overline text-muted-foreground"
                     >
                       Senha * (mínimo 8 caracteres)
                     </Label>
@@ -482,7 +482,7 @@ export function AuthGate({
         </CardContent>
 
         <CardFooter className="border-t border-border pt-4">
-          <div className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground">
+          <div className="flex items-center gap-2 font-mono text-label text-muted-foreground">
             <Ticket className="h-3.5 w-3.5 shrink-0" />
             <span>Dados, banco e MCP isolados por conta · Acesso por convite</span>
           </div>

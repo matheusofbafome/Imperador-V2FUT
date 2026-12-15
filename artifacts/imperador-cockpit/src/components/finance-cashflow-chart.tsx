@@ -66,7 +66,7 @@ function WrappedAccountTick({
   return (
     <g transform={`translate(${x},${y})`}>
       <text
-        className="fill-muted-foreground text-[10px]"
+        className="fill-muted-foreground text-micro"
         textAnchor="middle"
         dy={10}
       >
@@ -152,7 +152,7 @@ export default function FinanceCashflowChart({
               tickLine={false}
               axisLine={false}
               width={64}
-              className="font-mono text-[11px]"
+              className="font-mono text-label"
             />
             <ChartTooltip
               accessibilityLayer

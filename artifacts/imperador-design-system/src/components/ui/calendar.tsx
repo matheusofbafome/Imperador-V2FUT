@@ -80,14 +80,14 @@ function Calendar({
         caption_label: cn(
           "select-none font-medium",
           captionLayout === "label"
-            ? "text-[13px] font-semibold capitalize"
+            ? "text-control font-semibold capitalize"
             : "[&>svg]:text-muted-foreground flex h-8 items-center gap-1 rounded-md pl-2 pr-1 text-sm [&>svg]:size-3.5",
           defaultClassNames.caption_label
         ),
         table: "w-full table-fixed border-collapse",
         weekdays: cn("flex w-full", defaultClassNames.weekdays),
         weekday: cn(
-          "text-muted-foreground min-w-0 flex-1 select-none rounded-md px-0.5 text-center text-[0.68rem] font-medium uppercase tracking-[0.08em]",
+          "text-muted-foreground min-w-0 flex-1 select-none rounded-md px-0.5 text-center text-label font-medium uppercase tracking-overline",
           defaultClassNames.weekday
         ),
         week: cn("mt-1.5 flex w-full", defaultClassNames.week),

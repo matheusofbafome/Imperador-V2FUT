@@ -919,7 +919,7 @@ export default function Treatments() {
         >
           <PanelLeft className="h-3.5 w-3.5" />
           Fila
-          <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-foreground">
+          <span className="ml-1 rounded bg-muted px-1.5 py-0.5 font-mono text-label tabular-nums text-foreground">
             {list.length}
           </span>
         </Button>
@@ -1076,7 +1076,7 @@ export default function Treatments() {
                 data-testid="treatment-focusbar"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.11em] text-muted-foreground">
+                  <span className="inline-flex items-center gap-2 font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
                     <span className="h-2 w-2 rounded-full bg-chart-2" />
                     {currentIdx >= 0
                       ? `Tarefa ${currentIdx + 1} de ${list.length}`
@@ -1088,7 +1088,7 @@ export default function Treatments() {
                 </div>
 
                 <div className="flex items-center gap-1.5">
-                  <span className="mr-1 hidden items-center gap-1 text-[11px] text-muted-foreground sm:inline-flex">
+                  <span className="mr-1 hidden items-center gap-1 text-label text-muted-foreground sm:inline-flex">
                     <Kbd>K</Kbd>
                     <Kbd>J</Kbd>
                   </span>
@@ -1377,7 +1377,7 @@ export default function Treatments() {
                         <ListChecks className="mr-1.5 h-3.5 w-3.5" />
                         Pendências
                         {pendingTabCount > 0 && (
-                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-foreground">
+                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-micro tabular-nums text-foreground">
                             {pendingTabCount}
                           </span>
                         )}
@@ -1400,7 +1400,7 @@ export default function Treatments() {
                         <History className="mr-1.5 h-3.5 w-3.5" />
                         Histórico
                         {historyTabCount > 0 && (
-                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-muted-foreground">
+                          <span className="ml-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-micro tabular-nums text-muted-foreground">
                             {historyTabCount}
                           </span>
                         )}
@@ -1483,7 +1483,7 @@ export default function Treatments() {
 
                       {/* Quick Decision Presets */}
                       <div className="space-y-2">
-                        <span className="block font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                        <span className="block font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                           Decisão rápida
                         </span>
                         <div
@@ -1522,7 +1522,7 @@ export default function Treatments() {
                         data-testid="treatment-inline-reschedule"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="mr-1 font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                          <span className="mr-1 font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                             Reagendar planejamento
                           </span>
                           {(
@@ -1706,7 +1706,7 @@ export default function Treatments() {
                             label="Revisei a situação atual desta tarefa."
                           />
                           <div className="flex items-center gap-2">
-                            <span className="font-mono text-[11px] uppercase tracking-[0.09em] text-muted-foreground">
+                            <span className="font-mono text-label uppercase tracking-label text-muted-foreground">
                               Rever em
                             </span>
                             <div className="w-[172px]">
@@ -1783,7 +1783,7 @@ export default function Treatments() {
                           )}
                         </div>
 
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-label text-muted-foreground">
                           Registrar não conclui a tarefa. Sem data manual, ela
                           retorna em {q.data!.periodicDays} dias ou quando o
                           prazo entrar em {q.data!.nearDueDays} dias.
@@ -1796,7 +1796,7 @@ export default function Treatments() {
                   <TabsContent value="pending" className="m-0">
                     <CardContent className="space-y-5 p-6">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                        <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                           Checklist ({checklist.filter((c) => c.done).length}/
                           {checklist.length})
                         </span>
@@ -1910,7 +1910,7 @@ export default function Treatments() {
 
                       {task.dependencyIds.length > 0 && (
                         <div className="space-y-2.5 border-t border-border pt-4">
-                          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                          <div className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                             Pré-requisitos ({item.blockedBy.length} pendente(s)
                             de {task.dependencyIds.length})
                           </div>
@@ -1936,7 +1936,7 @@ export default function Treatments() {
                                       </ToneBadge>
                                     </div>
                                     {dep?.plannedDate && (
-                                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                      <div className="mt-0.5 font-mono text-label tabular-nums text-muted-foreground">
                                         Planejada {fmtDate(dep.plannedDate)}
                                       </div>
                                     )}
@@ -1984,7 +1984,7 @@ export default function Treatments() {
 
                       {subtasks.length > 0 && (
                         <div className="space-y-2.5 border-t border-border pt-4">
-                          <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                          <div className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                             Subtarefas (
                             {
                               subtasks.filter((s) => s.status === "completed")
@@ -2010,7 +2010,7 @@ export default function Treatments() {
                                       </ToneBadge>
                                     </div>
                                     {sub.plannedDate && (
-                                      <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                                      <div className="mt-0.5 font-mono text-label tabular-nums text-muted-foreground">
                                         Planejada {fmtDate(sub.plannedDate)}
                                       </div>
                                     )}
@@ -2200,7 +2200,7 @@ export default function Treatments() {
                   <TabsContent value="history" className="m-0">
                     <CardContent className="grid grid-cols-1 gap-5 p-6 md:grid-cols-2">
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                        <div className="flex items-center justify-between font-mono text-label uppercase tracking-overline text-muted-foreground">
                           <span>Tratamentos anteriores</span>
                           <span className="tabular-nums">
                             {history.data?.length ?? 0}
@@ -2250,7 +2250,7 @@ export default function Treatments() {
                       </div>
 
                       <div className="space-y-2.5">
-                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                        <div className="flex items-center justify-between font-mono text-label uppercase tracking-overline text-muted-foreground">
                           <span>Evoluções e evidências</span>
                           <span className="tabular-nums">
                             {activities.length}
@@ -2270,7 +2270,7 @@ export default function Treatments() {
                                   className="rounded-lg border border-border bg-muted/20 p-3"
                                   key={a.id}
                                 >
-                                  <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                                  <div className="font-mono text-label tabular-nums text-muted-foreground">
                                     {fmtDateTime(a.createdAt)} ·{" "}
                                     {a.kind === "complete"
                                       ? "Conclusão"
@@ -2345,7 +2345,7 @@ export default function Treatments() {
                       >
                         <summary className="cursor-pointer text-xs font-semibold text-foreground">
                           <span>{g.name}</span>
-                          <span className="mt-0.5 block font-mono text-[11px] font-normal tabular-nums text-muted-foreground">
+                          <span className="mt-0.5 block font-mono text-label font-normal tabular-nums text-muted-foreground">
                             {g.total} em estudo · {g.pending} a decidir
                             {g.overdue
                               ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}`
@@ -2376,7 +2376,7 @@ export default function Treatments() {
                                   <span className="block break-words text-xs font-medium text-foreground">
                                     {x.task.title}
                                   </span>
-                                  <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                                  <span className="mt-0.5 block text-label text-muted-foreground">
                                     {x.need.reason}
                                   </span>
                                 </span>
@@ -2433,7 +2433,7 @@ export default function Treatments() {
                             <span className="block text-xs text-muted-foreground">
                               {projectName(i)} · {statusLabel[i.task.status]}
                             </span>
-                            <span className="block text-[11px] leading-relaxed text-muted-foreground">
+                            <span className="block text-label leading-relaxed text-muted-foreground">
                               {i.need.reason}
                             </span>
                           </span>

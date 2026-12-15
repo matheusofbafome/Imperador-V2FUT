@@ -177,7 +177,7 @@ export function TaskBatchReview({
                         JSON.stringify(after[key as keyof Task]),
                     )
                     .map((key) => (
-                      <div key={key} className="font-mono text-[11px] text-muted-foreground">
+                      <div key={key} className="font-mono text-label text-muted-foreground">
                         {labels[key]}: {display(before[key as keyof Task])} →{" "}
                         <span className="font-medium text-foreground">
                           {display(after[key as keyof Task])}

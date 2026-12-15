@@ -68,6 +68,7 @@
   --font-sans: var(--app-font-sans);
   --font-serif: var(--app-font-serif);
   --font-mono: var(--app-font-mono);
+__DS_TYPOGRAPHY_THEME__
 
   --text-xs: 0.75rem;
   --text-xs--line-height: calc(1 / 0.75);

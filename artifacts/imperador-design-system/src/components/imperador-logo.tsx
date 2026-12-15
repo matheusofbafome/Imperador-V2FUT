@@ -124,14 +124,14 @@ export function ImperadorLogo({
         <div className="flex flex-col leading-none">
           <span
             className={cn(
-              'text-sm font-semibold tracking-[0.14em] uppercase',
+              'text-sm font-semibold tracking-broad uppercase',
               textTone,
             )}
           >
             Imperador
           </span>
           {subtitle ? (
-            <span className={cn('mt-1 text-[11px] font-medium', subTone)}>
+            <span className={cn('mt-1 text-label font-medium', subTone)}>
               {subtitle}
             </span>
           ) : null}

@@ -211,7 +211,7 @@ function DisclosureSection({
         >
           <span>{title}</span>
           <span className="flex items-center gap-2">
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="font-mono text-label tabular-nums text-muted-foreground">
               {count}
             </span>
             <ChevronDown
@@ -478,12 +478,12 @@ export function AgentGovernancePanel() {
                           </div>
                           <p className="text-xs text-muted-foreground break-words">
                             Âmbitos: {c.scopes.join(", ")} · {c.grants.length} permissão(ões):{" "}
-                            <span className="font-mono text-[11px]">
+                            <span className="font-mono text-label">
                               {c.grants.slice(0, 6).join(", ")}
                               {c.grants.length > 6 ? ` +${c.grants.length - 6}` : ""}
                             </span>
                           </p>
-                          <p className="font-mono text-[11px] text-muted-foreground break-words">
+                          <p className="font-mono text-label text-muted-foreground break-words">
                             Último uso: {fmtDateTime(c.lastUsedAt)} · Expiração:{" "}
                             {fmtDateTime(c.expiresAt)}
                             {c.revokedReason ? ` · ${c.revokedReason}` : ""}
@@ -587,7 +587,7 @@ export function AgentGovernancePanel() {
                   q.data.history.map((h) => (
                     <p
                       key={h.id}
-                      className="font-mono text-[11px] leading-relaxed text-muted-foreground break-words"
+                      className="font-mono text-label leading-relaxed text-muted-foreground break-words"
                     >
                       {fmtDateTime(h.createdAt)} · {h.credentialId.slice(0, 8)} · {h.action}
                       {h.note ? ` · ${h.note}` : ""}
@@ -606,7 +606,7 @@ export function AgentGovernancePanel() {
                   q.data.operations.map((o, i) => (
                     <p
                       key={o.operationId ?? i}
-                      className="font-mono text-[11px] leading-relaxed text-muted-foreground break-words"
+                      className="font-mono text-label leading-relaxed text-muted-foreground break-words"
                     >
                       {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} · persistida
                     </p>
@@ -624,7 +624,7 @@ export function AgentGovernancePanel() {
                   q.data.failures.map((o, i) => (
                     <p
                       key={o.id ?? i}
-                      className="font-mono text-[11px] leading-relaxed text-muted-foreground break-words"
+                      className="font-mono text-label leading-relaxed text-muted-foreground break-words"
                     >
                       {fmtDateTime(o.occurredAt)} · {o.scope} · {o.commandType} · {o.code}
                     </p>
@@ -745,7 +745,7 @@ export function AgentGovernancePanel() {
               ) : null}
 
               <div className="space-y-2">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                   Âmbitos autorizados
                 </div>
                 <div className="flex flex-wrap gap-4">
@@ -763,7 +763,7 @@ export function AgentGovernancePanel() {
               </div>
 
               <div className="space-y-2">
-                <div className="font-mono text-[11px] font-medium uppercase tracking-[0.09em] text-muted-foreground">
+                <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
                   Permissões por módulo e ação
                 </div>
                 <div className="grid gap-2">

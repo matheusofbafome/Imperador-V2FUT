@@ -19,6 +19,14 @@ Tailwind import or a `node_modules` source path in a Tailwind v4 consumer.
 Tailwind v3 consumers keep their existing `@tailwind` directives and add
 `node_modules/@workspace/imperador-design-system/src/components` to `content`.
 
+## Typography
+
+Use the semantic text utilities generated from `tokens.json`: `text-page-title`,
+`text-heading`, `text-body`, `text-control`, `text-meta`, `text-label`, and
+`text-micro`. Use `text-micro` only for compact technical metadata, counters, and
+chart axes. Use the shared `font-*` and `tracking-*` utilities rather than
+introducing arbitrary weights or letter spacing.
+
 ## Components and helpers
 
 Import every provided primitive, `cn`, and toast API directly from this package:

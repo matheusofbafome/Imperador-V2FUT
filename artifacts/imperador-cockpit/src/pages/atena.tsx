@@ -108,7 +108,7 @@ export default function Atena() {
                       data-testid={`text-message-${m.id}`}
                     >
                       <div>{m.text}</div>
-                      <div className="mt-1.5 font-mono text-[11px] tracking-[0.06em] text-muted-foreground">
+                      <div className="mt-1.5 font-mono text-label tracking-compact text-muted-foreground">
                         {fmtDateTime(m.createdAt)}
                       </div>
                     </div>
@@ -134,7 +134,7 @@ export default function Atena() {
                           {m.mode === 'generative' ? 'Generativa' : 'Modo local'}
                         </ToneBadge>
                         {m.costMicroUsd ? (
-                          <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+                          <span className="font-mono text-micro tabular-nums text-muted-foreground">
                             {usd(m.costMicroUsd)}
                           </span>
                         ) : null}
@@ -298,7 +298,7 @@ export default function Atena() {
               </div>
               <div className="min-w-0 flex-1">
                 <CardTitle className="text-sm font-semibold text-foreground">Uso do mês</CardTitle>
-                <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
+                <p className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                   {u?.month ?? '—'}
                 </p>
               </div>

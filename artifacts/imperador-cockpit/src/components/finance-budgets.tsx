@@ -147,7 +147,7 @@ export function FinanceBudgets({
 
                   <dl className="grid grid-cols-2 gap-3 rounded-lg border border-border/70 bg-muted/25 p-3 sm:grid-cols-4">
                     <div className="min-w-0">
-                      <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                      <dt className="font-mono text-label uppercase tracking-compact text-muted-foreground">
                         Realizado
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -155,7 +155,7 @@ export function FinanceBudgets({
                       </dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                      <dt className="font-mono text-label uppercase tracking-compact text-muted-foreground">
                         {expense ? "Comprometido" : "A receber"}
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -163,7 +163,7 @@ export function FinanceBudgets({
                       </dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                      <dt className="font-mono text-label uppercase tracking-compact text-muted-foreground">
                         Previsto no mês
                       </dt>
                       <dd className="mt-1 font-mono text-sm font-semibold text-foreground tabular-nums">
@@ -171,7 +171,7 @@ export function FinanceBudgets({
                       </dd>
                     </div>
                     <div className="min-w-0">
-                      <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
+                      <dt className="font-mono text-label uppercase tracking-compact text-muted-foreground">
                         {expense ? "Disponível" : "Falta p/ meta"}
                       </dt>
                       <dd

@@ -263,7 +263,7 @@ export default function Focus() {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
                     <div
-                      className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground"
+                      className="font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground"
                       data-testid="text-focus-kind"
                     >
                       {ex?.current
@@ -279,7 +279,7 @@ export default function Focus() {
                         focus.overdue ? -(focus.remaining ?? 0) : focus.display,
                       )}
                     </div>
-                    <div className="mt-2 font-mono text-[11px] text-muted-foreground tabular-nums">
+                    <div className="mt-2 font-mono text-label text-muted-foreground tabular-nums">
                       {ex
                         ? `${ex.cyclesCompleted} ciclos · ${activityLabel[ex.activity]}`
                         : `${cfg.focus} / ${cfg.brk} min`}
@@ -639,7 +639,7 @@ export default function Focus() {
                         <div className="truncate text-xs font-medium text-foreground">
                           {e.label}
                         </div>
-                        <div className="truncate font-mono text-[11px] text-muted-foreground tabular-nums">
+                        <div className="truncate font-mono text-label text-muted-foreground tabular-nums">
                           {fmtDate(e.date)} · {activityLabel[e.activity]}
                           {e.manual ? " · manual" : ""}
                         </div>
