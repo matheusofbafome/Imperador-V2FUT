@@ -808,6 +808,18 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         expectedVersion: 1,
         confirmName: "Projeto cuja purga falhará",
       });
+      const projectCreatedEvent = (await f.store.getEvents(
+        f.store.owner.id,
+        "pessoal",
+        0,
+        100,
+      )).items.find(
+        (event) =>
+          event.type === "project.created" &&
+          event.entityId === project.receipt.entityId,
+      );
+      assert.ok(projectCreatedEvent);
+      assert.equal(projectCreatedEvent.projectId, project.receipt.entityId);
 
       const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
       assert.ok(
@@ -830,7 +842,15 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
             CREATE FUNCTION fail_project_purge() RETURNS trigger
             LANGUAGE plpgsql AS $$
             BEGIN
-              RAISE EXCEPTION 'simulated project purge failure';
+            IF NOT EXISTS (
+              SELECT 1 FROM domain_events
+              WHERE event_type = 'project.created'
+                AND entity_id = OLD.id
+                AND project_id IS NULL
+            ) THEN
+              RAISE EXCEPTION 'project audit reference was not detached before failure';
+            END IF;
+            RAISE EXCEPTION 'simulated project purge failure after audit detach';
             END;
             $$;
             CREATE TRIGGER fail_project_purge
@@ -852,7 +872,18 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
             items: selected,
             previewToken: preview.previewToken,
           }),
-        /simulated project purge failure/,
+        /simulated project purge failure after audit detach/,
+      );
+
+      const eventsAfter = await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100);
+      const restoredProjectEvent = eventsAfter.items.find(
+        (event) => event.id === projectCreatedEvent.id,
+      );
+      assert.ok(restoredProjectEvent, "project audit event should remain after failed purge");
+      assert.equal(
+        restoredProjectEvent.projectId,
+        project.receipt.entityId,
+        "failed purge should restore the event's original project reference",
       );
 
       const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
