@@ -522,10 +522,17 @@ export default function Calendar() {
         arrastáveis.
       </p>
       {(mode === "month" || mode === "week") && (
-        <div className="mb-2 flex items-center justify-end gap-1 text-label text-muted-foreground lg:hidden">
-          <span>Deslize para ver os demais dias</span>
+        <p
+          id="calendar-scroll-hint"
+          data-testid="calendar-scroll-hint"
+          className="mb-2 flex items-center justify-end gap-1 text-label text-muted-foreground"
+        >
+          <span>
+            Use as setas esquerda e direita ou deslize horizontalmente para ver
+            os demais dias.
+          </span>
           <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
-        </div>
+        </p>
       )}
 
       {q.isLoading ? (
@@ -534,7 +541,48 @@ export default function Calendar() {
         <ErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : (
         <div
-          className={cn((mode === "month" || mode === "week") && "overflow-x-auto pb-1")}
+          role={mode === "month" || mode === "week" ? "region" : undefined}
+          aria-label={
+            mode === "month"
+              ? "Calendário mensal, grade com rolagem horizontal"
+              : mode === "week"
+                ? "Calendário semanal, grade com rolagem horizontal"
+                : undefined
+          }
+          aria-describedby={
+            mode === "month" || mode === "week"
+              ? "calendar-scroll-hint"
+              : undefined
+          }
+          tabIndex={mode === "month" || mode === "week" ? 0 : undefined}
+          onFocusCapture={(event) => {
+            if (
+              (mode === "month" || mode === "week") &&
+              event.target !== event.currentTarget &&
+              event.target instanceof HTMLElement
+            ) {
+              event.target.scrollIntoView({
+                block: "nearest",
+                inline: "nearest",
+              });
+            }
+          }}
+          onKeyDown={(event) => {
+            if (
+              (mode === "month" || mode === "week") &&
+              (event.key === "ArrowLeft" || event.key === "ArrowRight")
+            ) {
+              event.preventDefault();
+              event.currentTarget.scrollLeft +=
+                (event.key === "ArrowRight" ? 1 : -1) *
+                event.currentTarget.clientWidth *
+                0.75;
+            }
+          }}
+          className={cn(
+            (mode === "month" || mode === "week") &&
+              "overflow-x-auto pb-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          )}
           data-testid="calendar-grid-scroll"
         >
           <div className={cn(mode === "month" ? "min-w-[740px]" : mode === "week" ? "min-w-[820px]" : "w-full")}>
@@ -573,6 +621,13 @@ export default function Calendar() {
                 return (
                   <div
                     key={key}
+                    role="group"
+                    aria-label={d.toLocaleDateString("pt-BR", {
+                      weekday: "long",
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    })}
                     data-today={isToday}
                     data-muted={isMuted}
                     data-testid={`cell-day-${key}`}

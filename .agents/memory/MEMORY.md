@@ -7,3 +7,4 @@
 - [Picker hit targets](picker-hit-targets.md) — Prefer real 40px picker controls and validate calendar cell width; overlapping invisible hitboxes can steal taps.
 - [Tablet Focus inspector layout](tablet-focus-inspector.md) — At 1024px landscape, keep the inspector beside the timer; stack it in 834px portrait.
 - [Daily study-session totals](daily-study-session-totals.md) — Split timed study sessions by local calendar day while preserving the effective total after corrections.
+- [Calendar grid keyboard scrolling](calendar-grid-keyboard-scroll.md) — Scrollable calendar regions need explicit arrow-key scrolling and focus-to-view behavior on iPad.

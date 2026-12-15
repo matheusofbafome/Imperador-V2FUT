@@ -212,13 +212,53 @@ async function assertCalendarScroll(
   shouldScroll: boolean,
 ) {
   const scroll = page.getByTestId("calendar-grid-scroll");
+  const mode = await page.getByTestId("button-mode-month").getAttribute("data-active");
+  const calendarMode = mode === "true" ? "mensal" : "semanal";
+  const hint = page.getByTestId("calendar-scroll-hint");
+  check(await hint.isVisible(), `${label}: the calendar scroll hint is not visible.`);
+  const scrollSemantics = await scroll.evaluate((element: HTMLElement) => {
+    const descriptionId = element.getAttribute("aria-describedby");
+    const description = descriptionId
+      ? document.getElementById(descriptionId)
+      : null;
+    return {
+      role: element.getAttribute("role"),
+      label: element.getAttribute("aria-label"),
+      describedByHint: description === document.querySelector('[data-testid="calendar-scroll-hint"]'),
+      hintComesBeforeRegion: Boolean(
+        description &&
+          (description.compareDocumentPosition(element) &
+            Node.DOCUMENT_POSITION_FOLLOWING),
+      ),
+      tabIndex: element.tabIndex,
+    };
+  });
+  assert.equal(scrollSemantics.role, "region", `${label}: the calendar grid needs a named region.`);
+  assert.equal(
+    scrollSemantics.label,
+    `Calendário ${calendarMode}, grade com rolagem horizontal`,
+    `${label}: the calendar region name does not explain its mode and scrolling behavior.`,
+  );
+  assert.equal(
+    scrollSemantics.describedByHint,
+    true,
+    `${label}: the scroll instruction is not associated with the calendar region.`,
+  );
+  assert.equal(
+    scrollSemantics.hintComesBeforeRegion,
+    true,
+    `${label}: the scroll instruction must precede the calendar in reading order.`,
+  );
+  assert.equal(scrollSemantics.tabIndex, 0, `${label}: the calendar region is not keyboard focusable.`);
   const controls = [
     page.getByTestId("button-new-event"),
     page.getByTestId("button-prev"),
     page.getByTestId("button-next"),
     page.getByTestId("button-today"),
   ];
-  for (const control of controls) check(await control.isVisible(), `${label}: a calendar control is hidden.`);
+  for (const control of controls) {
+    check(await control.isVisible(), `${label}: a calendar control is hidden.`);
+  }
   const dimensions = await scroll.evaluate((element: HTMLElement) => ({
     clientWidth: element.clientWidth,
     scrollWidth: element.scrollWidth,
@@ -232,12 +272,95 @@ async function assertCalendarScroll(
   );
   await checkNoOverflow(page, `${label} document`);
   if (shouldScroll) {
-    check(
-      await page
-        .getByText("Deslize para ver os demais dias", { exact: true })
-        .isVisible(),
-      `${label}: the calendar scroll hint is not visible.`,
+    await scroll.evaluate((element: HTMLElement) => {
+      element.scrollLeft = 0;
+      element.focus();
+    });
+    await page.keyboard.press("ArrowRight");
+    const keyboardScrollLeft = await scroll.evaluate(
+      (element: HTMLElement) => element.scrollLeft,
     );
+    assert.ok(
+      keyboardScrollLeft > 0,
+      `${label}: the focused calendar region did not scroll with the keyboard.`,
+    );
+
+    await scroll.evaluate((element: HTMLElement) => {
+      element.scrollLeft = 0;
+    });
+    const lastDayCreateButton = scroll
+      .locator('[data-testid^="cell-day-"]')
+      .last()
+      .getByRole("button")
+      .first();
+    const lastDayCreateLabel = await lastDayCreateButton.getAttribute("aria-label");
+    for (let i = 0; i < 100; i += 1) {
+      const focusedLastDay = await lastDayCreateButton.evaluate(
+        (element: HTMLElement) => document.activeElement === element,
+      );
+      if (focusedLastDay) break;
+      await page.keyboard.press("Tab");
+    }
+    check(
+      await lastDayCreateButton.evaluate(
+        (element: HTMLElement) => document.activeElement === element,
+      ),
+      `${label}: keyboard tab navigation did not reach the final day control (${lastDayCreateLabel}).`,
+    );
+    const keyboardReachedLastDay = await lastDayCreateButton.evaluate(
+      (element: HTMLElement) => {
+        const region = element.closest('[data-testid="calendar-grid-scroll"]');
+        const elementBounds = element.getBoundingClientRect();
+        const regionBounds = region?.getBoundingClientRect();
+        return Boolean(
+          regionBounds &&
+            elementBounds.left >= regionBounds.left - 1 &&
+            elementBounds.right <= regionBounds.right + 1,
+        );
+      },
+    );
+    check(
+      keyboardReachedLastDay,
+      `${label}: tabbing to the final day did not bring it into view.`,
+    );
+
+    const supportsTouch = await page.evaluate(() => navigator.maxTouchPoints > 0);
+    if (supportsTouch) {
+      await scroll.evaluate((element: HTMLElement) => {
+        element.scrollLeft = 0;
+        element.scrollIntoView({ block: "center" });
+      });
+      const bounds = await scroll.boundingBox();
+      check(bounds, `${label}: the calendar region has no touch target.`);
+      const touch = await page.context().newCDPSession(page);
+      const startX = bounds.x + bounds.width - 16;
+      const endX = bounds.x + 16;
+      const y = bounds.y + Math.min(bounds.height / 2, 120);
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: startX, y, id: 1 }],
+      });
+      for (let step = 1; step <= 4; step += 1) {
+        await touch.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: [
+            { x: startX + ((endX - startX) * step) / 4, y, id: 1 },
+          ],
+        });
+      }
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      const touchScrollLeft = await scroll.evaluate(
+        (element: HTMLElement) => element.scrollLeft,
+      );
+      assert.ok(
+        touchScrollLeft > 0,
+        `${label}: a horizontal touch gesture did not scroll the calendar.`,
+      );
+      await touch.detach();
+    }
   }
   if (!shouldScroll) return;
 
@@ -255,6 +378,12 @@ async function assertCalendarScroll(
       lastCell.x + lastCell.width <= scrollBounds.x + scrollBounds.width + 1,
     `${label}: the last day is not reachable by horizontal scrolling.`,
   );
+  for (const control of controls) {
+    check(
+      await control.isVisible(),
+      `${label}: a calendar control became hidden while the grid was scrolled.`,
+    );
+  }
   await scroll.evaluate((element: HTMLElement) => {
     element.scrollLeft = 0;
   });
@@ -526,6 +655,9 @@ try {
     await openTestPage(desktop, "/calendario", "Calendário");
     await desktop.locator('[data-testid="cal-kind-tag"]').first().waitFor();
     await assertCalendarScroll(desktop, "Calendar desktop", false);
+    await desktop.getByTestId("button-mode-month").click();
+    await assertCalendarScroll(desktop, "Calendar month desktop", false);
+    await desktop.getByTestId("button-mode-week").click();
     await captureLayout(desktop, "desktop-calendar");
 
     const ipadContext = await browser.newContext({
@@ -573,6 +705,8 @@ try {
     await openTestPage(ipad, "/calendario", "Calendário");
     await ipad.locator('[data-testid="cal-kind-tag"]').first().waitFor();
     await assertCalendarScroll(ipad, "Calendar iPad landscape", false);
+    await ipad.getByTestId("button-mode-month").click();
+    await assertCalendarScroll(ipad, "Calendar month iPad landscape", false);
     await captureLayout(ipad, "ipad-landscape-calendar");
     await ipadContext.close();
 
@@ -621,6 +755,18 @@ try {
     await openTestPage(portrait, "/calendario", "Calendário");
     await portrait.locator('[data-testid="cal-kind-tag"]').first().waitFor();
     await assertCalendarScroll(portrait, "Calendar iPad portrait", true);
+    await portrait.getByTestId("button-mode-month").click();
+    const monthScrollDimensions = await portrait
+      .getByTestId("calendar-grid-scroll")
+      .evaluate((element: HTMLElement) => ({
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      }));
+    await assertCalendarScroll(
+      portrait,
+      "Calendar month iPad portrait",
+      monthScrollDimensions.scrollWidth > monthScrollDimensions.clientWidth,
+    );
     await captureLayout(portrait, "ipad-portrait-calendar");
     await portraitContext.close();
 
