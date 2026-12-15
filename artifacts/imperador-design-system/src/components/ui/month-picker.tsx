@@ -75,7 +75,7 @@ function MonthPicker({
           type="button"
           variant="ghost"
           size="icon"
-          className="shrink-0"
+          className="h-10 w-10 shrink-0"
           aria-label={resolvedLabels.previousYear}
           onClick={(event) => {
             event.preventDefault()
@@ -92,7 +92,7 @@ function MonthPicker({
           type="button"
           variant="ghost"
           size="icon"
-          className="shrink-0"
+          className="h-10 w-10 shrink-0"
           aria-label={resolvedLabels.nextYear}
           onClick={(event) => {
             event.preventDefault()
@@ -115,7 +115,7 @@ function MonthPicker({
               type="button"
               variant="outline"
               size="sm"
-              className="min-h-9 w-full border-border bg-muted/60 px-2 text-xs capitalize text-popover-foreground hover:bg-accent hover:text-accent-foreground data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:font-semibold data-[selected=true]:text-primary-foreground"
+              className="min-h-10 w-full border-border bg-muted/60 px-2 text-xs capitalize text-popover-foreground hover:bg-accent hover:text-accent-foreground data-[selected=true]:border-primary data-[selected=true]:bg-primary data-[selected=true]:font-semibold data-[selected=true]:text-primary-foreground"
               data-selected={selected}
               aria-label={`${month} ${formatYear(year)}`}
               aria-pressed={selected}
@@ -137,7 +137,7 @@ function MonthPicker({
             type="button"
             variant="ghost"
             size="sm"
-            className="min-h-9 w-full text-muted-foreground"
+            className="min-h-10 w-full text-muted-foreground"
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
