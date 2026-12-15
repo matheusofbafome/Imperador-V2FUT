@@ -146,6 +146,75 @@ async function seedRecords() {
   };
 }
 
+async function seedScopedSearchRecords() {
+  const marker = `IsolamentoEscopo${randomUUID().replace(/-/g, "")}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const records = {} as Record<
+    "pessoal" | "profissional",
+    { projectId: string; taskId: string; followupId: string }
+  >;
+
+  for (const scope of ["pessoal", "profissional"] as const) {
+    const project = await execute({
+      type: "project.create",
+      scope,
+      name: `${marker} ${scope} projeto`,
+      outcome: `${marker} resultado ${scope}`,
+    });
+    const projectId = project.receipt.entityId;
+    const task = await execute({
+      type: "task.create",
+      scope,
+      projectId,
+      title: `${marker} ${scope} tarefa`,
+      dueDate: today,
+      priority: "normal",
+    });
+    const followup = await execute({
+      type: "followup.create",
+      scope,
+      title: `${marker} ${scope} acompanhamento`,
+      projectId,
+      intervalDays: 7,
+      nextCheckDate: today,
+      externalDueDate: null,
+      responsible: "Equipe E2E",
+      contact: "",
+      nextStep: `${marker} próxima etapa ${scope}`,
+    });
+    records[scope] = {
+      projectId,
+      taskId: task.receipt.entityId,
+      followupId: followup.receipt.entityId,
+    };
+  }
+
+  return { marker, records };
+}
+
+async function assertScopedSearchResults(
+  page: any,
+  visible: { projectId: string; taskId: string; followupId: string },
+  hidden: { projectId: string; taskId: string; followupId: string },
+  scopeLabel: string,
+) {
+  for (const id of Object.values(visible)) {
+    await page.getByTestId(`link-result-${id}`).waitFor({ state: "visible" });
+  }
+  for (const id of Object.values(hidden)) {
+    assert.equal(
+      await page.getByTestId(`link-result-${id}`).count(),
+      0,
+      `${scopeLabel} search exposed a result from the other scope (${id}).`,
+    );
+  }
+  assert.equal(
+    await page.locator('[data-testid^="link-result-"]').count(),
+    3,
+    `${scopeLabel} search should show only its matching project, task, and follow-up.`,
+  );
+}
+
 try {
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -265,6 +334,48 @@ try {
   await desktop.waitForURL(/\/tarefas\?view=followups/);
   await desktop.getByTestId("tab-followups").waitFor();
   await desktop.getByText(data.followupTitle, { exact: true }).waitFor();
+
+  // Busca deve manter projetos, tarefas e acompanhamentos isolados ao alternar o âmbito.
+  const scopedSearch = await seedScopedSearchRecords();
+  const personalSearchRecords = scopedSearch.records.pessoal;
+  const professionalSearchRecords = scopedSearch.records.profissional;
+  await openTestPage(
+    desktop,
+    `/buscar?q=${encodeURIComponent(scopedSearch.marker)}`,
+    "Buscar",
+  );
+  await assertScopedSearchResults(
+    desktop,
+    personalSearchRecords,
+    professionalSearchRecords,
+    "Pessoal",
+  );
+
+  const professionalScopeButton = desktop.getByTestId("button-scope-profissional");
+  await professionalScopeButton.click();
+  await desktop.waitForFunction(
+    (button: HTMLElement) => button.getAttribute("aria-pressed") === "true",
+    await professionalScopeButton.elementHandle(),
+  );
+  await assertScopedSearchResults(
+    desktop,
+    professionalSearchRecords,
+    personalSearchRecords,
+    "Profissional",
+  );
+
+  const personalScopeButton = desktop.getByTestId("button-scope-pessoal");
+  await personalScopeButton.click();
+  await desktop.waitForFunction(
+    (button: HTMLElement) => button.getAttribute("aria-pressed") === "true",
+    await personalScopeButton.elementHandle(),
+  );
+  await assertScopedSearchResults(
+    desktop,
+    personalSearchRecords,
+    professionalSearchRecords,
+    "Pessoal after switching back",
+  );
 
   // Avisos: adiar e dispensar avisos reais gerados a partir dos prazos das tarefas.
   const notices = await store.queryNotices(store.owner.id, "pessoal", {
