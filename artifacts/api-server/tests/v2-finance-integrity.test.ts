@@ -186,6 +186,45 @@ async function fixture() {
 }
 
 describe("V2 #17 — integridade financeira com dados descartáveis", () => {
+  it("rejects impossible competence months and saves the December boundary", async () => {
+    const h = await fixture();
+    try {
+      const categoryId = await h.category();
+      const command = {
+        type: "financeObligation.create",
+        scope: "pessoal",
+        direction: "pay",
+        currency: "EUR",
+        description: "Obrigação de competência",
+        amountCents: 10_000,
+        dueDate: "2026-12-15",
+        categoryId,
+        projectIds: [],
+      } as const;
+
+      for (const competence of [
+        "2026-00",
+        "2026-13",
+        "2026-1",
+        "26-12",
+        "2026/12",
+        "2026-12-extra",
+      ]) {
+        await assert.rejects(
+          h.run({ ...command, competence }),
+          code("VALIDATION_ERROR"),
+          `should reject competence ${competence}`,
+        );
+      }
+
+      const saved = await h.run({ ...command, competence: "2026-12" });
+      const detail = await h.obligationDetail(saved.receipt.entityId);
+      assert.equal(detail.obligation.competence, "2026-12");
+    } finally {
+      await h.close();
+    }
+  });
+
   it("representa centavos exatamente, recusa sinais ambíguos e conserva resíduos e âncoras de parcelas", () => {
     assert.equal(parseMoneyText("0,29"), 29);
     assert.equal(parseMoneyText("1.234,56"), 123456);
