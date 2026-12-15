@@ -1172,6 +1172,216 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
     }
   });
 
+  it("restaura bloco de estudo vinculado quando a purga individual da tarefa falha", async () => {
+    const f = await fixture();
+    try {
+      const subject = await f.run({
+        type: "subject.create",
+        scope: "pessoal",
+        name: "Matéria da tarefa na Lixeira",
+      });
+      await f.run({
+        type: "studyActivity.schedule",
+        scope: "pessoal",
+        subjectId: subject.receipt.entityId,
+        activityId: null,
+        title: "Aula vinculada à tarefa na Lixeira",
+        kind: "lesson",
+        date: "2026-12-16",
+        time: "09:00",
+        minutes: 50,
+      });
+      const scheduledTask = (await f.store.getState(f.store.owner.id, "pessoal"))
+        .tasks.find((task) => task.title === "Aula vinculada à tarefa na Lixeira");
+      assert.ok(scheduledTask, "Agendar a aula deve gerar uma tarefa vinculada");
+      const blockId = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) =>
+          (
+            await tx.query<{ id: string }>(
+              "SELECT id FROM study_blocks WHERE task_id=$1",
+              [scheduledTask.id],
+            )
+          ).rows[0]?.id,
+      );
+      assert.ok(blockId, "A tarefa agendada deve ter um bloco vinculado");
+      const session = await f.run({
+        type: "studySession.record",
+        scope: "pessoal",
+        subjectId: subject.receipt.entityId,
+        taskId: scheduledTask.id,
+        blockId,
+        referenceId: null,
+        topic: "Revisão vinculada",
+        date: "2026-12-12",
+        seconds: 600,
+        note: "Registro da sessão",
+      });
+
+      await f.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: scheduledTask.id,
+        expectedVersion: scheduledTask.version,
+        cascade: true,
+      });
+
+      const trashBefore = await f.read<TrashPage>({ view: "portabilityTrash" });
+      const trashedTask = trashBefore.items.find(
+        (item) => item.table === "tasks" && item.id === scheduledTask.id,
+      );
+      assert.ok(trashedTask, "A tarefa deve estar na Lixeira antes da purga");
+
+      const blockBefore = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) =>
+          (
+            await tx.query<{
+              id: string;
+              task_id: string | null;
+              deleted_at: string | null;
+              version: number;
+            }>(
+              "SELECT id,task_id,deleted_at,version FROM study_blocks WHERE task_id=$1",
+              [scheduledTask.id],
+            )
+          ).rows[0],
+      );
+      assert.equal(blockBefore?.task_id, scheduledTask.id);
+      assert.ok(blockBefore?.deleted_at);
+      assert.ok(blockBefore, "A tarefa deve manter seu bloco de estudo na Lixeira");
+      const sessionBefore = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) =>
+          (
+            await tx.query<{
+              id: string;
+              task_id: string | null;
+              block_id: string | null;
+              deleted_at: string | null;
+              version: number;
+            }>(
+              "SELECT id,task_id,block_id,deleted_at,version FROM study_sessions WHERE id=$1",
+              [session.receipt.entityId],
+            )
+          ).rows[0],
+      );
+      assert.equal(sessionBefore?.block_id, blockBefore.id);
+      assert.equal(sessionBefore?.task_id, null);
+      assert.ok(sessionBefore, "A sessão vinculada deve permanecer visível");
+      assert.ok(
+        trashBefore.items.some(
+          (item) => item.table === "study_blocks" && item.id === blockBefore.id,
+        ),
+        "O bloco vinculado deve estar na Lixeira antes da purga",
+      );
+
+      // The task-delete trigger confirms the linked block was deleted first.
+      await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => {
+          await tx.exec(`
+            CREATE FUNCTION fail_study_block_task_purge() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+              IF OLD.id = '${scheduledTask.id}'::uuid THEN
+                IF EXISTS (
+                  SELECT 1 FROM study_blocks
+                  WHERE id='${blockBefore.id}'::uuid
+                ) THEN
+                  RAISE EXCEPTION 'task purge did not remove linked study block first';
+                END IF;
+                IF NOT EXISTS (
+                  SELECT 1 FROM study_sessions
+                  WHERE id='${session.receipt.entityId}'::uuid
+                    AND block_id IS NULL
+                ) THEN
+                  RAISE EXCEPTION 'task purge did not detach linked study session from block';
+                END IF;
+                RAISE EXCEPTION 'simulated task purge failure after study block deletion';
+              END IF;
+              RETURN OLD;
+            END;
+            $$;
+            CREATE TRIGGER fail_study_block_task_purge
+            BEFORE DELETE ON tasks
+            FOR EACH ROW
+            EXECUTE FUNCTION fail_study_block_task_purge();
+          `);
+        },
+      );
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purge",
+            scope: "pessoal",
+            table: "tasks",
+            id: scheduledTask.id,
+            expectedVersion: trashedTask.version,
+          }),
+        /simulated task purge failure after study block deletion/,
+      );
+
+      const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
+      assert.equal(trashAfter.total, trashBefore.total);
+      assert.ok(
+        trashAfter.items.some(
+          (item) => item.table === "tasks" && item.id === scheduledTask.id,
+        ),
+        "A tarefa deve continuar na Lixeira após a falha",
+      );
+      assert.ok(
+        trashAfter.items.some(
+          (item) => item.table === "study_blocks" && item.id === blockBefore.id,
+        ),
+        "O bloco vinculado deve continuar na Lixeira após a falha",
+      );
+
+      const blockAfter = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) =>
+          (
+            await tx.query<{
+              id: string;
+              task_id: string | null;
+              deleted_at: string | null;
+              version: number;
+            }>(
+              "SELECT id,task_id,deleted_at,version FROM study_blocks WHERE id=$1",
+              [blockBefore.id],
+            )
+          ).rows[0],
+      );
+      assert.deepEqual(blockAfter, blockBefore);
+      const sessionAfter = await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) =>
+          (
+            await tx.query<{
+              id: string;
+              task_id: string | null;
+              block_id: string | null;
+              deleted_at: string | null;
+              version: number;
+            }>(
+              "SELECT id,task_id,block_id,deleted_at,version FROM study_sessions WHERE id=$1",
+              [session.receipt.entityId],
+            )
+          ).rows[0],
+      );
+      assert.deepEqual(sessionAfter, sessionBefore);
+    } finally {
+      await f.close();
+    }
+  });
+
   it("serve a prévia de purga seletiva somente para sessão do proprietário", async () => {
     const f = await fixture();
     const server = createServer();
