@@ -439,6 +439,165 @@ describe("V2 portabilidade e recuperação", () => {
       await h.close();
     }
   });
+  it("restores a cascaded task tree with its hierarchy and dependencies intact", async () => {
+    const h = await fixture();
+    try {
+      const project = (
+        await h.run({
+          type: "project.create",
+          scope: "pessoal",
+          name: "Projeto com árvore recuperável",
+          outcome: "Preservar vínculos",
+        })
+      ).receipt.entityId;
+      const parent = (
+        await h.run({
+          type: "task.create",
+          scope: "pessoal",
+          projectId: project,
+          title: "Tarefa principal",
+        })
+      ).receipt.entityId;
+      const child = (
+        await h.run({
+          type: "task.create",
+          scope: "pessoal",
+          projectId: project,
+          parentTaskId: parent,
+          title: "Subtarefa A",
+        })
+      ).receipt.entityId;
+      const dependentChild = (
+        await h.run({
+          type: "task.create",
+          scope: "pessoal",
+          projectId: project,
+          parentTaskId: parent,
+          dependencyIds: [child],
+          title: "Subtarefa dependente",
+        })
+      ).receipt.entityId;
+
+      await h.run({
+        type: "task.delete",
+        scope: "pessoal",
+        taskId: parent,
+        expectedVersion: 1,
+        cascade: true,
+      });
+
+      const rowsBefore = await h.store.executeAtomic(
+        h.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          tasks: (
+            await tx.query<{ id: string; parent_task_id: string | null; deleted_at: string | null }>(
+              "SELECT id,parent_task_id,deleted_at FROM tasks WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) ORDER BY id",
+              [h.store.owner.id, "pessoal", [parent, child, dependentChild]],
+            )
+          ).rows,
+          dependencies: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) ORDER BY task_id,depends_on_id",
+              [h.store.owner.id, "pessoal", [parent, child, dependentChild]],
+            )
+          ).rows,
+        }),
+      );
+      assert.deepEqual(
+        rowsBefore.tasks.map((task) => [task.id, task.parent_task_id]),
+        [
+          [parent, null],
+          [child, parent],
+          [dependentChild, parent],
+        ].sort(([a], [b]) => String(a).localeCompare(String(b))),
+      );
+      assert.deepEqual(rowsBefore.dependencies, [
+        { task_id: dependentChild, depends_on_id: child },
+      ]);
+      assert.ok(rowsBefore.tasks.every((task) => task.deleted_at));
+
+      const trash = await h.read<TrashPage>({ view: "portabilityTrash" });
+      const trashedTasks = [parent, child, dependentChild].map((id) => {
+        const item = trash.items.find((entry) => entry.table === "tasks" && entry.id === id);
+        assert.ok(item, `Tarefa ${id} deve estar na lixeira`);
+        return item;
+      });
+      const blockedChild = await h.read<TrashRestorePreview>({
+        view: "portabilityRestorePreview",
+        table: "tasks",
+        id: child,
+      });
+      assert.equal(blockedChild.canRestore, false);
+      const beforeFailedRestore = await h.read<ExportFile>({ view: "export" });
+      await assert.rejects(
+        () =>
+          h.run({
+            type: "portability.restore",
+            scope: "pessoal",
+            table: "tasks",
+            id: child,
+            expectedVersion: trashedTasks.find((item) => item.id === child)!.version,
+            previewToken: blockedChild.previewToken,
+          }),
+        code("DEPENDENCY_CONFLICT"),
+      );
+      assert.deepEqual(
+        (await h.read<ExportFile>({ view: "export" })).data,
+        beforeFailedRestore.data,
+      );
+      const rowsAfterFailedRestore = await h.store.executeAtomic(
+        h.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => ({
+          tasks: (
+            await tx.query<{ id: string; parent_task_id: string | null; deleted_at: string | null }>(
+              "SELECT id,parent_task_id,deleted_at FROM tasks WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) ORDER BY id",
+              [h.store.owner.id, "pessoal", [parent, child, dependentChild]],
+            )
+          ).rows,
+          dependencies: (
+            await tx.query<{ task_id: string; depends_on_id: string }>(
+              "SELECT task_id,depends_on_id FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) ORDER BY task_id,depends_on_id",
+              [h.store.owner.id, "pessoal", [parent, child, dependentChild]],
+            )
+          ).rows,
+        }),
+      );
+      assert.deepEqual(rowsAfterFailedRestore, rowsBefore);
+
+      for (const id of [parent, child, dependentChild]) {
+        const preview = await h.read<TrashRestorePreview>({
+          view: "portabilityRestorePreview",
+          table: "tasks",
+          id,
+        });
+        assert.equal(preview.canRestore, true, preview.problems.join(" "));
+        const version = trashedTasks.find((item) => item.id === id)!.version;
+        await h.run({
+          type: "portability.restore",
+          scope: "pessoal",
+          table: "tasks",
+          id,
+          expectedVersion: version,
+          previewToken: preview.previewToken,
+        });
+      }
+
+      await h.reopen();
+      const restored = await h.store.getState(h.store.owner.id, "pessoal");
+      const restoredParent = restored.tasks.find((task) => task.id === parent);
+      const restoredChild = restored.tasks.find((task) => task.id === child);
+      const restoredDependent = restored.tasks.find((task) => task.id === dependentChild);
+      assert.ok(restoredParent);
+      assert.equal(restoredChild?.parentTaskId, parent);
+      assert.equal(restoredDependent?.parentTaskId, parent);
+      assert.deepEqual(restoredDependent?.dependencyIds, [child]);
+      assert.equal((await h.read<TrashPage>({ view: "portabilityTrash" })).total, 0);
+    } finally {
+      await h.close();
+    }
+  });
   it("does not expose import or trash reads to an agent without explicit export grants", async () => {
     const h = await fixture();
     try {

@@ -918,7 +918,12 @@ async function executeCommandEffect(
           [ownerId, scope, allIds],
         );
         await tx.query(
-          'DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=ANY($3::uuid[]) OR depends_on_id=ANY($3::uuid[]))',
+          `DELETE FROM task_dependencies
+           WHERE owner_id=$1 AND scope=$2
+             AND (
+               (task_id=ANY($3::uuid[]) AND NOT (depends_on_id=ANY($3::uuid[])))
+               OR (depends_on_id=ANY($3::uuid[]) AND NOT (task_id=ANY($3::uuid[])))
+             )`,
           [ownerId, scope, allIds],
         );
         await tx.query(
@@ -931,7 +936,7 @@ async function executeCommandEffect(
           [ownerId, scope, allIds, now],
         );
         await tx.query(
-          'UPDATE tasks SET parent_task_id=NULL, deleted_at=$4, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL',
+          'UPDATE tasks SET deleted_at=$4, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL',
           [ownerId, scope, allIds, now],
         );
         for (const item of descendantRows) {

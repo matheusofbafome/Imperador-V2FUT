@@ -785,6 +785,9 @@ async function collectPurgeDependencies(
   for (const fk of schema.fks.filter((f) => f.target === table.name)) {
     const childTable = schema.tables.get(fk.table);
     if (!childTable) continue;
+    // Task dependency rows are removed as part of purging a task, not as
+    // independently selected trash records.
+    if (childTable.name === "task_dependencies") continue;
     if (
       PURGE_PROTECTED_TABLES.has(childTable.name) ||
       PURGE_PROTECTED_PREFIXES.some((p) => childTable.name.startsWith(p))
@@ -1115,6 +1118,12 @@ async function hardDeleteRow(
   visited.add(key);
 
   let removed = 0;
+  if (table.name === "tasks") {
+    await tx.query(
+      "DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=$3 OR depends_on_id=$3)",
+      [row.owner_id, row.scope, row.id],
+    );
+  }
   const incoming = schema.fks.filter((f) => f.target === table.name);
   for (const fk of incoming) {
     const childTable = schema.tables.get(fk.table);
