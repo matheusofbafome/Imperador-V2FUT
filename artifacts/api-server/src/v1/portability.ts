@@ -841,12 +841,16 @@ async function collectPurgeDependencies(
   }
 }
 
-export async function previewTrashPurge(
+async function prepareTrashPurge(
   tx: Queryable,
   owner: string,
   scope: Scope,
   input: unknown,
-): Promise<TrashPurgePreview> {
+  schema: Schema,
+): Promise<{
+  targets: Array<{ table: PortableTable; row: Row }>;
+  preview: TrashPurgePreview;
+}> {
   if (!Array.isArray(input) || input.length < 1 || input.length > MAX_PURGE_ITEMS)
     throw new DomainError(
       "VALIDATION_ERROR",
@@ -860,7 +864,6 @@ export async function previewTrashPurge(
       throw new DomainError("VALIDATION_ERROR", "Tipo de registro inválido.");
     return { table: item.table, id: parseId(item.id, "Registro") };
   });
-  const schema = await portabilitySchema(tx);
   const targets = await selectedPurgeTargets(tx, schema, owner, scope, items);
   const selected = new Set(
     targets.map(({ table, row }) => `${table.name}:${rowKey(table, row)}`),
@@ -877,7 +880,37 @@ export async function previewTrashPurge(
       visited,
       dependencies,
     );
-  return { scope, items: dependencies };
+  const selectedItems = targets
+    .map(({ table, row }) => ({
+      table: table.name,
+      key: rowKey(table, row),
+    }))
+    .sort((a, b) => a.table.localeCompare(b.table) || a.key.localeCompare(b.key));
+  const previewItems = [...dependencies].sort(
+    (a, b) => a.table.localeCompare(b.table) || a.id.localeCompare(b.id),
+  );
+  const previewToken = sha256(
+    canonicalJson({
+      owner,
+      scope,
+      selectedItems,
+      dependencies: previewItems,
+    }),
+  );
+  return {
+    targets,
+    preview: { scope, previewToken, items: previewItems },
+  };
+}
+
+export async function previewTrashPurge(
+  tx: Queryable,
+  owner: string,
+  scope: Scope,
+  input: unknown,
+): Promise<TrashPurgePreview> {
+  const schema = await portabilitySchema(tx);
+  return (await prepareTrashPurge(tx, owner, scope, input, schema)).preview;
 }
 
 async function restorePreparation(
@@ -1219,13 +1252,19 @@ export async function executePortability(
     const schema = await portabilitySchema(tx);
     let targets: Array<{ table: PortableTable; row: Row }> = [];
     if (command.items !== undefined) {
-      targets = await selectedPurgeTargets(
+      const prepared = await prepareTrashPurge(
         tx,
-        schema,
         owner,
         command.scope,
         command.items,
+        schema,
       );
+      if (prepared.preview.previewToken !== command.previewToken)
+        throw new DomainError(
+          "DEPENDENCY_CONFLICT",
+          "Os vínculos mudaram desde a prévia. Confira a lista atualizada e confirme novamente.",
+        );
+      targets = prepared.targets;
     } else {
       for (const table of schema.tables.values()) {
         if (!purgeable(table, command.scope)) continue;

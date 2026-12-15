@@ -85,7 +85,7 @@ export function parsePortabilityCommand(
     };
   }
   if (raw.type === "portability.purgeAll") {
-    const allowed = ["type", "scope", "confirm", "items"];
+    const allowed = ["type", "scope", "confirm", "items", "previewToken"];
     if (
       Object.keys(raw).some((k) => !allowed.includes(k)) ||
       !Object.hasOwn(raw, "scope") ||
@@ -115,12 +115,33 @@ export function parsePortabilityCommand(
           throw new DomainError("VALIDATION_ERROR", "Tipo de registro inválido.");
         return { table: e.table, id: parseId(e.id, "Registro") };
       });
+      if (
+        typeof raw.previewToken !== "string" ||
+        !/^[a-f0-9]{64}$/.test(raw.previewToken)
+      )
+        throw new DomainError(
+          "VALIDATION_ERROR",
+          "Confira novamente a prévia antes de confirmar a exclusão.",
+        );
+    } else if (raw.previewToken !== undefined) {
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "A prévia só se aplica à exclusão de itens selecionados.",
+      );
     }
+    const scope = parseScope(raw.scope);
+    if (items !== undefined)
+      return {
+        type: "portability.purgeAll",
+        scope,
+        confirm: "ESVAZIAR_LIXEIRA",
+        items,
+        previewToken: raw.previewToken as string,
+      };
     return {
       type: "portability.purgeAll",
-      scope: parseScope(raw.scope),
+      scope,
       confirm: "ESVAZIAR_LIXEIRA",
-      ...(items ? { items } : {}),
     };
   }
   const keys =

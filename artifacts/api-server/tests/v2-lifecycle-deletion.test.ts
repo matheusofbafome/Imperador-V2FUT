@@ -10,6 +10,7 @@ import type {
   Command,
   DeletionImpactPreview,
   Scope,
+  TrashPurgePreview,
   TrashPage,
 } from "@imperador/contracts";
 import { DomainError } from "@imperador/domain";
@@ -34,10 +35,13 @@ async function fixture() {
         );
   const read = <T>(input: Record<string, unknown>, scope: Scope = "pessoal") =>
     store.queryOwnerData(store.owner.id, scope, input) as Promise<T>;
+  const previewPurge = (items: Array<{ table: string; id: string }>) =>
+    read<TrashPurgePreview>({ view: "portabilityPurgePreview", items });
   return {
     store,
     run,
     read,
+    previewPurge,
     async close() {
       await store.close();
       await rm(dir, { recursive: true, force: true });
@@ -389,11 +393,15 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
       );
 
       // Proprietário purga t2 em lote sem remover t3, que não foi selecionada
+      const selectedPreview = await f.previewPurge([
+        { table: "tasks", id: t2.receipt.entityId },
+      ]);
       const purgeSelected = await f.run({
         type: "portability.purgeAll",
         scope: "pessoal",
         confirm: "ESVAZIAR_LIXEIRA",
         items: [{ table: "tasks", id: t2.receipt.entityId }],
+        previewToken: selectedPreview.previewToken,
       });
       assert.equal(purgeSelected.event.type, "portability.purged_all");
 
@@ -442,13 +450,10 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         confirmName: "Projeto principal na lixeira",
       });
 
-      const preview = await f.read<{
-        scope: Scope;
-        items: Array<{ table: string; id: string; title: string }>;
-      }>({
-        view: "portabilityPurgePreview",
-        items: [{ table: "projects", id: parent.receipt.entityId }],
-      });
+      const preview = await f.previewPurge([
+        { table: "projects", id: parent.receipt.entityId },
+      ]);
+      assert.match(preview.previewToken, /^[a-f0-9]{64}$/);
       assert.deepEqual(preview.items, [
         {
           table: "tasks",
@@ -469,11 +474,88 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         taskId: isolated.receipt.entityId,
         expectedVersion: 1,
       });
-      const noDependencies = await f.read<{ items: unknown[] }>({
-        view: "portabilityPurgePreview",
-        items: [{ table: "tasks", id: isolated.receipt.entityId }],
-      });
+      const noDependencies = await f.previewPurge([
+        { table: "tasks", id: isolated.receipt.entityId },
+      ]);
       assert.deepEqual(noDependencies.items, []);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("rejeita a confirmação quando a cascata muda desde a prévia", async () => {
+    const f = await fixture();
+    try {
+      const project = await f.run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto na lixeira",
+      });
+      const firstTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        title: "Tarefa inicial",
+      });
+      const laterTask = await f.run({
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "Tarefa adicionada depois",
+      });
+      await f.run({
+        type: "project.discard",
+        scope: "pessoal",
+        projectId: project.receipt.entityId,
+        expectedVersion: 1,
+        confirmName: "Projeto na lixeira",
+      });
+
+      const selected = [{ table: "projects", id: project.receipt.entityId }];
+      const originalPreview = await f.previewPurge(selected);
+      assert.deepEqual(originalPreview.items.map(({ id }) => id), [
+        firstTask.receipt.entityId,
+      ]);
+
+      await f.store.executeAtomic(
+        f.store.owner.id,
+        { source: "user", actorId: "test" },
+        async (_run, tx) => {
+          await tx.query(
+            `UPDATE tasks SET project_id=$1, deleted_at=$2, version=version+1, updated_at=$2 WHERE id=$3`,
+            [project.receipt.entityId, "2026-12-12T10:00:00.000Z", laterTask.receipt.entityId],
+          );
+        },
+      );
+
+      await assert.rejects(
+        () =>
+          f.run({
+            type: "portability.purgeAll",
+            scope: "pessoal",
+            confirm: "ESVAZIAR_LIXEIRA",
+            items: selected,
+            previewToken: originalPreview.previewToken,
+          }),
+        isCode("DEPENDENCY_CONFLICT"),
+      );
+
+      const currentPreview = await f.previewPurge(selected);
+      assert.deepEqual(
+        currentPreview.items.map(({ id }) => id).sort(),
+        [firstTask.receipt.entityId, laterTask.receipt.entityId].sort(),
+      );
+      await f.run({
+        type: "portability.purgeAll",
+        scope: "pessoal",
+        confirm: "ESVAZIAR_LIXEIRA",
+        items: selected,
+        previewToken: currentPreview.previewToken,
+      });
+      assert.equal(
+        (await f.read<TrashPage>({ view: "portabilityTrash" })).total,
+        0,
+      );
     } finally {
       await f.close();
     }
@@ -509,6 +591,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
               { table: "tasks", id: task.receipt.entityId },
               { table: "domain_events", id: protectedEvent.id },
             ],
+            previewToken: "a".repeat(64),
           }),
         isCode("VALIDATION_ERROR"),
       );
@@ -558,6 +641,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
               { table: "tasks", id: trashed.receipt.entityId },
               { table: "tasks", id: active.receipt.entityId },
             ],
+            previewToken: "a".repeat(64),
           }),
         isCode("NOT_FOUND"),
       );
@@ -635,13 +719,16 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
         },
       );
 
+      const selected = [{ table: "projects", id: project.receipt.entityId }];
+      const preview = await f.previewPurge(selected);
       await assert.rejects(
         () =>
           f.run({
             type: "portability.purgeAll",
             scope: "pessoal",
             confirm: "ESVAZIAR_LIXEIRA",
-            items: [{ table: "projects", id: project.receipt.entityId }],
+            items: selected,
+            previewToken: preview.previewToken,
           }),
         /simulated project purge failure/,
       );

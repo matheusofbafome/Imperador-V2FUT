@@ -278,8 +278,25 @@ export function PortabilityPanel() {
 
   const purgeSelectedItems = () =>
     work(async (s) => {
-      const items = purgeSelectedPreview?.selectedItems;
+      const previousPreview = purgeSelectedPreview;
+      const items = previousPreview?.selectedItems;
       if (!items || !items.length || items.length > MAX_PURGE_ITEMS) return;
+      const currentPreview = await postJson<TrashPurgePreview>(
+        session.csrfToken,
+        `/api/v1/portability/purge-all/preview?scope=${s}`,
+        { items },
+      );
+      if (
+        currentScope.current !== s ||
+        currentPreview.previewToken !== previousPreview.previewToken
+      ) {
+        if (currentScope.current === s) {
+          setPurgeSelectedPreview({ ...currentPreview, selectedItems: items });
+          setPurgeSelectedConfirmed(false);
+          toast("Os vínculos mudaram. Confira a lista atualizada e confirme novamente.");
+        }
+        return;
+      }
       await request(`/api/v1/portability/purge-all?scope=${s}`, {
         method: "POST",
         headers: {
@@ -287,7 +304,11 @@ export function PortabilityPanel() {
           "X-CSRF-Token": session.csrfToken,
           "Idempotency-Key": crypto.randomUUID(),
         },
-        body: JSON.stringify({ confirm: "ESVAZIAR_LIXEIRA", items }),
+        body: JSON.stringify({
+          confirm: "ESVAZIAR_LIXEIRA",
+          items,
+          previewToken: currentPreview.previewToken,
+        }),
       });
       await qc.invalidateQueries({ queryKey: ["v1"] });
       if (currentScope.current === s) {
@@ -907,7 +928,12 @@ export function PortabilityPanel() {
               type="button"
               variant="destructive"
               size="sm"
-              disabled={busy || !purgeSelectedConfirmed || selectedTrashItems.length === 0}
+              disabled={
+                busy ||
+                !purgeSelectedConfirmed ||
+                !purgeSelectedPreview?.previewToken ||
+                selectedTrashItems.length === 0
+              }
               onClick={() => void purgeSelectedItems()}
               data-testid="button-confirm-purge-selected"
             >

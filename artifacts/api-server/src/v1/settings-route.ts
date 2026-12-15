@@ -111,8 +111,8 @@ export async function settingsRoute(context: Context, scope: Scope): Promise<Rou
     if(path==='/api/v1/portability/purge' || path==='/api/v1/portability/purge-all') {
       if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Excluir permanentemente da lixeira exige uma sessão do proprietário.');
       const purgeAll=path.endsWith('/purge-all');
-      fields(purgeAll?['confirm','items']:['table','id']);
-      const result=await store.execute(owner,{operationId:parseId(request.headers['idempotency-key'],'Idempotency-Key'),command:purgeAll?{type:'portability.purgeAll',scope,confirm:body.confirm,...(body.items!==undefined?{items:body.items}:{})}:{type:'portability.purge',scope,table:body.table,id:body.id,expectedVersion:version(request)}},actor);
+      fields(purgeAll?['confirm','items','previewToken']:['table','id']);
+      const result=await store.execute(owner,{operationId:parseId(request.headers['idempotency-key'],'Idempotency-Key'),command:purgeAll?{type:'portability.purgeAll',scope,confirm:body.confirm,...(body.items!==undefined?{items:body.items,previewToken:body.previewToken}:{})}:{type:'portability.purge',scope,table:body.table,id:body.id,expectedVersion:version(request)}},actor);
       return {status:result.receipt.replayed?200:201,body:result};
     }
     throw new DomainError('NOT_FOUND','Operação de portabilidade não encontrada.');

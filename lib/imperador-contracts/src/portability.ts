@@ -60,6 +60,7 @@ export interface TrashRestorePreview {
 }
 export interface TrashPurgePreview {
   scope: Scope;
+  previewToken: string;
   items: Array<{ table: string; id: string; title: string }>;
 }
 export type DeletionImpactEntity =
@@ -117,7 +118,14 @@ export type PortabilityCommand =
       type: "portability.purgeAll";
       scope: Scope;
       confirm: "ESVAZIAR_LIXEIRA";
-      items?: Array<{ table: string; id: string }>;
+      items: Array<{ table: string; id: string }>;
+      previewToken: string;
+    }
+  | {
+      type: "portability.purgeAll";
+      scope: Scope;
+      confirm: "ESVAZIAR_LIXEIRA";
+      items?: undefined;
     };
 export type PortabilityEvent =
   | "portability.imported"
