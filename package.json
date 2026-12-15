@@ -20,7 +20,8 @@
     "test:project-ui": "node ./scripts/test-project-ui.mjs",
     "test:shell-route-preload": "node ./scripts/test-shell-route-preload.mjs",
     "test:built": "node ./scripts/test-built-runtime.mjs",
-    "test:date-picker": "node ./scripts/test-date-picker.mjs"
+    "test:date-picker": "node ./scripts/test-date-picker.mjs",
+    "test:month-picker-contrast": "node ./scripts/test-month-picker-contrast.mjs"
   },
   "private": true,
   "dependencies": {
