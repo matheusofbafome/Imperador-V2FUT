@@ -85,6 +85,7 @@ export function TimePicker({
         anchorRef={triggerRef}
         rootRef={rootRef}
         onClose={close}
+        onEscape={closeAndReturnFocus}
         minWidth={240}
         className={timePopCls}
         role="dialog"

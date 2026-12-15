@@ -123,6 +123,7 @@ export function DatePicker({
         anchorRef={triggerRef}
         rootRef={rootRef}
         onClose={close}
+        onEscape={closeAndReturnFocus}
         minWidth={272}
         className={calPopCls}
         role="dialog"
@@ -268,6 +269,7 @@ export function MonthPicker({
         anchorRef={triggerRef}
         rootRef={rootRef}
         onClose={close}
+        onEscape={closeAndReturnFocus}
         minWidth={240}
         className={calPopCls}
         role="dialog"

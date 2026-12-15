@@ -64,7 +64,9 @@ async function checkNoOverflow(page: any, label: string) {
 
 async function choose(page: any, testId: string, option: string | RegExp) {
   await page.getByTestId(testId).click();
-  await page.getByRole("option", { name: option }).click();
+  await page
+    .getByRole("option", { name: option, exact: typeof option === "string" })
+    .click();
 }
 
 async function waitForCashflowResponse(
@@ -153,6 +155,42 @@ async function waitForDialogClose(page: any, label: string) {
   }
 }
 
+async function assertEscapeReturnsPickerFocus(
+  page: any,
+  trigger: any,
+  dialogName: string,
+  parentDialog: any,
+) {
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const pickerDialog = page.getByRole("dialog", { name: dialogName });
+  await pickerDialog.waitFor();
+  await pickerDialog.locator("button").first().focus();
+  await page.keyboard.press("Escape");
+  await pickerDialog.waitFor({ state: "hidden" });
+  const triggerHandle = await trigger.elementHandle();
+  await page.waitForFunction(
+    (element: HTMLElement) => document.activeElement === element,
+    triggerHandle,
+    { timeout: 1500 },
+  ).catch(() => undefined);
+  const focusState = await trigger.evaluate((element: HTMLElement) => ({
+    focused: document.activeElement === element,
+    activeTag: document.activeElement?.tagName,
+    activeLabel: document.activeElement?.getAttribute("aria-label"),
+    activeTestId: document.activeElement?.getAttribute("data-testid"),
+    activeText: document.activeElement?.textContent?.trim().slice(0, 80),
+  }));
+  check(
+    focusState.focused,
+    `Escape did not return focus to the ${dialogName} trigger: ${JSON.stringify(focusState)}`,
+  );
+  check(
+    await parentDialog.isVisible(),
+    `Escape closed the parent dialog while dismissing ${dialogName}.`,
+  );
+}
+
 async function openTestPage(page: any, route: string, heading: string) {
   await page.goto(`${baseUrl}${route}`);
   await page.getByRole("heading", { name: heading, exact: true }).waitFor();
@@ -173,6 +211,24 @@ async function testTaskFormPreservesCheckboxes(page: any) {
   const taskDialog = page
     .getByRole("dialog")
     .filter({ has: page.getByTestId("button-submit-task") });
+  await assertEscapeReturnsPickerFocus(
+    page,
+    taskDialog
+      .getByText("Data planejada", { exact: true })
+      .locator("..")
+      .locator('button[aria-haspopup="dialog"]'),
+    "Selecionar data",
+    taskDialog,
+  );
+  await assertEscapeReturnsPickerFocus(
+    page,
+    taskDialog
+      .getByText("Horário planejado", { exact: true })
+      .locator("..")
+      .locator('button[aria-haspopup="dialog"]'),
+    "Selecionar horário",
+    taskDialog,
+  );
   const validatedTaskTitle = "Tarefa E2E com caixas preservadas";
   await taskDialog.getByTestId("input-task-title").fill(validatedTaskTitle);
   const inboxCheckbox = taskDialog.getByRole("checkbox", {
@@ -390,7 +446,7 @@ try {
   check(obligationTestId, "The obligation row has no stable test identifier.");
   const obligationId = obligationTestId.replace("row-obligation-", "");
   await desktop.getByTestId(`button-settle-${obligationId}`).click();
-  await choose(desktop, "select-settle-account", "Conta E2E");
+  await choose(desktop, "select-settle-account", "Conta E2E · BRL");
   await desktop.getByTestId("button-submit-finance").click();
   await waitForDialogClose(desktop, "Settlement");
   await obligationRow.getByText("Quitada").waitFor();
@@ -430,7 +486,7 @@ try {
   check(incomeTestId, "The income obligation has no stable test identifier.");
   const incomeId = incomeTestId.replace("row-obligation-", "");
   await desktop.getByTestId(`button-settle-${incomeId}`).click();
-  await choose(desktop, "select-settle-account", "Conta E2E secundária");
+  await choose(desktop, "select-settle-account", "Conta E2E secundária · BRL");
   await desktop.getByTestId("button-submit-finance").click();
   await waitForDialogClose(desktop, "Income settlement");
 
@@ -818,7 +874,18 @@ try {
     `Keyboard navigation did not reach all 12 distinct months: ${reachableMonths.join(", ")}`,
   );
   await desktop.keyboard.press("Escape");
-  await monthTrigger.focus();
+  await monthDialog.waitFor({ state: "hidden" });
+  await desktop.waitForFunction(
+    () => document.activeElement?.getAttribute("data-testid") === "input-project-target",
+  );
+  check(
+    await desktop.evaluate(() => document.activeElement?.getAttribute("data-testid")) === "input-project-target",
+    "Escape did not return focus to the month trigger inside the project dialog.",
+  );
+  check(
+    await createProjectDialog.isVisible(),
+    "Escape closed the project dialog while dismissing the month picker.",
+  );
   await desktop.keyboard.press("Enter");
   await monthDialog.waitFor();
   await desktop.waitForFunction(
@@ -991,7 +1058,7 @@ try {
 
   await openTestPage(ipad, "/financeiro", "Financeiro");
   await ipad.getByTestId("tab-finance-imports").click();
-  await choose(ipad, "select-import-account", "Conta E2E");
+  await choose(ipad, "select-import-account", "Conta E2E · BRL");
   await ipad.getByLabel("Nome do arquivo").fill("extrato-ipad-e2e.csv");
   await ipad.getByTestId("input-finance-import-text").fill(
     "data;descricao;valor\n14/12/2026;Movimento iPad E2E;-12,34",

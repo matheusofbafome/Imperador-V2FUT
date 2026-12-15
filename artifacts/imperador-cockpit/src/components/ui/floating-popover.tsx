@@ -15,6 +15,7 @@ export function FloatingPopover({
   anchorRef,
   rootRef,
   onClose,
+  onEscape,
   matchWidth = false,
   minWidth,
   className,
@@ -28,6 +29,7 @@ export function FloatingPopover({
   anchorRef: RefObject<HTMLElement | null>;
   rootRef: RefObject<HTMLElement | null>;
   onClose: () => void;
+  onEscape?: () => void;
   matchWidth?: boolean;
   minWidth?: number;
   className?: string;
@@ -116,7 +118,7 @@ export function FloatingPopover({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onClose();
+        (onEscape ?? onClose)();
       }
     };
     window.addEventListener('pointerdown', onPointerDown, true);
@@ -125,7 +127,7 @@ export function FloatingPopover({
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open, onClose, rootRef]);
+  }, [open, onClose, onEscape, rootRef]);
 
   if (!open || typeof document === 'undefined') return null;
 
