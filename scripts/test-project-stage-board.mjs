@@ -101,6 +101,8 @@ async function createFixture(page, label) {
     [1, "keyboard-kanban", "in_progress"],
     [2, "keyboard-list", "waiting"],
     [3, "selector", "open"],
+    [4, "drag-cancel", "waiting"],
+    [5, "escape-cancel", "in_progress"],
   ]) {
     const plannedDate = `2027-02-${String(firstPlannedDay + index).padStart(2, "0")}`;
     const taskId = await sendCommand(page, {
@@ -245,6 +247,15 @@ try {
         stageId: task.stageId,
       };
     };
+    const verifyUnchanged = async (taskId, before, reason) => {
+      const current = await snapshotFor(taskId);
+      assert.deepEqual(
+        current,
+        before,
+        `${reason} must preserve the task's stage, status, dates, and version.`,
+      );
+      await waitInStage(taskId, fixture.stageOne);
+    };
     const verifyOnlyStageChanged = async (taskFixture) => {
       const current = await snapshotFor(taskFixture.id);
       assert.equal(current.stageId, fixture.stageTwo);
@@ -268,11 +279,11 @@ try {
     };
 
     if (runAllMoves) {
+      await page.getByTestId("view-kanban").click();
       const dragTask = fixture.tasks.find((task) => task.method === "drag");
       const dragHandle = page.getByRole("button", {
         name: `Arrastar Tarefa drag ${name}. Use espaço para levantar, setas para mover entre etapas, espaço para soltar.`,
       });
-      await page.getByTestId("view-kanban").click();
       const handleBox = await dragHandle.boundingBox();
       const targetBox = await page
         .getByTestId(`stage-column-${fixture.stageTwo}`)
@@ -336,6 +347,49 @@ try {
       await page.keyboard.press("Space");
       await waitInStage(listKeyboardTask.id, fixture.stageTwo);
       await verifyOnlyStageChanged(listKeyboardTask);
+
+      const outsideTask = fixture.tasks.find((task) => task.method === "drag-cancel");
+      const outsideBefore = await snapshotFor(outsideTask.id);
+      const outsideHandle = page.getByRole("button", {
+        name: `Arrastar Tarefa drag-cancel ${name}. Use espaço para levantar, setas para mover entre etapas, espaço para soltar.`,
+      });
+      const outsideHandleBox = await outsideHandle.boundingBox();
+      assert.ok(outsideHandleBox, "The task to cancel must be visible.");
+      await page.mouse.move(
+        outsideHandleBox.x + outsideHandleBox.width / 2,
+        outsideHandleBox.y + outsideHandleBox.height / 2,
+      );
+      await page.mouse.down();
+      await page.mouse.move(2, 2, { steps: 8 });
+      await page.mouse.up();
+      await page
+        .locator(`[data-testid="stage-task-${outsideTask.id}"][data-dragging="false"]`)
+        .waitFor();
+      await verifyUnchanged(outsideTask.id, outsideBefore, "Dropping outside the board");
+
+      await page.getByTestId("view-kanban").click();
+      const escapeTask = fixture.tasks.find((task) => task.method === "escape-cancel");
+      const escapeBefore = await snapshotFor(escapeTask.id);
+      const escapeHandle = page.getByRole("button", {
+        name: `Arrastar Tarefa escape-cancel ${name}. Use espaço para levantar, setas para mover entre etapas, espaço para soltar.`,
+      });
+      await escapeHandle.focus();
+      await page.keyboard.press("Space");
+      await page.locator('[data-dragging="true"]').waitFor();
+      await page.waitForTimeout(50);
+      await page.keyboard.press("ArrowRight");
+      await page.waitForFunction(
+        (stageId) =>
+          [...document.querySelectorAll("[aria-live]")].some((element) =>
+            element.textContent?.includes(`moved over droppable area ${stageId}`),
+          ),
+        fixture.stageTwo,
+      );
+      await page.keyboard.press("Escape");
+      await page
+        .locator(`[data-testid="stage-task-${escapeTask.id}"][data-dragging="false"]`)
+        .waitFor();
+      await verifyUnchanged(escapeTask.id, escapeBefore, "Cancelling with Escape");
     }
 
     const selectorTask = fixture.tasks.find((task) => task.method === "selector");
