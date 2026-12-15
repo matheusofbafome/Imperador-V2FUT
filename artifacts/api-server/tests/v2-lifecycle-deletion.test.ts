@@ -941,6 +941,7 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
       assert.ok(
         trashBefore.items.some((item) => item.table === "tasks" && item.id === secondTask.receipt.entityId),
       );
+      const eventsBefore = await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100);
 
       // hardDeleteRow removes dependent tasks before it deletes their project.
       // Fail at the project delete so the individual purge transaction restores them.
@@ -973,6 +974,21 @@ describe("v2.5.1 — Arquivamento, exclusão em cascata e purga na Lixeira", () 
             expectedVersion: trashedProject.version,
           }),
         /simulated individual project purge failure/,
+      );
+
+      const eventsAfter = await f.store.getEvents(f.store.owner.id, "pessoal", 0, 100);
+      assert.deepEqual(
+        eventsAfter.items.map((event) => event.id),
+        eventsBefore.items.map((event) => event.id),
+        "failed individual purge must not add a completed purge event",
+      );
+      assert.ok(
+        !eventsAfter.items.some(
+          (event) =>
+            event.type === "portability.purged" &&
+            event.entityId === project.receipt.entityId,
+        ),
+        "failed individual purge must not appear as completed in history",
       );
 
       const trashAfter = await f.read<TrashPage>({ view: "portabilityTrash" });
