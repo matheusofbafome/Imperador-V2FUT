@@ -196,6 +196,24 @@ async function openTestPage(page: any, route: string, heading: string) {
   await page.getByRole("heading", { name: heading, exact: true }).waitFor();
 }
 
+async function readStudySession(page: any, sessionId: string) {
+  return page.evaluate(async (id: string) => {
+    const response = await fetch(
+      `/api/v1/study/sessions/${encodeURIComponent(id)}?scope=pessoal`,
+    );
+    if (!response.ok)
+      throw new Error(`Could not read study session (${response.status}).`);
+    return response.json();
+  }, sessionId);
+}
+
+function clockSeconds(value: string) {
+  return value
+    .split(":")
+    .map(Number)
+    .reduce((total, part) => total * 60 + part, 0);
+}
+
 let baseUrl = "";
 const pageErrors: string[] = [];
 const taskValidationOnlyDone = Symbol("task-validation-only-done");
@@ -643,10 +661,63 @@ try {
   await choose(desktop, "select-focus-subject", "Matéria E2E");
   await choose(desktop, "select-focus-study-topic", /Atividade E2E/);
   await desktop.getByTestId("button-start-study").click();
-  await desktop.waitForTimeout(1100);
+  await desktop.waitForTimeout(2200);
+  const liveStudy = await desktop.evaluate(async () => {
+    const response = await fetch("/api/v1/focus/active?scope=pessoal");
+    if (!response.ok) throw new Error("Could not read active focus state.");
+    const active = await response.json();
+    if (!active.study?.id) throw new Error("Study timer was not active.");
+    return active.study;
+  });
+  const clockBeforeReload = clockSeconds(
+    await desktop.getByTestId("text-study-clock").innerText(),
+  );
+  await desktop.reload();
+  await desktop.getByRole("heading", { name: "Foco e Lazer", exact: true }).waitFor();
+  await desktop.getByTestId("button-study-pause-resume").waitFor();
+  const restoredStudy = await readStudySession(desktop, liveStudy.id);
+  assert.equal(restoredStudy.status, "active", "Reload lost the active study session.");
+  const clockAfterReload = clockSeconds(
+    await desktop.getByTestId("text-study-clock").innerText(),
+  );
+  assert.ok(
+    clockAfterReload >= clockBeforeReload,
+    `Study time went backwards after reload (${clockBeforeReload} -> ${clockAfterReload}).`,
+  );
+
+  await desktop.context().setOffline(true);
+  await desktop.waitForTimeout(1800);
+  const activeRefresh = desktop.waitForResponse(
+    (response: any) =>
+      response.url().includes("/api/v1/focus/active?scope=pessoal") &&
+      response.ok(),
+    { timeout: 8000 },
+  );
+  await desktop.context().setOffline(false);
+  await activeRefresh;
+  const clockAfterReconnect = clockSeconds(
+    await desktop.getByTestId("text-study-clock").innerText(),
+  );
+  assert.ok(
+    clockAfterReconnect >= clockAfterReload,
+    "Study time disappeared after reconnecting.",
+  );
   await desktop.getByTestId("button-study-pause-resume").click();
+  await desktop.getByRole("button", { name: "Retomar" }).waitFor();
+  const pausedStudy = await readStudySession(desktop, liveStudy.id);
+  assert.equal(pausedStudy.status, "paused", "The session did not pause after reconnect.");
   await desktop.getByTestId("button-study-pause-resume").click();
-  await desktop.waitForTimeout(1100);
+  const studyToggle = desktop.getByTestId("button-study-pause-resume");
+  await studyToggle.waitFor();
+  assert.match(await studyToggle.innerText(), /Pausar/);
+  await desktop.waitForTimeout(1600);
+  const clockAfterResume = clockSeconds(
+    await desktop.getByTestId("text-study-clock").innerText(),
+  );
+  assert.ok(
+    clockAfterResume > clockAfterReconnect,
+    "Study time did not resume after the network interruption.",
+  );
   await desktop.getByTestId("button-study-finish").click();
   const focusResultDialog = desktop.getByRole("dialog");
   const focusResultSelect = focusResultDialog.locator('button[aria-haspopup="listbox"]').first();
@@ -657,6 +728,21 @@ try {
   await desktop.getByRole("option", { name: "Somente encerrar o tempo" }).click();
   await desktop.getByTestId("button-save-study-result").click();
   await waitForDialogClose(desktop, "Study timer result");
+  const finishedStudy = await readStudySession(desktop, liveStudy.id);
+  assert.equal(finishedStudy.status, "completed");
+  assert.equal(
+    finishedStudy.effectiveSeconds,
+    finishedStudy.measuredSeconds + finishedStudy.confirmedSeconds,
+    "Study time was counted more than once or disappeared.",
+  );
+  const wallSeconds = Math.floor(
+    (Date.parse(finishedStudy.finishedAt) - Date.parse(finishedStudy.startedAt)) /
+      1000,
+  );
+  assert.ok(
+    finishedStudy.effectiveSeconds <= wallSeconds + 1,
+    `Study time exceeded the elapsed session (${finishedStudy.effectiveSeconds}s vs ${wallSeconds}s).`,
+  );
   try {
     await desktop.getByTestId("button-activity-task").waitFor({ timeout: 5000 });
   } catch (error) {
