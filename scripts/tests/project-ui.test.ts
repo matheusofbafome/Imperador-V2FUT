@@ -10,7 +10,16 @@ import {
   generalRows,
   generalCounts,
 } from "../../artifacts/imperador-cockpit/src/lib/general-view";
+import { kanbanVisibleTasks } from "../../artifacts/imperador-cockpit/src/lib/tasks";
 import {
+  fmtCount,
+  fmtCurrency,
+  fmtMonth,
+  fmtMonthShort,
+  fmtNumber,
+} from "../../artifacts/imperador-cockpit/src/lib/v1-api";
+import {
+  projectProgressLabel,
   projectProgressFromTasks,
   stageExecutionStats,
   taskMatchesDateFilters,
@@ -152,6 +161,37 @@ it("project progress keeps the current formula and excludes cancelled and archiv
   ];
   const result = projectProgressFromTasks(tasks, [{ status: "achieved" }, { status: "pending" }]);
   assert.deepEqual(result, { tasks: 2, done: 1, pct: 50, milestones: 2, milestonesDone: 1 });
+});
+
+it("projects without eligible tasks show an empty state instead of zero percent", () => {
+  assert.equal(projectProgressLabel({ tasks: 0, pct: 0 }), "Sem tarefas definidas");
+  assert.equal(projectProgressLabel({ tasks: 4, pct: 75 }), "75%");
+});
+
+it("Kanban counts only the active tasks its four columns can render", () => {
+  const tasks = [
+    dateTask({ id: "inbox", status: "inbox" }),
+    dateTask({ id: "open", status: "open" }),
+    dateTask({ id: "progress", status: "in_progress" }),
+    dateTask({ id: "waiting", status: "waiting" }),
+    dateTask({ id: "completed", status: "completed" }),
+    dateTask({ id: "cancelled", status: "cancelled" }),
+    dateTask({ id: "archived", status: "open", archivedAt: "2026-12-15" }),
+  ];
+  assert.deepEqual(
+    kanbanVisibleTasks(tasks).map((item) => item.id),
+    ["inbox", "open", "progress", "waiting"],
+  );
+});
+
+it("formats Portuguese counts, months, numbers, and currencies consistently", () => {
+  assert.equal(fmtCount(1, "ponto de atenção", "pontos de atenção"), "1 ponto de atenção");
+  assert.equal(fmtCount(2, "ponto de atenção", "pontos de atenção"), "2 pontos de atenção");
+  assert.equal(fmtMonth("2026-12"), "dezembro de 2026");
+  assert.equal(fmtMonth("2026-13"), "Mês indisponível");
+  assert.equal(fmtMonthShort("2026-12"), "dez/2026");
+  assert.equal(fmtNumber(1234), "1.234");
+  assert.match(fmtCurrency(0, "USD"), /^US\$\s?0,00$/);
 });
 
 it("an empty stage is never reported as complete and stage counts exclude ineligible tasks", () => {

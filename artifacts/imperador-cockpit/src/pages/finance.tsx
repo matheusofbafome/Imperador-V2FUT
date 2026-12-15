@@ -49,7 +49,15 @@ import type {
   FinanceOverview,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
-import { fmtDate, isoDate, itemsOf, messageOf, request } from "@/lib/v1-api";
+import {
+  fmtCount,
+  fmtDate,
+  fmtMonth,
+  isoDate,
+  itemsOf,
+  messageOf,
+  request,
+} from "@/lib/v1-api";
 import {
   financeCurrencies,
   financeMoneyInput,
@@ -185,6 +193,7 @@ function FinanceInner() {
   }, [referenced.data?.obligation.id]);
 
   const accounts = (book.data?.accounts ?? []).filter((a) => !a.archivedAt);
+  const currencyAccounts = accounts.filter((account) => account.currency === currency);
   const categories = (book.data?.categories ?? []).filter((c) => !c.archivedAt);
   const archivedAccounts = (book.data?.accounts ?? []).filter(
     (a) => a.archivedAt,
@@ -424,7 +433,7 @@ function FinanceInner() {
         title="Financeiro"
         sub={
           ov.data
-            ? `Vencimentos e movimentações de ${ov.data.month} · ${cur} · sem conversão entre moedas`
+            ? `Vencimentos e movimentações de ${fmtMonth(ov.data.month)} · ${cur} · sem conversão entre moedas`
             : "Lendo livro-caixa..."
         }
       >
@@ -493,13 +502,15 @@ function FinanceInner() {
           icon={<Wallet className="h-3.5 w-3.5" />}
           label={`Saldo em ${cur}`}
           value={
-            ov.isLoading || ov.isError
+            ov.isLoading || ov.isError || book.isLoading || book.isError
               ? "··"
-              : fmtMoney(t?.balanceCents ?? 0, cur)
+              : currencyAccounts.length === 0
+                ? "Sem contas"
+                : fmtMoney(t?.balanceCents ?? 0, cur)
           }
           detail={
             book.isSuccess
-              ? `${accounts.filter((account) => account.currency === cur).length} contas ativas nesta moeda`
+              ? fmtCount(currencyAccounts.length, "conta ativa nesta moeda", "contas ativas nesta moeda")
               : "Contas indisponíveis"
           }
           testid="stat-balance"
@@ -513,7 +524,7 @@ function FinanceInner() {
               ? "··"
               : fmtMoney(t?.payableCents ?? 0, cur)
           }
-          detail={`${t?.overdueCount ?? 0} vencidas`}
+          detail={fmtCount(t?.overdueCount ?? 0, "obrigação vencida", "obrigações vencidas")}
           testid="stat-payable"
         />
         <Stat

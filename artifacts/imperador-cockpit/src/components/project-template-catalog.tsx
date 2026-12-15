@@ -11,7 +11,7 @@ import type {
   ProjectTemplate,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
-import { isoDate, messageOf, postJson, request } from "@/lib/v1-api";
+import { fmtCount, isoDate, messageOf, postJson, request } from "@/lib/v1-api";
 import {
   Checkbox,
   DarkSelect,
@@ -302,9 +302,9 @@ export function ProjectTemplateCatalog({
                     {template.description || "Sem descrição."}
                   </p>
                   <p className="font-mono text-label tabular-nums text-muted-foreground">
-                    {template.content.stages.length} etapas ·{" "}
-                    {template.content.milestones.length} marcos ·{" "}
-                    {template.content.tasks.length} tarefas
+                    {fmtCount(template.content.stages.length, "etapa", "etapas")} ·{" "}
+                    {fmtCount(template.content.milestones.length, "marco", "marcos")} ·{" "}
+                    {fmtCount(template.content.tasks.length, "tarefa", "tarefas")}
                   </p>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {template.criticalPath.status === "available"
@@ -463,10 +463,10 @@ export function ProjectTemplateCatalog({
                 </h3>
               </div>
               <p className="font-mono text-xs tabular-nums text-muted-foreground">
-                {prepared.draft.stages.length} etapas ·{" "}
-                {prepared.draft.milestones.length} marcos ·{" "}
-                {prepared.draft.tasks.length} tarefas ·{" "}
-                {prepared.preview.counts.checklist} itens de checklist ·{" "}
+                {fmtCount(prepared.draft.stages.length, "etapa", "etapas")} ·{" "}
+                {fmtCount(prepared.draft.milestones.length, "marco", "marcos")} ·{" "}
+                {fmtCount(prepared.draft.tasks.length, "tarefa", "tarefas")} ·{" "}
+                {fmtCount(prepared.preview.counts.checklist, "item de checklist", "itens de checklist")} ·{" "}
                 {prepared.draft.followups.length} acompanhamentos.
               </p>
               {(prepared.draft.stages.length > 0 ||

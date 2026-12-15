@@ -173,7 +173,6 @@ export default function ActivityPageView() {
               ))}
             </div>
 
-            <ToneBadge tone="neutral">REV {q.data?.revision ?? '—'}</ToneBadge>
           </div>
 
           {q.isLoading ? (
@@ -212,10 +211,6 @@ export default function ActivityPageView() {
                         </div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                           <span className="font-mono text-label">{describe(i.type)}</span>
-                          <span>·</span>
-                          <span className="font-mono text-label tabular-nums">
-                            rev {i.revision}
-                          </span>
                         </div>
                       </div>
                     </div>

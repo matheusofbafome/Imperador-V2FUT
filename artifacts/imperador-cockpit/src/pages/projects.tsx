@@ -44,8 +44,15 @@ import type {
 import { useV1 } from '@/lib/v1-context';
 import { ProjectTemplateCatalog } from '@/components/project-template-catalog';
 import { DeletionImpactDialog } from '@/components/deletion-impact-dialog';
-import { completeCmd, projectProgress, reopenCmd, sortQueue, stageExecutionStats } from '@/lib/tasks';
-import { fmtDate, fmtDateTime } from '@/lib/v1-api';
+import {
+  completeCmd,
+  projectProgress,
+  projectProgressLabel,
+  reopenCmd,
+  sortQueue,
+  stageExecutionStats,
+} from '@/lib/tasks';
+import { fmtCount, fmtDate, fmtDateTime, fmtMonth } from '@/lib/v1-api';
 import {
   DarkSelect,
   DatePicker,
@@ -116,10 +123,7 @@ const priorities: TaskPriority[] = ['urgent', 'high', 'normal', 'low', 'none'];
 function formatTarget(p: Project) {
   if (p.targetPrecision === 'none' || !p.targetValue) return null;
   if (p.targetPrecision === 'day') return fmtDate(p.targetValue);
-  if (p.targetPrecision === 'month') {
-    const [y, m] = p.targetValue.split('-');
-    return `${m}/${y}`;
-  }
+  if (p.targetPrecision === 'month') return fmtMonth(p.targetValue);
   return p.targetValue;
 }
 
@@ -198,15 +202,18 @@ export default function Projects() {
 
   const summary = useMemo(() => {
     const active = allProjects.filter((p) => !p.archivedAt && p.lifecycle !== 'completed');
-    const avgPct = active.length
-      ? Math.round(active.reduce((acc, p) => acc + projectProgress(state, p).pct, 0) / active.length)
-      : 0;
+    const activeProgress = active
+      .map((project) => projectProgress(state, project))
+      .filter((progress) => progress.tasks > 0);
+    const avgPct = activeProgress.length
+      ? Math.round(activeProgress.reduce((acc, progress) => acc + progress.pct, 0) / activeProgress.length)
+      : null;
     const msDone = (state?.milestones ?? []).filter((m) => m.status === 'achieved').length;
     const msTotal = (state?.milestones ?? []).length;
     const openTasks = (state?.tasks ?? []).filter(
       (t) => !!t.projectId && !t.archivedAt && t.status !== 'completed' && t.status !== 'cancelled',
     ).length;
-    return { avgPct, msDone, msTotal, openTasks };
+    return { avgPct, activeWithTasks: activeProgress.length, msDone, msTotal, openTasks };
   }, [allProjects, state]);
 
   const create = async () => {
@@ -277,10 +284,17 @@ export default function Projects() {
       </PageHead>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumo da execução">
-        <Stat tone="mint" icon={<FolderKanban className="h-3.5 w-3.5" />} label="Projetos em curso" value={activeCount} detail={`${completedCount} concluídos`} testid="stat-projects-active" />
+        <Stat tone="mint" icon={<FolderKanban className="h-3.5 w-3.5" />} label="Projetos em curso" value={activeCount} detail={fmtCount(completedCount, 'projeto concluído', 'projetos concluídos')} testid="stat-projects-active" />
         <Stat tone="sky" icon={<ListChecks className="h-3.5 w-3.5" />} label="Tarefas em projetos" value={summary.openTasks} detail="abertas neste âmbito" testid="stat-projects-tasks" />
         <Stat tone="gold" icon={<Flag className="h-3.5 w-3.5" />} label="Marcos atingidos" value={`${summary.msDone}/${summary.msTotal}`} detail="metas verificáveis" testid="stat-projects-milestones" />
-        <Stat tone="violet" icon={<Target className="h-3.5 w-3.5" />} label="Progresso médio" value={`${summary.avgPct}%`} detail="projetos ativos" testid="stat-projects-avg" />
+        <Stat
+          tone="violet"
+          icon={<Target className="h-3.5 w-3.5" />}
+          label="Progresso médio"
+          value={summary.avgPct == null ? 'Sem tarefas definidas' : `${summary.avgPct}%`}
+          detail={fmtCount(summary.activeWithTasks, 'projeto ativo com tarefas', 'projetos ativos com tarefas')}
+          testid="stat-projects-avg"
+        />
       </section>
 
       <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="Diretório de projetos">
@@ -492,7 +506,7 @@ export default function Projects() {
                           </ToneBadge>
                         )}
                         {stageCount > 0 && (
-                          <ToneBadge tone="neutral">{stageCount} etapas</ToneBadge>
+                          <ToneBadge tone="neutral">{fmtCount(stageCount, 'etapa', 'etapas')}</ToneBadge>
                         )}
                         {p.criteria && (
                           <ToneBadge tone="mint">Critério definido</ToneBadge>
@@ -502,23 +516,29 @@ export default function Projects() {
                   </div>
 
                   <div className="space-y-2 pt-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="font-mono text-base font-semibold tabular-nums text-foreground">
-                        {pr.pct}%
-                      </span>
-                      <span className="font-mono text-label tabular-nums text-muted-foreground">
-                        {pr.done}/{pr.tasks} tarefas · {pr.milestonesDone}/{pr.milestones} marcos
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={cn(
-                          'h-full rounded-full transition-all',
-                          toneBarClasses[tone] ?? toneBarClasses.neutral,
-                        )}
-                        style={{ width: `${pr.pct}%` }}
-                      />
-                    </div>
+                    {pr.tasks === 0 ? (
+                      <p className="text-xs font-medium text-muted-foreground">Sem tarefas definidas</p>
+                    ) : (
+                      <>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="font-mono text-base font-semibold tabular-nums text-foreground">
+                            {projectProgressLabel(pr)}
+                          </span>
+                          <span className="font-mono text-label tabular-nums text-muted-foreground">
+                            {pr.done}/{pr.tasks} {pr.tasks === 1 ? 'tarefa' : 'tarefas'} · {pr.milestonesDone}/{pr.milestones} {pr.milestones === 1 ? 'marco' : 'marcos'}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all',
+                              toneBarClasses[tone] ?? toneBarClasses.neutral,
+                            )}
+                            style={{ width: `${pr.pct}%` }}
+                          />
+                        </div>
+                      </>
+                    )}
                   </div>
                 </Button>
               );
@@ -930,17 +950,25 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                 <>
                   <Card>
                     <CardContent className="space-y-3 p-4">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="font-mono text-2xl font-semibold tabular-nums text-foreground" data-testid="text-project-progress">
-                          {pr.pct}%
-                        </span>
-                        <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                          {pr.done}/{pr.tasks} tarefas · {pr.milestonesDone}/{pr.milestones} marcos
-                        </span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full bg-chart-2 transition-all" style={{ width: `${pr.pct}%` }} />
-                      </div>
+                      {pr.tasks === 0 ? (
+                        <p className="text-sm font-medium text-muted-foreground" data-testid="text-project-progress">
+                          Sem tarefas definidas
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground" data-testid="text-project-progress">
+                              {projectProgressLabel(pr)}
+                            </span>
+                            <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                              {pr.done}/{pr.tasks} {pr.tasks === 1 ? 'tarefa' : 'tarefas'} · {pr.milestonesDone}/{pr.milestones} {pr.milestones === 1 ? 'marco' : 'marcos'}
+                            </span>
+                          </div>
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-chart-2 transition-all" style={{ width: `${pr.pct}%` }} />
+                          </div>
+                        </>
+                      )}
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
                         <div className="min-w-0">
                           <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
@@ -1170,7 +1198,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                         Etapas do projeto
                       </CardTitle>
                       <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                        {stages.length} etapas
+                        {fmtCount(stages.length, 'etapa', 'etapas')}
                       </span>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -1210,11 +1238,15 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                                   return (
                                     <>
                                       <div className="font-mono text-label tabular-nums text-muted-foreground" data-testid={`stage-progress-${s.id}`}>
-                                        {st.total === 0 ? 'Etapa sem tarefas · não é concluída automaticamente' : `${st.done}/${st.total} concluídas · ${st.open} pendentes${blocked ? ` · ${blocked} bloqueada(s)` : ''}`}
+                                        {st.total === 0
+                                          ? 'Etapa sem tarefas · não é concluída automaticamente'
+                                          : `${st.done}/${st.total} ${st.total === 1 ? 'tarefa concluída' : 'tarefas concluídas'} · ${fmtCount(st.open, 'tarefa pendente', 'tarefas pendentes')}${blocked ? ` · ${fmtCount(blocked, 'tarefa bloqueada', 'tarefas bloqueadas')}` : ''}`}
                                       </div>
-                                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`Progresso da etapa ${s.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct}>
-                                        <div className="h-full rounded-full bg-chart-4 transition-all" style={{ width: `${st.pct}%` }} />
-                                      </div>
+                                      {st.total > 0 && (
+                                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`Progresso da etapa ${s.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={st.pct}>
+                                          <div className="h-full rounded-full bg-chart-4 transition-all" style={{ width: `${st.pct}%` }} />
+                                        </div>
+                                      )}
                                     </>
                                   );
                                 })()}
@@ -1392,7 +1424,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       Tarefas do projeto
                     </CardTitle>
                     <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                      {pr.done}/{tasks.length} concluídas
+                      {pr.done}/{pr.tasks} {pr.tasks === 1 ? 'tarefa concluída' : 'tarefas concluídas'}
                     </span>
                   </CardHeader>
                   <CardContent className="space-y-4">

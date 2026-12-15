@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from "@workspace/imperador-design-system/comp
 import { Button } from "@workspace/imperador-design-system/components/ui/button";
 import type { Command, CommandResult, Task } from "@imperador/contracts";
 import { useV1 } from "@/lib/v1-context";
-import { postJson } from "@/lib/v1-api";
+import { fmtCount, postJson } from "@/lib/v1-api";
 import { Modal, Skeleton } from "./kit";
 
 type Batch = Extract<Command, { type: "task.batch" }>;
@@ -106,7 +106,7 @@ export function TaskBatchReview({
         },
       );
       await client.invalidateQueries({ queryKey: ["v1"] });
-      toast(`Lote salvo em ${preview.changes.length} tarefas.`);
+      toast(`Lote salvo em ${fmtCount(preview.changes.length, "tarefa", "tarefas")}.`);
       onApplied();
     } catch (e) {
       setError(

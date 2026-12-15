@@ -54,12 +54,14 @@ import { TaskBatchReview } from '@/components/task-batch-review';
 import { KanbanDropColumn, KanbanGrip, TaskKanbanDnd } from '@/components/task-kanban-dnd';
 import {
   completeCmd,
+  kanbanStatuses,
+  kanbanVisibleTasks,
   reopenCmd,
   sortQueue,
   taskMatchesDateFilters,
   taskWhen,
 } from '@/lib/tasks';
-import { addDays, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
+import { addDays, fmtCount, fmtDate, fmtDateTime, fmtMinutes, isoDate } from '@/lib/v1-api';
 import {
   Checkbox,
   DarkSelect,
@@ -183,9 +185,6 @@ export default function Tasks() {
     () => commonFiltered.filter((t) => (status === 'archived' ? !!t.archivedAt : !t.archivedAt)),
     [commonFiltered, status],
   );
-  // Kanban nunca mistura tarefas arquivadas, mesmo se a Lista estiver no filtro "Arquivadas".
-  const kanbanBase = useMemo(() => commonFiltered.filter((t) => !t.archivedAt), [commonFiltered]);
-
   const list = useMemo(() => {
     const filtered = base.filter((t) =>
       status === 'archived'
@@ -203,6 +202,16 @@ export default function Tasks() {
     });
   }, [base, status, sortBy]);
 
+  const kanbanTasks = useMemo(() => kanbanVisibleTasks(list), [list]);
+  const kanbanColumns = useMemo(
+    () =>
+      kanbanStatuses.map((columnStatus) => ({
+        status: columnStatus,
+        tasks: sortQueue(kanbanTasks.filter((task) => task.status === columnStatus)),
+      })),
+    [kanbanTasks],
+  );
+
   useEffect(() => {
     setPage(0);
   }, [collection, status, projectFilter, priorityFilter, dueDateFilter, plannedDateFilter, q, sortBy, scope, today]);
@@ -210,7 +219,10 @@ export default function Tasks() {
   const PAGE_SIZE = 25;
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pagedList = list.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
-  const visibleTaskCount = view === 'list' ? list.length : kanbanBase.length;
+  const visibleTaskCount =
+    view === 'list'
+      ? list.length
+      : kanbanColumns.reduce((count, column) => count + column.tasks.length, 0);
   const activeDateFilterCount = [dueDateFilter, plannedDateFilter].filter(
     (filter) => filter.mode === 'overdue' || (filter.mode === 'exact' && !!filter.date),
   ).length;
@@ -867,7 +879,7 @@ export default function Tasks() {
                 )}
               </>
             )
-          ) : kanbanBase.length === 0 ? (
+          ) : kanbanTasks.length === 0 ? (
             <Empty
               icon={<ListTodo className="h-4 w-4" />}
               title="Nenhuma tarefa neste recorte"
@@ -889,10 +901,9 @@ export default function Tasks() {
               Ajuste os filtros para ver tarefas no quadro Kanban.
             </Empty>
           ) : (
-            <TaskKanbanDnd tasks={kanbanBase} onMove={setTaskStatus} disabled={pending}>
+            <TaskKanbanDnd tasks={kanbanTasks} onMove={setTaskStatus} disabled={pending}>
               <div className="flex items-start gap-4 overflow-x-auto pb-2 xl:grid xl:grid-cols-4">
-                {(['inbox', 'open', 'in_progress', 'waiting'] as TaskStatus[]).map((s) => {
-                  const col = sortQueue(kanbanBase.filter((t) => t.status === s));
+                {kanbanColumns.map(({ status: s, tasks: col }) => {
                   return (
                     <KanbanDropColumn status={s} key={s} data-testid={`column-${s}`}>
                       <div className="flex items-center justify-between gap-2 px-1 pb-1">
@@ -987,7 +998,7 @@ export default function Tasks() {
               data-testid="bar-batch-actions"
             >
               <strong className="font-mono text-xs font-semibold tabular-nums text-foreground">
-                {selectedIds.length} selecionada(s)
+                {fmtCount(selectedIds.length, 'tarefa selecionada', 'tarefas selecionadas')}
               </strong>
               <div className="w-[144px]">
                 <DarkSelect
@@ -1636,7 +1647,7 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                           )}
                           {checklist.length > 4 && (
                             <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setDtab('checklist')}>
-                              Ver todos os {checklist.length} itens
+                              Ver todos os {fmtCount(checklist.length, 'item', 'itens')}
                             </Button>
                           )}
                         </section>
@@ -2003,7 +2014,23 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                         <Repeat className="h-4 w-4 shrink-0 text-primary" />
                         <div className="min-w-0 flex-1">
                           <div className="text-sm font-medium text-foreground">
-                            A cada {existingRec.rule.interval} {existingRec.rule.unit === 'day' ? 'dia(s)' : existingRec.rule.unit === 'week' ? 'semana(s)' : existingRec.rule.unit === 'month' ? 'mês(es)' : 'ano(s)'}
+                            A cada {fmtCount(
+                              existingRec.rule.interval,
+                              existingRec.rule.unit === 'day'
+                                ? 'dia'
+                                : existingRec.rule.unit === 'week'
+                                  ? 'semana'
+                                  : existingRec.rule.unit === 'month'
+                                    ? 'mês'
+                                    : 'ano',
+                              existingRec.rule.unit === 'day'
+                                ? 'dias'
+                                : existingRec.rule.unit === 'week'
+                                  ? 'semanas'
+                                  : existingRec.rule.unit === 'month'
+                                    ? 'meses'
+                                    : 'anos',
+                            )}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             Modo: {existingRec.rule.mode === 'calendar' ? 'Por calendário' : 'Após conclusão'} · Estado: {({ active: 'Ativa', paused: 'Pausada', ended: 'Encerrada', completed: 'Concluída', cancelled: 'Cancelada' } as Record<string, string>)[existingRec.status] ?? existingRec.status} · {existingRec.generation} geradas
@@ -2039,10 +2066,10 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
                               value={recUnit}
                               onChange={(v) => setRecUnit(v as TaskRecurrenceUnit)}
                               options={[
-                                { value: 'day', label: 'Dia(s)' },
-                                { value: 'week', label: 'Semana(s)' },
-                                { value: 'month', label: 'Mês(es)' },
-                                { value: 'year', label: 'Ano(s)' },
+                                { value: 'day', label: 'Dia' },
+                                { value: 'week', label: 'Semana' },
+                                { value: 'month', label: 'Mês' },
+                                { value: 'year', label: 'Ano' },
                               ]}
                             />
                           </Field>
@@ -2146,11 +2173,11 @@ function TaskDrawer({ task, onClose }: { task: Task; onClose: () => void }) {
   );
 }
 
-const followupUnitLabel: Record<FollowupUnit, string> = {
-  hours: 'hora(s)',
-  days: 'dia(s)',
-  weeks: 'semana(s)',
-  months: 'mês(es)',
+const followupUnitLabel: Record<FollowupUnit, [string, string]> = {
+  hours: ['hora', 'horas'],
+  days: ['dia', 'dias'],
+  weeks: ['semana', 'semanas'],
+  months: ['mês', 'meses'],
 };
 const followupModeLabel: Record<FollowupMode, string> = {
   after_contact: 'Após último contato',
@@ -2356,7 +2383,10 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
                     <span className="font-mono tabular-nums">
                       {fmtDate(x.nextCheckDate)}{x.nextCheckTime ? ` ${x.nextCheckTime}` : ''}
                     </span>{' '}
-                    · a cada {x.intervalValue ?? x.intervalDays} {followupUnitLabel[x.intervalUnit ?? 'days']}
+                    · a cada {fmtCount(
+                      x.intervalValue ?? x.intervalDays,
+                      ...followupUnitLabel[x.intervalUnit ?? 'days'],
+                    )}
                     {x.responsible ? ` · resp.: ${x.responsible}` : ''}
                     {x.contact ? ` (${x.contact})` : ''}
                     {x.nextStep ? ` · próximo: ${x.nextStep}` : ''}
@@ -2458,10 +2488,10 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
               value={f.intervalUnit}
               onChange={(v) => setF({ ...f, intervalUnit: v as FollowupUnit })}
               options={[
-                { value: 'hours', label: 'Hora(s)' },
-                { value: 'days', label: 'Dia(s)' },
-                { value: 'weeks', label: 'Semana(s)' },
-                { value: 'months', label: 'Mês(es)' },
+                { value: 'hours', label: 'Hora' },
+                { value: 'days', label: 'Dia' },
+                { value: 'weeks', label: 'Semana' },
+                { value: 'months', label: 'Mês' },
               ]}
             />
           </Field>
@@ -2703,10 +2733,10 @@ function FollowupDrawer({ followup, onClose }: { followup: Followup; onClose: ()
                         value={intervalUnit}
                         onChange={(v) => setIntervalUnit(v as FollowupUnit)}
                         options={[
-                          { value: 'hours', label: 'Hora(s)' },
-                          { value: 'days', label: 'Dia(s)' },
-                          { value: 'weeks', label: 'Semana(s)' },
-                          { value: 'months', label: 'Mês(es)' },
+                          { value: 'hours', label: 'Hora' },
+                          { value: 'days', label: 'Dia' },
+                          { value: 'weeks', label: 'Semana' },
+                          { value: 'months', label: 'Mês' },
                         ]}
                       />
                     </Field>

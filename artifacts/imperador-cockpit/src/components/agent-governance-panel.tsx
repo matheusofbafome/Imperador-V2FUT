@@ -20,7 +20,7 @@ import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type { AgentPermissionProfile, Scope } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
-import { fmtDateTime, patchJson, postCommand, postJson } from "@/lib/v1-api";
+import { fmtCount, fmtDateTime, patchJson, postCommand, postJson } from "@/lib/v1-api";
 import { Checkbox, Empty, ErrorState, Field, Modal, Skeleton, ToneBadge } from "./kit";
 
 interface Credential {
@@ -477,7 +477,7 @@ export function AgentGovernancePanel() {
                             </ToneBadge>
                           </div>
                           <p className="text-xs text-muted-foreground break-words">
-                            Âmbitos: {c.scopes.join(", ")} · {c.grants.length} permissão(ões):{" "}
+                            Âmbitos: {c.scopes.join(", ")} · {fmtCount(c.grants.length, "permissão", "permissões")}:{" "}
                             <span className="font-mono text-label">
                               {c.grants.slice(0, 6).join(", ")}
                               {c.grants.length > 6 ? ` +${c.grants.length - 6}` : ""}

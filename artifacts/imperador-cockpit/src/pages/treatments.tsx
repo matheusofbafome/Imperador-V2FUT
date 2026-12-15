@@ -81,6 +81,7 @@ import {
 } from "@/components/kit";
 import {
   addDays,
+  fmtCount,
   fmtDate,
   fmtDateTime,
   fmtMinutes,
@@ -1275,7 +1276,7 @@ export default function Treatments() {
                       )}
                       {item.blockedBy.length > 0 && (
                         <ToneBadge tone="rose">
-                          {item.blockedBy.length} pré-requisito(s)
+                          {fmtCount(item.blockedBy.length, "pré-requisito", "pré-requisitos")}
                         </ToneBadge>
                       )}
                     </div>
@@ -2046,8 +2047,9 @@ export default function Treatments() {
                       {task.dependencyIds.length > 0 && (
                         <div className="space-y-2.5 border-t border-border pt-4">
                           <div className="font-mono text-label uppercase tracking-overline text-muted-foreground">
-                            Pré-requisitos ({item.blockedBy.length} pendente(s)
-                            de {task.dependencyIds.length})
+                            Pré-requisitos (
+                            {fmtCount(item.blockedBy.length, "pendente", "pendentes")} de{" "}
+                            {fmtCount(task.dependencyIds.length, "pré-requisito", "pré-requisitos")})
                           </div>
                           <div className="grid gap-2">
                             {task.dependencyIds.map((id) => {
@@ -2121,11 +2123,9 @@ export default function Treatments() {
                         <div className="space-y-2.5 border-t border-border pt-4">
                           <div className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                             Subtarefas (
-                            {
-                              subtasks.filter((s) => s.status === "completed")
-                                .length
-                            }
-                            /{subtasks.length} concluídas)
+                            {subtasks.filter((s) => s.status === "completed").length}/
+                            {subtasks.length}{" "}
+                            {subtasks.length === 1 ? "concluída" : "concluídas"})
                           </div>
                           <div className="grid gap-2">
                             {subtasks.map((sub) => {
@@ -2465,7 +2465,7 @@ export default function Treatments() {
                   Fila de tratamento
                 </SheetTitle>
                 <SheetDescription className="text-xs text-muted-foreground">
-                  {filterLabel} · {list.length} tarefa(s)
+                  {filterLabel} · {fmtCount(list.length, "tarefa", "tarefas")}
                 </SheetDescription>
               </SheetHeader>
 
@@ -2485,7 +2485,7 @@ export default function Treatments() {
                           <span className="mt-0.5 block font-mono text-label font-normal tabular-nums text-muted-foreground">
                             {g.total} em estudo · {g.pending} a decidir
                             {g.overdue
-                              ? ` · ${g.overdue} vencida(s), a mais antiga em ${fmtDate(g.oldestDueDate!)}`
+                              ? ` · ${fmtCount(g.overdue, "tarefa vencida", "tarefas vencidas")}, a mais antiga em ${fmtDate(g.oldestDueDate!)}`
                               : ""}
                           </span>
                         </summary>
@@ -2577,7 +2577,7 @@ export default function Treatments() {
                             <span className="block text-label leading-relaxed text-muted-foreground">
                               {i.need.reason}
                               {i.need.secondaryReasons.length > 0 &&
-                                ` · +${i.need.secondaryReasons.length} motivo(s)`}
+                                ` · +${fmtCount(i.need.secondaryReasons.length, "motivo", "motivos")}`}
                             </span>
                           </span>
                           <ArrowRight
@@ -2895,7 +2895,11 @@ export default function Treatments() {
               <Checkbox
                 checked={resolveChecklist}
                 onChange={setResolveChecklist}
-                label={`Marcar os ${pendingRequiredChecklist} item(ns) obrigatório(s) do checklist como concluídos`}
+                label={
+                  pendingRequiredChecklist === 1
+                    ? "Marcar o item obrigatório do checklist como concluído"
+                    : `Marcar os ${pendingRequiredChecklist} itens obrigatórios do checklist como concluídos`
+                }
               />
             )}
             {actionError && (

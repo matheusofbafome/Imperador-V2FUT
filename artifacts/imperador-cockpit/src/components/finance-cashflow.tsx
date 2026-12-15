@@ -27,6 +27,7 @@ import type {
 } from "@imperador/contracts";
 import { buildFinanceCashflowChartData } from "@/lib/finance-cashflow-chart-data";
 import { useV1, useV1Query } from "@/lib/v1-context";
+import { fmtMonth } from "@/lib/v1-api";
 import { formatFinanceMoney as money } from "@/lib/finance-money";
 import { DarkSelect, Empty, ErrorState, Field, Skeleton } from "./kit";
 
@@ -64,7 +65,7 @@ export function FinanceCashflowPanel({
           <h2 className="text-base font-semibold tracking-tight text-foreground">
             Fluxo de caixa ·{" "}
             <span className="font-mono tabular-nums">
-              {month} · {currency}
+              {fmtMonth(month)} · {currency}
             </span>
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">

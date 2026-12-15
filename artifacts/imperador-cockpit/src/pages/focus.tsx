@@ -606,10 +606,17 @@ export default function Focus() {
                   error={report.error}
                   onRetry={() => report.refetch()}
                 />
-              ) : (
+              ) : dailyChartData.some((day) => day.minutes > 0) ? (
                 <Suspense fallback={<Skeleton rows={1} h={130} />}>
                   <FocusDailyChart data={dailyChartData} />
                 </Suspense>
+              ) : (
+                <Empty
+                  icon={<Timer className="h-4 w-4" />}
+                  title="Sem sessões de foco no período"
+                >
+                  Registre uma sessão para acompanhar seu foco por dia.
+                </Empty>
               )}
             </CardContent>
           </Card>

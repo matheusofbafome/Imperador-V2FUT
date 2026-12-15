@@ -96,7 +96,7 @@ export default function Settings() {
               </CardTitle>
             </div>
             <ToneBadge tone={pol.data?.policy ? 'mint' : 'neutral'}>
-              {pol.data?.policy ? `v${pol.data.version}` : 'Não confirmada'}
+              {pol.data?.policy ? 'Confirmada' : 'Não confirmada'}
             </ToneBadge>
           </CardHeader>
           <CardContent className="pt-0">
@@ -264,7 +264,7 @@ export default function Settings() {
               </CardTitle>
             </div>
             <ToneBadge tone="neutral">
-              {own.data?.version ? `v${own.data.version}` : 'Padrão'}
+              {own.data?.version ? 'Preferências salvas' : 'Padrão'}
             </ToneBadge>
           </CardHeader>
           <CardContent className="pt-0">

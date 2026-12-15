@@ -94,7 +94,7 @@ async function monthTotals(tx: Queryable, owner: string, month: string) {
   ).rows[0];
 }
 function unavailableReason(settings: AtenaSettings, spent: number, configured: boolean): string | null {
-  if (!configured) return 'A chave OPENAI_API_KEY não está configurada no servidor.';
+  if (!configured) return 'Modo local.';
   if (!settings.enabled) return 'A conversa generativa está desligada em Configurações / Atena.';
   if (!settings.model) return 'Informe o modelo em Configurações / Atena.';
   if (settings.inputPriceMicroUsd === null || settings.outputPriceMicroUsd === null)

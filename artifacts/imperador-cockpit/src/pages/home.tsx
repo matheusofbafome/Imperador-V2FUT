@@ -42,10 +42,18 @@ import {
   completeCmd,
   isOpen,
   projectProgress,
+  projectProgressLabel,
   sortQueue,
   taskWhen,
 } from '@/lib/tasks';
-import { fmtMinutes, fmtSeconds, isoDate, scopeLabel } from '@/lib/v1-api';
+import {
+  fmtCount,
+  fmtDate,
+  fmtMinutes,
+  fmtSeconds,
+  isoDate,
+  scopeLabel,
+} from '@/lib/v1-api';
 import {
   Empty,
   ErrorState,
@@ -65,7 +73,7 @@ const capState: Record<string, string> = {
   rest: 'Dia de descanso',
   ok: 'Dentro da capacidade',
   overloaded: 'Sobrecarga',
-  closed: 'Janela encerrada',
+  closed: 'Encerrada',
 };
 
 const priorityReasonLabel: Record<PriorityReason, string> = {
@@ -180,7 +188,7 @@ export default function Home() {
   const name = session.owner.name.split(' ')[0];
   const cap = day.data?.capacity;
   const capPct =
-    cap && cap.windowMinutes
+    cap && cap.state !== 'closed' && cap.windowMinutes
       ? Math.min(
           100,
           Math.round(
@@ -197,7 +205,9 @@ export default function Home() {
   const dayConflicts = day.data?.conflicts ?? cal.data?.conflicts ?? [];
 
   const capDetail = cap
-    ? cap.state === 'unconfigured'
+    ? cap.state === 'closed'
+      ? 'Janela de capacidade encerrada'
+      : cap.state === 'unconfigured'
       ? 'Política não confirmada'
       : cap.state === 'overloaded'
         ? `${fmtMinutes(cap.overloadMinutes)} de sobrecarga`
@@ -215,16 +225,16 @@ export default function Home() {
     );
   }
 
-  const todayLabel = new Date().toLocaleDateString('pt-BR', {
+  const todayLabel = fmtDate(day.data?.day ?? isoDate(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   });
 
   const signalsSummary = [
-    dayConflicts.length ? `${dayConflicts.length} conflito(s)` : '',
-    dayAttention.length ? `${dayAttention.length} atraso(s)` : '',
-    dayBlocked.length ? `${dayBlocked.length} bloqueada(s)` : '',
+    dayConflicts.length ? fmtCount(dayConflicts.length, 'conflito', 'conflitos') : '',
+    dayAttention.length ? fmtCount(dayAttention.length, 'atraso', 'atrasos') : '',
+    dayBlocked.length ? fmtCount(dayBlocked.length, 'tarefa bloqueada', 'tarefas bloqueadas') : '',
   ]
     .filter(Boolean)
     .join(' · ');
@@ -237,7 +247,7 @@ export default function Home() {
         titleTestId="text-greeting"
         sub={
           day.data
-            ? `${day.data.pendingTotal} pendências relevantes · ${capState[day.data.capacity.state]}`
+            ? `${fmtCount(day.data.pendingTotal, 'pendência relevante', 'pendências relevantes')} · ${capState[day.data.capacity.state]}`
             : 'Lendo o seu dia...'
         }
       >
@@ -281,7 +291,11 @@ export default function Home() {
           icon={<FolderKanban className="h-4 w-4" />}
           label="Projetos em curso"
           value={stateQuery.isLoading ? '··' : projects.length}
-          detail={`${(state?.milestones ?? []).filter((m) => m.status === 'pending').length} marcos pendentes`}
+          detail={fmtCount(
+            (state?.milestones ?? []).filter((m) => m.status === 'pending').length,
+            'marco pendente',
+            'marcos pendentes',
+          )}
           testid="stat-projects"
         />
         <Stat
@@ -289,14 +303,24 @@ export default function Home() {
           icon={<ListTodo className="h-4 w-4" />}
           label="Fila de tarefas"
           value={stateQuery.isLoading ? '··' : openTasks.length}
-          detail={`${dayBlocked.length} bloqueadas · ${openTasks.filter((t) => t.priority === 'high' || t.priority === 'urgent').length} alta prioridade`}
+          detail={`${fmtCount(dayBlocked.length, 'tarefa bloqueada', 'tarefas bloqueadas')} · ${fmtCount(
+            openTasks.filter((t) => t.priority === 'high' || t.priority === 'urgent').length,
+            'tarefa de alta prioridade',
+            'tarefas de alta prioridade',
+          )}`}
           testid="stat-queue"
         />
         <Stat
           tone="gold"
           icon={<Gauge className="h-4 w-4" />}
           label="Capacidade"
-          value={capPct == null ? '—' : `${capPct}%`}
+          value={
+            cap?.state === 'closed'
+              ? 'Encerrada'
+              : capPct == null
+                ? '—'
+                : `${capPct}%`
+          }
           detail={capDetail}
           testid="stat-capacity"
         />
@@ -779,21 +803,23 @@ export default function Home() {
                       <div className="mt-4">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="font-mono text-lg font-semibold tabular-nums text-foreground">
-                            {pr.pct}%
+                            {projectProgressLabel(pr)}
                           </span>
                           <span className="truncate text-xs text-muted-foreground">
-                            {pr.done} de {pr.tasks} tarefas
+                            {pr.done} de {fmtCount(pr.tasks, 'tarefa', 'tarefas')}
                           </span>
                         </div>
-                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <div
-                            className={cn(
-                              'h-full rounded-full transition-all',
-                              toneBarClasses[tone],
-                            )}
-                            style={{ width: `${pr.pct}%` }}
-                          />
-                        </div>
+                        {pr.tasks > 0 && (
+                          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={cn(
+                                'h-full rounded-full transition-all',
+                                toneBarClasses[tone],
+                              )}
+                              style={{ width: `${pr.pct}%` }}
+                            />
+                          </div>
+                        )}
                       </div>
                     </Link>
                   );
@@ -944,7 +970,7 @@ export default function Home() {
                   </div>
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {day.data?.attention.length
-                      ? `${day.data.attention.length} pontos de atenção no dia. Peça à Atena um plano.`
+                      ? `${fmtCount(day.data.attention.length, 'ponto de atenção', 'pontos de atenção')} no dia. Peça à Atena um plano.`
                       : 'Pergunte sobre o dia, prazos ou próximos passos.'}
                   </p>
                   <Button
@@ -971,7 +997,7 @@ export default function Home() {
                   Hoje no radar
                 </h3>
                 <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
-                  {items.length} itens
+                  {fmtCount(items.length, 'item', 'itens')}
                 </span>
               </div>
 
@@ -1065,7 +1091,7 @@ export default function Home() {
                     {todayReport ? fmtSeconds(todayReport.focusSeconds) : '0 min'}
                   </div>
                   <div className="mt-0.5 truncate text-label text-muted-foreground">
-                    {todayReport?.executions ?? 0} execuções
+                    {fmtCount(todayReport?.executions ?? 0, 'execução', 'execuções')}
                   </div>
                 </div>
 
@@ -1113,15 +1139,15 @@ export default function Home() {
                     {dayAttention.length + dayConflicts.length}
                   </div>
                   <div className="mt-0.5 truncate text-label text-muted-foreground">
-                    {dayBlocked.length} bloqueadas · {dayConflicts.length}{' '}
-                    conflitos
+                    {fmtCount(dayBlocked.length, 'tarefa bloqueada', 'tarefas bloqueadas')} ·{' '}
+                    {fmtCount(dayConflicts.length, 'conflito', 'conflitos')}
                   </div>
                 </div>
               </div>
 
               <div className="mt-3 flex items-center gap-2 font-mono text-label text-muted-foreground">
                 <span className="h-1.5 w-1.5 rounded-full bg-chart-2" />
-                Sincronizado · revisão {state?.revision ?? '—'}
+                Sincronizado
               </div>
             </CardContent>
           </Card>

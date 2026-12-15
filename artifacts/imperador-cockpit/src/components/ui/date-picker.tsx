@@ -3,6 +3,7 @@ import { Calendar, X } from 'lucide-react';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as SystemCalendar } from '@workspace/imperador-design-system/components/ui/calendar';
 import { MonthPicker as SystemMonthPicker } from '@workspace/imperador-design-system/components/ui/month-picker';
+import { fmtMonthShort } from '@/lib/v1-api';
 import { FloatingPopover } from './floating-popover';
 import {
   formatLocalDateAsIso,
@@ -20,19 +21,12 @@ import {
   calActionCls,
 } from './picker-styles';
 
-const MONTHS_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const PT_WEEKDAY_FORMATTER = new Intl.DateTimeFormat('pt-BR', { weekday: 'narrow' });
 
 function formatBrDate(iso: string) {
   if (!parseIsoLocalDate(iso)) return '';
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
-}
-
-function formatBrMonth(ym: string) {
-  if (!isValidIsoYearMonth(ym)) return '';
-  const [y, m] = ym.split('-');
-  return `${MONTHS_SHORT[Number(m) - 1]}/${y}`;
 }
 
 function todayIso() {
@@ -224,7 +218,7 @@ export function MonthPicker({
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
-  const display = formatBrMonth(value);
+  const display = isValidIsoYearMonth(value) ? fmtMonthShort(value) : '';
 
   useEffect(() => {
     if (!open) return;

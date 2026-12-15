@@ -25,7 +25,7 @@ import {
   type TrashRestorePreview,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
-import { fmtDateTime, messageOf, postJson, request } from "@/lib/v1-api";
+import { fmtCount, fmtDateTime, messageOf, postJson, request } from "@/lib/v1-api";
 import { Checkbox, ErrorState, Field, ToneBadge } from "@/components/kit";
 
 const labels: Record<ExportModule, string> = {
@@ -627,7 +627,7 @@ export function PortabilityPanel() {
                       : "Selecionar todos visíveis"}
                   </Button>
                   <span className="text-xs text-muted-foreground" aria-live="polite">
-                    {selectedTrashItems.length} selecionado(s) · máximo de {MAX_PURGE_ITEMS} por lote
+                    {fmtCount(selectedTrashItems.length, "registro selecionado", "registros selecionados")} · máximo de {MAX_PURGE_ITEMS} por lote
                   </span>
                 </div>
                 {selectedTrashItems.length > 0 ? (
@@ -955,7 +955,11 @@ export function PortabilityPanel() {
               Esvaziar lixeira
             </DialogTitle>
             <DialogDescription>
-              Todos os {trash.data?.total ?? 0} registros na lixeira do âmbito{" "}
+              {fmtCount(
+                trash.data?.total ?? 0,
+                "registro na lixeira do âmbito",
+                "registros na lixeira do âmbito",
+              )}{" "}
               {scope === "pessoal" ? "Pessoal" : "Profissional"} serão removidos definitivamente.
             </DialogDescription>
           </DialogHeader>

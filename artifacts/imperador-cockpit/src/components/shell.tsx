@@ -70,7 +70,7 @@ import { useV1, useV1Query } from '@/lib/v1-context';
 import { useFocus } from '@/lib/use-focus';
 import { generalNavigation } from '@/lib/general-view';
 import { preloadRoute } from '@/lib/route-loaders';
-import { fmtClock } from '@/lib/v1-api';
+import { fmtClock, fmtCount } from '@/lib/v1-api';
 
 const navGroups = [
   {
@@ -536,7 +536,7 @@ export function Shell({ children }: { children: ReactNode }) {
                                 )}
                                 aria-label={
                                   path === '/tarefas'
-                                    ? `${openTasks} tarefas abertas`
+                                    ? fmtCount(openTasks, 'tarefa aberta', 'tarefas abertas')
                                     : `${noticeCount} avisos ativos`
                                 }
                                 data-testid={
@@ -593,8 +593,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="right">
-                  {stateQuery.isError ? 'API indisponível' : 'Ambiente local'} ·
-                  REV {state?.revision ?? '—'}
+                  {stateQuery.isError ? 'API indisponível' : 'Ambiente local'}
                 </TooltipContent>
               </Tooltip>
             ) : (
@@ -614,9 +613,6 @@ export function Shell({ children }: { children: ReactNode }) {
                       {stateQuery.isError ? 'API indisponível' : 'Ambiente local'}
                     </span>
                   </div>
-                  <span className="font-mono text-micro text-muted-foreground">
-                    REV {state?.revision ?? '—'}
-                  </span>
                 </div>
                 <p className="mt-1 text-label leading-snug text-muted-foreground">
                   Contextos separados. Atenção no que move o dia.

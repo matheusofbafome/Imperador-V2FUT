@@ -33,7 +33,15 @@ import {
   CalendarStudyPlan,
   CalendarTaskPlan,
 } from "@/components/calendar-interaction";
-import { addDays, fmtDate, fmtMinutes, isoDate, parseDate } from "@/lib/v1-api";
+import {
+  addDays,
+  fmtCount,
+  fmtDate,
+  fmtMinutes,
+  fmtMonth,
+  isoDate,
+  parseDate,
+} from "@/lib/v1-api";
 import {
   Checkbox,
   DarkSelect,
@@ -216,8 +224,8 @@ export default function Calendar() {
     );
   const title =
     mode !== "month"
-      ? `${from.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })} – ${to.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" })}`
-      : anchor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+      ? `${fmtDate(isoDate(from), { day: "2-digit", month: "short" })} – ${fmtDate(isoDate(to), { day: "2-digit", month: "short", year: "numeric" })}`
+      : fmtMonth(isoDate(anchor).slice(0, 7));
 
   const openCreate = (date = isoDate(anchor), time = "09:00") => {
     setEditing(null);
@@ -457,7 +465,7 @@ export default function Calendar() {
           <ToneBadge tone="gold" className="h-6 px-2.5">
             <AlertTriangle className="mr-1 h-3 w-3" />
             <span data-testid="badge-calendar-conflicts">
-              {conflicts.length} conflito(s)
+              {fmtCount(conflicts.length, "conflito", "conflitos")}
             </span>
           </ToneBadge>
         )}
@@ -622,7 +630,7 @@ export default function Calendar() {
                   <div
                     key={key}
                     role="group"
-                    aria-label={d.toLocaleDateString("pt-BR", {
+                    aria-label={fmtDate(isoDate(d), {
                       weekday: "long",
                       day: "numeric",
                       month: "long",
@@ -668,7 +676,7 @@ export default function Calendar() {
                       </span>
                       {mode === "agenda" && (
                         <span className="text-xs text-muted-foreground">
-                          {d.toLocaleDateString("pt-BR", { month: "short" })}
+                          {fmtDate(isoDate(d), { month: "short" })}
                         </span>
                       )}
                       <Button
@@ -784,7 +792,7 @@ export default function Calendar() {
                             setMode("day");
                           }}
                         >
-                          Ver todos os {items.length} itens
+                          Ver todos os {fmtCount(items.length, "item", "itens")}
                         </Button>
                       )}
                     </div>
@@ -882,7 +890,7 @@ export default function Calendar() {
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                         <span className="font-mono tabular-nums">
-                          {parseDate(e.startDate).toLocaleDateString("pt-BR", {
+                          {fmtDate(e.startDate, {
                             weekday: "short",
                             day: "2-digit",
                             month: "short",

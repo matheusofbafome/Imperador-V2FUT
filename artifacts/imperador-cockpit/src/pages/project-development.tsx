@@ -26,8 +26,14 @@ import type {
   ReviewMeasure,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
+import { fmtCount } from "@/lib/v1-api";
 import { ProjectStageBoard } from "@/components/project-stage-board";
-import { projectProgressFromTasks, sortQueue, stageExecutionStats } from "@/lib/tasks";
+import {
+  projectProgressFromTasks,
+  projectProgressLabel,
+  sortQueue,
+  stageExecutionStats,
+} from "@/lib/tasks";
 import { fmtDate, fmtDateTime, fmtMinutes, messageOf } from "@/lib/v1-api";
 import {
   Checkbox,
@@ -493,33 +499,45 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
             <span
               className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground"
               data-testid="text-dev-progress"
-              aria-label={`Progresso real: ${progress.pct}%`}
+              aria-label={
+                progress.tasks === 0
+                  ? "Sem tarefas definidas"
+                  : `Progresso real: ${progress.pct}%`
+              }
             >
-              {progress.pct}%
+              {projectProgressLabel(progress)}
             </span>
           </div>
 
-          <div
-            className="h-2 w-full overflow-hidden rounded-full bg-muted"
-            role="progressbar"
-            aria-label="Progresso do projeto"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress.pct}
-          >
+          {progress.tasks > 0 && (
             <div
-              className="h-full rounded-full bg-chart-2 transition-all"
-              style={{ width: `${progress.pct}%` }}
-            />
-          </div>
+              className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Progresso do projeto"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.pct}
+            >
+              <div
+                className="h-full rounded-full bg-chart-2 transition-all"
+                style={{ width: `${progress.pct}%` }}
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
               <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
-                {progress.done}/{progress.tasks}
+                {progress.tasks === 0
+                  ? "Sem tarefas definidas"
+                  : `${progress.done}/${progress.tasks}`}
               </div>
               <div className="text-xs text-muted-foreground">
-                Tarefas concluídas (elegíveis)
+                {progress.tasks === 0
+                  ? "Progresso das tarefas"
+                  : progress.tasks === 1
+                    ? "Tarefa concluída"
+                    : "Tarefas concluídas"}
               </div>
             </div>
             <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
@@ -649,8 +667,8 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 Etapas e marcos
               </CardTitle>
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {overview.stages.length} etapas · {overview.milestones.length}{" "}
-                marcos
+                {fmtCount(overview.stages.length, "etapa", "etapas")} ·{" "}
+                {fmtCount(overview.milestones.length, "marco", "marcos")}
               </span>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -676,12 +694,16 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                             {s.name}
                           </div>
                           <div className="font-mono text-xs tabular-nums text-muted-foreground">
-                            {st.done}/{st.total} tarefas concluídas
+                            {st.total === 0
+                              ? "Sem tarefas definidas"
+                              : `${st.done}/${st.total} ${st.total === 1 ? "tarefa concluída" : "tarefas concluídas"}`}
                           </div>
                         </div>
-                        <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
-                          {st.pct}%
-                        </span>
+                        {st.total > 0 && (
+                          <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+                            {st.pct}%
+                          </span>
+                        )}
                       </div>
                     );
                   })}
@@ -731,9 +753,9 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 Atenção e próximos resultados
               </CardTitle>
               <span className="font-mono text-xs tabular-nums text-muted-foreground">
-                {overview.review.pending.tasks} tarefas ·{" "}
-                {overview.review.pending.milestones} marcos ·{" "}
-                {overview.review.pending.dependencies} dependências
+                {fmtCount(overview.review.pending.tasks, "tarefa pendente", "tarefas pendentes")} ·{" "}
+                {fmtCount(overview.review.pending.milestones, "marco pendente", "marcos pendentes")} ·{" "}
+                {fmtCount(overview.review.pending.dependencies, "dependência pendente", "dependências pendentes")}
               </span>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1019,7 +1041,11 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                             ? " · "
                             : ""}
                           {t.dependencyIds.length
-                            ? `${t.dependencyIds.length} dependência(s) registrada(s)`
+                            ? fmtCount(
+                                t.dependencyIds.length,
+                                "dependência registrada",
+                                "dependências registradas",
+                              )
                             : ""}
                         </div>
                       )}

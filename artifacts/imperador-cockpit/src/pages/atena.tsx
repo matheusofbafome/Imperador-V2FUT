@@ -11,10 +11,11 @@ import { Skeleton as UiSkeleton } from '@workspace/imperador-design-system/compo
 import { cn } from '@workspace/imperador-design-system/lib/utils';
 import type { AtenaConversation, AtenaUsage } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
-import { fmtDateTime } from '@/lib/v1-api';
+import { fmtDateTime, fmtMonth } from '@/lib/v1-api';
+import { formatFinanceMoney } from '@/lib/finance-money';
 import { Empty, ErrorState, PageHead, Skeleton, ToneBadge } from '@/components/kit';
 
-const usd = (micro: number) => `US$ ${(micro / 1_000_000).toFixed(2)}`;
+const usd = (micro: number) => formatFinanceMoney(Math.round(micro / 10_000), 'USD');
 const suggestions = [
   'O que devo fazer agora?',
   'Quais prazos vencem esta semana?',
@@ -299,7 +300,7 @@ export default function Atena() {
               <div className="min-w-0 flex-1">
                 <CardTitle className="text-sm font-semibold text-foreground">Uso do mês</CardTitle>
                 <p className="font-mono text-label uppercase tracking-overline text-muted-foreground">
-                  {u?.month ?? '—'}
+                  {fmtMonth(u?.month)}
                 </p>
               </div>
             </CardHeader>

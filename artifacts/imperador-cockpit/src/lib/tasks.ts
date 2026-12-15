@@ -10,6 +10,18 @@ import type {
 
 export const priorityRank: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };
 export const isOpen = (t: Task) => t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt;
+export const kanbanStatuses: readonly Task['status'][] = [
+  'inbox',
+  'open',
+  'in_progress',
+  'waiting',
+];
+
+export function kanbanVisibleTasks(tasks: readonly Task[]): Task[] {
+  return tasks.filter(
+    (task) => !task.archivedAt && kanbanStatuses.includes(task.status),
+  );
+}
 
 export function taskMatchesDateFilters(
   task: Task,
@@ -44,6 +56,10 @@ export function projectProgressFromTasks(allTasks: Task[], milestones: { status:
   const msDone = milestones.filter((m) => m.status === 'achieved').length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
   return { tasks: tasks.length, done, pct, milestones: milestones.length, milestonesDone: msDone };
+}
+
+export function projectProgressLabel(progress: { tasks: number; pct: number }) {
+  return progress.tasks === 0 ? 'Sem tarefas definidas' : `${progress.pct}%`;
 }
 
 export function projectProgress(state: WorkspaceState | undefined, p: Project) {

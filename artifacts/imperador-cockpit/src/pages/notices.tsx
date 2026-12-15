@@ -18,6 +18,7 @@ import {
 import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type { NoticeKind, NoticeList } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
+import { fmtCount } from "@/lib/v1-api";
 import { fmtDate, fmtDateTime } from "@/lib/v1-api";
 import {
   Checkbox,
@@ -552,7 +553,7 @@ export default function Notices() {
               {quiet.start && quiet.end
                 ? `${quiet.start}–${quiet.end}`
                 : "não definido"}{" "}
-              · {quiet.muted.length} tipo(s) silenciado(s)
+              · {fmtCount(quiet.muted.length, "tipo silenciado", "tipos silenciados")}
             </div>
           </CardContent>
         </Card>

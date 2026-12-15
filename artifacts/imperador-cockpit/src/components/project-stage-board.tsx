@@ -384,22 +384,26 @@ export function ProjectStageBoard({
                       className="font-mono text-label tabular-nums text-muted-foreground"
                       data-testid={`stage-count-${g.id}`}
                     >
-                      {stats.done}/{stats.total} concluídas · {stats.pct}%
+                      {stats.total === 0
+                        ? 'Sem tarefas definidas'
+                        : `${stats.done}/${stats.total} ${stats.total === 1 ? 'tarefa concluída' : 'tarefas concluídas'} · ${stats.pct}%`}
                     </span>
                   </header>
-                  <div
-                    className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
-                    role="progressbar"
-                    aria-label={`Progresso de ${g.name}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={stats.pct}
-                  >
+                  {stats.total > 0 && (
                     <div
-                      className="h-full rounded-full bg-chart-2 transition-all"
-                      style={{ width: `${stats.pct}%` }}
-                    />
-                  </div>
+                      className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+                      role="progressbar"
+                      aria-label={`Progresso de ${g.name}`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={stats.pct}
+                    >
+                      <div
+                        className="h-full rounded-full bg-chart-2 transition-all"
+                        style={{ width: `${stats.pct}%` }}
+                      />
+                    </div>
+                  )}
                   <div className="grid gap-2">
                     {g.tasks.map((t) => (
                       <TaskCard

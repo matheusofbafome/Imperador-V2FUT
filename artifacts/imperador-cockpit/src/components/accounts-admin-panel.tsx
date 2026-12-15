@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@workspace/imperador-design-system/components/ui/select';
 import { useV1, useV1Query } from '@/lib/v1-context';
-import { fmtDateTime } from '@/lib/v1-api';
+import { fmtCount, fmtDateTime } from '@/lib/v1-api';
 import { Empty, ErrorState, Field, Skeleton, ToneBadge, type Tone } from '@/components/kit';
 import type { AccountInfo } from '@/components/auth-gate';
 
@@ -95,7 +95,7 @@ export function AccountsAdminPanel() {
           <CardTitle className="text-sm font-semibold text-foreground">Contas e convites</CardTitle>
         </div>
         <ToneBadge tone="neutral">
-          {query.data ? `${query.data.accounts.length} conta(s)` : 'Admin'}
+          {query.data ? fmtCount(query.data.accounts.length, 'conta', 'contas') : 'Admin'}
         </ToneBadge>
       </CardHeader>
 

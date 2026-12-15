@@ -13,7 +13,7 @@ import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type { FinanceBudgetLine, FinanceCurrency } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
-import { itemsOf, messageOf } from "@/lib/v1-api";
+import { fmtMonth, itemsOf, messageOf } from "@/lib/v1-api";
 import {
   financeMoneyInput,
   formatFinanceMoney as money,
@@ -298,7 +298,7 @@ export function FinanceBudgets({
         <p className="text-sm font-medium text-foreground">
           {selected?.line.categoryName} ·{" "}
           <span className="font-mono text-muted-foreground tabular-nums">
-            {selected?.month} · {selected?.currency}
+            {fmtMonth(selected?.month)} · {selected?.currency}
           </span>
         </p>
         {selected?.remove ? (

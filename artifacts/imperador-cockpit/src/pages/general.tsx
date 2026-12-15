@@ -32,7 +32,9 @@ import type {
 import { useV1, useV1Query } from '@/lib/v1-context';
 import {
   addDays,
+  fmtCount,
   fmtDate,
+  fmtMonth,
   fmtMinutes,
   isoDate,
   scopeLabel,
@@ -383,7 +385,7 @@ export default function General() {
               />
             </div>
             <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
-              {filtered.length} registros
+              {fmtCount(filtered.length, 'registro', 'registros')}
             </span>
           </div>
 
@@ -835,7 +837,7 @@ function GeneralFinance({ scope, open }: { scope: Scope; open: OpenRecord }) {
     <Card className="flex h-full flex-col justify-between border-border bg-card">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
         <CardTitle className="text-base font-semibold text-foreground">
-          {scopeLabel(scope)} · {q.data?.month ?? '…'}
+          {scopeLabel(scope)} · {fmtMonth(q.data?.month)}
         </CardTitle>
         <ScopeBadge scope={scope} />
       </CardHeader>

@@ -68,7 +68,16 @@ import { AdvancedStudiesPanel } from '@/components/advanced-studies-panel';
 import { StudyReviewResult } from '@/components/study-review-result';
 import { StudyReviewPlan } from '@/components/study-review-plan';
 import { StudyBlockPlan } from '@/components/study-block-plan';
-import { fmtDate, fmtDateTime, fmtMinutes, fmtSeconds, isoDate, itemsOf, messageOf } from '@/lib/v1-api';
+import {
+  fmtCount,
+  fmtDate,
+  fmtDateTime,
+  fmtMinutes,
+  fmtSeconds,
+  isoDate,
+  itemsOf,
+  messageOf,
+} from '@/lib/v1-api';
 import {
   DarkSelect,
   DatePicker,
@@ -435,9 +444,9 @@ function StudiesInner() {
       </PageHead>
 
       <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat tone="mint" icon={<CheckCircle2 className="h-3.5 w-3.5" />} label="Atividades realizadas" value={globalPct === null ? '—' : `${globalPct}%`} detail={collectionReady ? `${totalDoneCount} de ${totalActivitiesCount} atividades concluídas` : 'Aguardando dados completos'} testid="stat-study-progress" />
-        <Stat tone="sky" icon={<GraduationCap className="h-3.5 w-3.5" />} label="Matérias ativas" value={subjects.isSuccess ? subjectList.length : '—'} detail={curricula.isSuccess ? `${curriculaList.length} cronograma(s)` : 'Cronogramas indisponíveis'} testid="stat-subjects" />
-        <Stat tone="violet" icon={<Clock3 className="h-3.5 w-3.5" />} label="Tempo estudado" value={ov.isSuccess ? fmtSeconds(ov.data.measuredSeconds + ov.data.confirmedSeconds) : '—'} detail={ov.isSuccess ? `${ov.data.completedSessions} sessões · tempo medido e relatado` : 'Resumo indisponível'} testid="stat-study-time" />
+        <Stat tone="mint" icon={<CheckCircle2 className="h-3.5 w-3.5" />} label="Atividades realizadas" value={globalPct === null ? '—' : `${globalPct}%`} detail={collectionReady ? `${totalDoneCount} de ${totalActivitiesCount} ${totalActivitiesCount === 1 ? 'atividade concluída' : 'atividades concluídas'}` : 'Aguardando dados completos'} testid="stat-study-progress" />
+        <Stat tone="sky" icon={<GraduationCap className="h-3.5 w-3.5" />} label="Matérias ativas" value={subjects.isSuccess ? subjectList.length : '—'} detail={curricula.isSuccess ? fmtCount(curriculaList.length, 'cronograma', 'cronogramas') : 'Cronogramas indisponíveis'} testid="stat-subjects" />
+        <Stat tone="violet" icon={<Clock3 className="h-3.5 w-3.5" />} label="Tempo estudado" value={ov.isSuccess ? fmtSeconds(ov.data.measuredSeconds + ov.data.confirmedSeconds) : '—'} detail={ov.isSuccess ? `${fmtCount(ov.data.completedSessions, 'sessão de estudo concluída', 'sessões de estudo concluídas')} · tempo medido e relatado` : 'Resumo indisponível'} testid="stat-study-time" />
         <Stat tone="gold" icon={<Brain className="h-3.5 w-3.5" />} label="Revisões vencidas" value={ov.isSuccess ? ov.data.dueReviews : '—'} detail={ov.isSuccess ? (ov.data.nextReviewAt ? `Próximo vencimento: ${fmtDateTime(ov.data.nextReviewAt)}` : 'Sem próximo vencimento informado') : 'Resumo indisponível'} testid="stat-due-reviews" />
       </section>
       {ov.isError && <ErrorState error={ov.error} onRetry={() => ov.refetch()} />}
@@ -626,7 +635,7 @@ function StudiesInner() {
                               {pct}%
                             </span>
                             <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                              {c.doneCount}/{c.activityCount} aulas
+                              {c.doneCount}/{c.activityCount} {c.activityCount === 1 ? 'aula' : 'aulas'}
                             </span>
                           </div>
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -659,7 +668,7 @@ function StudiesInner() {
                                     {activeCurriculum.title}
                                   </h2>
                                   <div className="mt-0.5 font-mono text-xs text-muted-foreground tabular-nums">
-                                    {activeCurriculum.doneCount} concluídas · {activeCurriculum.partialCount} parciais · {Math.max(0, activeCurriculum.activityCount - activeCurriculum.doneCount - activeCurriculum.partialCount)} pendentes
+                                    {fmtCount(activeCurriculum.doneCount, 'aula concluída', 'aulas concluídas')} · {fmtCount(activeCurriculum.partialCount, 'aula parcial', 'aulas parciais')} · {fmtCount(Math.max(0, activeCurriculum.activityCount - activeCurriculum.doneCount - activeCurriculum.partialCount), 'aula pendente', 'aulas pendentes')}
                                   </div>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1071,7 +1080,8 @@ function StudiesInner() {
                               {st.total ? `${pct}%` : '—'}
                             </span>
                             <span className="text-right font-mono text-label text-muted-foreground tabular-nums">
-                              {st.done}/{st.total} aulas · {st.curricula} cronograma(s)
+                              {st.done}/{st.total} {st.total === 1 ? 'aula' : 'aulas'} ·{' '}
+                              {fmtCount(st.curricula, 'cronograma', 'cronogramas')}
                               {st.minutesLeft > 0 ? ` · ${fmtMinutes(st.minutesLeft)} restantes` : ''}
                               {st.missingEstimates > 0 ? ` · ${st.missingEstimates} sem estimativa` : ''}
                             </span>
@@ -1120,7 +1130,7 @@ function StudiesInner() {
         <div className="grid gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {itemsOf<StudySession>(sessions.data).length} sessões registradas
+              {fmtCount(itemsOf<StudySession>(sessions.data).length, 'sessão registrada', 'sessões registradas')}
             </span>
             <Button type="button" size="sm" onClick={() => setSessionModal(true)}>
               <Plus className="h-3.5 w-3.5" /> Registrar sessão manual

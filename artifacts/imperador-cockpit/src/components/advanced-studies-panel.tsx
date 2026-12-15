@@ -34,7 +34,7 @@ import type {
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
 import { useStudyCollection } from "@/lib/use-study-collection";
-import { fmtDate, fmtMinutes, messageOf } from "@/lib/v1-api";
+import { fmtCount, fmtDate, fmtMinutes, messageOf } from "@/lib/v1-api";
 import {
   Checkbox,
   DarkSelect,
@@ -339,8 +339,11 @@ export function AdvancedStudiesPanel({
                   <p className="font-mono text-label text-muted-foreground tabular-nums">
                     Tempo efetivo na fonte única:{" "}
                     {fmtMinutes(evidence.effectiveSeconds / 60)}.{" "}
-                    {evidence.practice.uncorrected} questão(ões) de prática
-                    ainda sem correção.
+                    {fmtCount(
+                      evidence.practice.uncorrected,
+                      "questão de prática ainda sem correção",
+                      "questões de prática ainda sem correção",
+                    )}
                   </p>
                 </CardContent>
               </Card>

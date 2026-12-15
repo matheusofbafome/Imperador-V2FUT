@@ -229,7 +229,7 @@ function Inner({
       try {
         const result = await postCommand(session.csrfToken, command);
         await qc.invalidateQueries({ queryKey: ['v1'] });
-        toast(receipt ?? 'Comando confirmado.', 'ok', `REV ${result.receipt.revision} · ${result.receipt.commandType}`);
+        toast(receipt ?? 'Comando confirmado.', 'ok');
         return result;
       } catch (e) {
         if ((e as { status?: number })?.status === 423 || (e as { status?: number })?.status === 401) {

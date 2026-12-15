@@ -30,6 +30,7 @@ import type {
 import { useV1, useV1Query } from "@/lib/v1-context";
 import {
   addDays,
+  fmtCount,
   fmtDate,
   fmtMinutes,
   fmtMoney,
@@ -428,9 +429,18 @@ export function WeeklyReviewPanel() {
               data.excluded.unfinishedStudy > 0) && (
               <Alert role="status" className="border-border bg-muted/30">
                 <AlertDescription className="text-xs text-muted-foreground">
-                  Fora dos totais: {data.excluded.activeFocus} execução(ões) de
-                  foco ativa(s) e {data.excluded.unfinishedStudy} sessão(ões) de
-                  estudo em andamento ou recuperação.
+                  Fora dos totais:{" "}
+                  {fmtCount(
+                    data.excluded.activeFocus,
+                    "execução de foco ativa",
+                    "execuções de foco ativas",
+                  )}{" "}
+                  e{" "}
+                  {fmtCount(
+                    data.excluded.unfinishedStudy,
+                    "sessão de estudo em andamento ou recuperação",
+                    "sessões de estudo em andamento ou recuperação",
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -548,8 +558,8 @@ export function WeeklyReviewPanel() {
                             {p.name}
                           </Link>
                           <div className="font-mono text-label text-muted-foreground tabular-nums">
-                            {p.pending} pendentes · {p.completed} concluídas no
-                            total
+                            {fmtCount(p.pending, "tarefa pendente", "tarefas pendentes")} ·{" "}
+                            {fmtCount(p.completed, "tarefa concluída", "tarefas concluídas")} no total
                           </div>
                         </div>
                       ))}
@@ -593,7 +603,7 @@ export function WeeklyReviewPanel() {
                           </span>
                         </div>
                         <span className="font-mono font-semibold text-foreground tabular-nums">
-                          {fmtMoney(o.remainingCents, o.currency)} pendentes
+                          {fmtMoney(o.remainingCents, o.currency)} em aberto
                         </span>
                       </li>
                     ))}
