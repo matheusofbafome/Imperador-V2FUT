@@ -331,6 +331,7 @@ it("prazo externo antecipa revisão; continuidade, rascunho/pular, versões e me
     // Esperado: faltam 2 dias (<= 3): antecipa a revisão; rótulo informa a janela.
     assert.equal(e1.need.code, "near_due");
     assert.match(e1.need.reason, /3 dias/);
+    assert.match(e1.need.reason, /Prazo externo/);
     // Rascunho e pular não tiram da fila.
     const q = await r.queue();
     const base = { type: "treatment.save", scope: "pessoal", taskId: ext, date: q.date, expectedVersion: 0, taskVersion: e1.task.version, notes: r.notes, confirmed: false } as const;
@@ -537,6 +538,9 @@ it("prioridade é material, snapshot antigo continua compatível e adiar não al
       executionIssue: false,
     });
     assert.deepEqual(legacyChange.fields, [], "snapshots antigos não ganham mudança retroativa");
+    r.now.setTime(Date.parse("2026-12-11T12:00:00Z"));
+    assert.equal((await r.item(future)).pending, false, "prioridade estável não cobra novamente no dia seguinte");
+    r.now.setTime(Date.parse("2026-12-10T12:00:00Z"));
 
     const overdue = await r.create("Vencida para adiar", {
       dueDate: "2026-12-08",
@@ -591,6 +595,7 @@ it("prazo externo crítico interrompe adiamento no momento adequado", async () =
     assert.equal(critical.deferred, false);
     assert.equal(critical.pending, true);
     assert.equal(critical.need.code, "near_due");
+    assert.match(critical.need.reason, /Prazo externo/);
     assert.equal(critical.deferredUntil, "2026-12-20");
     task = critical.task;
     assert.equal(task.status, "open");

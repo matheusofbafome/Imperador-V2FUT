@@ -14,6 +14,7 @@ import type {
   FinanceBook,
   FinanceCashflow,
 } from "../../lib/imperador-contracts/src/finance";
+import type { TreatmentQueue } from "../../lib/imperador-contracts/src/treatments";
 import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
@@ -493,6 +494,7 @@ function nextLocalMidnight(timeZone: string) {
 let baseUrl = "";
 const pageErrors: string[] = [];
 const taskValidationOnlyDone = Symbol("task-validation-only-done");
+const treatmentOnlyDone = Symbol("treatment-only-done");
 
 async function testTaskFormPreservesCheckboxes(page: any) {
   await openTestPage(page, "/tarefas", "Tarefas");
@@ -810,6 +812,133 @@ try {
     assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
     console.log("Task form validation preserved checkbox choices and allowed resubmission.");
     throw taskValidationOnlyDone;
+  }
+
+  if (process.env.IMPERADOR_E2E_TREATMENT_ONLY === "1") {
+    const seedQueue = (await store.queryOwnerData(store.owner.id, "pessoal", {
+      view: "treatmentQueue",
+    })) as TreatmentQueue;
+    const executionTask = await store.execute(store.owner.id, {
+      command: {
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "E2E execução planejada hoje",
+        plannedDate: seedQueue.date,
+        dueDate: null,
+        priority: "normal",
+      },
+      operationId: randomUUID(),
+    });
+    const deferredTask = await store.execute(store.owner.id, {
+      command: {
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "E2E revisão com adiamento",
+        plannedDate: null,
+        dueDate: seedQueue.date,
+        priority: "normal",
+      },
+      operationId: randomUUID(),
+    });
+    const keepTask = await store.execute(store.owner.id, {
+      command: {
+        type: "task.create",
+        scope: "pessoal",
+        projectId: null,
+        title: "E2E manter plano",
+        plannedDate: null,
+        dueDate: seedQueue.date,
+        priority: "normal",
+      },
+      operationId: randomUUID(),
+    });
+    await desktop.goto(`${baseUrl}/tratamento?id=${executionTask.receipt.entityId}`);
+    await desktop
+      .getByRole("heading", { name: "Tratamento diário", exact: true })
+      .waitFor();
+    await desktop.getByTestId("filter-treatment-execution").click();
+    check(
+      (await desktop.getByText("Planejada para hoje; execute pelo fluxo da tarefa").count()) > 0,
+      "Desktop did not show the task planned for today as execution.",
+    );
+    await checkNoOverflow(desktop, "Tratamento desktop");
+
+    await desktop.goto(`${baseUrl}/tratamento?id=${deferredTask.receipt.entityId}`);
+    await desktop.getByTestId("input-treatment-deferred-date").waitFor();
+    await desktop.getByTestId("input-treatment-deferred-date").click();
+    const deferredDateDialog = desktop.getByRole("dialog", { name: "Selecionar data" });
+    await deferredDateDialog.waitFor();
+    const pickerDate = await desktop.evaluate(() => {
+      const date = new Date();
+      date.setDate(date.getDate() + 2);
+      return { iso: date.toISOString().slice(0, 10), local: date.toLocaleDateString() };
+    });
+    await deferredDateDialog.locator(`[data-day="${pickerDate.local}"]`).click();
+    await desktop
+      .getByRole("checkbox", { name: "Revisei a situação atual desta tarefa." })
+      .click();
+    const deferButton = desktop.getByTestId("button-treatment-defer");
+    check(await deferButton.isEnabled(), "Deferral stayed disabled after choosing a future date and confirming.");
+    await deferButton.click();
+    await desktop.getByText(/Adiada até/).first().waitFor();
+    await desktop.reload();
+    await desktop.getByText(/Adiada até/).first().waitFor();
+    const deferredAfterSave = (await store.queryOwnerData(
+      store.owner.id,
+      "pessoal",
+      { view: "treatmentQueue" },
+    )) as TreatmentQueue;
+    const savedDeferredItem = deferredAfterSave.items.find(
+      (item) => item.task.id === deferredTask.receipt.entityId,
+    );
+    check(savedDeferredItem?.deferred, "The saved deferral did not persist after reload.");
+    check(savedDeferredItem.deferredUntil > seedQueue.date, "The deferral date is not in the future.");
+    check(savedDeferredItem.task.status === "open", "Deferral changed the task status.");
+    check(savedDeferredItem.task.dueDate === seedQueue.date, "Deferral changed the task deadline.");
+
+    await desktop.goto(`${baseUrl}/tratamento?id=${keepTask.receipt.entityId}`);
+    await desktop
+      .getByRole("checkbox", { name: "Revisei a situação atual desta tarefa." })
+      .click();
+    await desktop.getByTestId("button-treatment-keep-and-advance").click();
+    await desktop.getByText("Decidida hoje", { exact: true }).waitFor();
+    const keptQueue = (await store.queryOwnerData(
+      store.owner.id,
+      "pessoal",
+      { view: "treatmentQueue" },
+    )) as TreatmentQueue;
+    const keptItem = keptQueue.items.find(
+      (item) => item.task.id === keepTask.receipt.entityId,
+    );
+    check(keptItem?.decidedToday, "Keep-plan did not save a daily decision.");
+    check(keptItem.task.status === "open", "Keep-plan changed the task status.");
+    check(keptItem.task.dueDate === seedQueue.date, "Keep-plan changed the task deadline.");
+
+    const ipadContext = await browser.newContext({
+      viewport: { width: 1024, height: 768 },
+      deviceScaleFactor: 2,
+      hasTouch: true,
+    });
+    await ipadContext.addCookies(await desktop.context().cookies(baseUrl));
+    const ipad = await ipadContext.newPage();
+    ipad.on("pageerror", (error: Error) => pageErrors.push(error.message));
+    await ipad.addInitScript(() => localStorage.setItem("imperador.scope", "pessoal"));
+    await ipad.goto(`${baseUrl}/tratamento?id=${executionTask.receipt.entityId}`);
+    await ipad.getByTestId("filter-treatment-execution").waitFor();
+    await ipad.getByTestId("filter-treatment-execution").click();
+    await ipad.getByText("Planejada para hoje; execute pelo fluxo da tarefa").waitFor();
+    await checkNoOverflow(ipad, "Tratamento iPad");
+    await ipad.goto(`${baseUrl}/tratamento?id=${deferredTask.receipt.entityId}`);
+    await ipad.getByTestId("input-treatment-deferred-date").waitFor();
+    await ipad.getByText(/Adiada até/).first().waitFor();
+    await checkNoOverflow(ipad, "Retorno adiado iPad");
+    await ipadContext.close();
+
+    assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+    console.log("Daily treatment passed on desktop and iPad: execution, keep-plan, deferral, reload, and no task mutation.");
+    throw treatmentOnlyDone;
   }
 
   // Estudos: matéria, cronograma e bloco planejado.
@@ -1870,6 +1999,17 @@ try {
   await desktop
     .getByRole("heading", { name: "Tratamento diário", exact: true })
     .waitFor();
+  await desktop.getByTestId("filter-treatment-execution").waitFor();
+  await desktop.getByTestId("filter-treatment-returns").waitFor();
+  await desktop.getByTestId("input-treatment-deferred-date").waitFor();
+  await desktop.getByTestId("button-treatment-defer").waitFor();
+  await desktop.getByTestId("filter-treatment-execution").click();
+  check(
+    (await desktop.getByTestId("filter-treatment-execution").getAttribute("aria-pressed")) === "true",
+    "Desktop treatment execution filter did not activate.",
+  );
+  await desktop.getByTestId("filter-treatment-decide").click();
+  await checkNoOverflow(desktop, "Tratamento desktop");
   await desktop.getByTestId("button-treatment-open-queue").click();
   await desktop
     .getByRole("button")
@@ -1980,6 +2120,20 @@ try {
   await exerciseVisibleCheckboxes(ipad, "Mapeamento de importação iPad", "touch", 2);
 
   await ipad.goto(`${baseUrl}/tratamento?id=${planningTask.receipt.entityId}`);
+  await ipad
+    .getByRole("heading", { name: "Tratamento diário", exact: true })
+    .waitFor();
+  await ipad.getByTestId("filter-treatment-execution").waitFor();
+  await ipad.getByTestId("filter-treatment-returns").waitFor();
+  await ipad.getByTestId("input-treatment-deferred-date").waitFor();
+  await ipad.getByTestId("button-treatment-defer").waitFor();
+  await ipad.getByTestId("filter-treatment-execution").click();
+  check(
+    (await ipad.getByTestId("filter-treatment-execution").getAttribute("aria-pressed")) === "true",
+    "iPad treatment execution filter did not activate.",
+  );
+  await ipad.getByTestId("filter-treatment-decide").click();
+  await checkNoOverflow(ipad, "Tratamento diário iPad");
   await ipad.getByTestId("button-treatment-open-queue").click();
   await ipad
     .getByRole("button")
@@ -2025,7 +2179,7 @@ try {
     "Authenticated desktop and iPad flows passed, including checkbox mouse, keyboard, and touch checks.",
   );
 } catch (error) {
-  if (error !== taskValidationOnlyDone) throw error;
+  if (error !== taskValidationOnlyDone && error !== treatmentOnlyDone) throw error;
 } finally {
   await browser?.close().catch(() => undefined);
   await frontend?.close().catch(() => undefined);

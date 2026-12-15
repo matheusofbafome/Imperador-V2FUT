@@ -68,8 +68,16 @@ function schema(t, nested = true, depth = 0) {
     for (const p of checker.getPropertiesOfType(t)) {
       const d = p.valueDeclaration ?? p.declarations?.[0];
       if (!d) throw Error("No declaration " + p.name);
+      const propertyType = checker.getTypeOfSymbolAtLocation(p, d);
+      // Optional properties declared only as `undefined` are absent from JSON;
+      // omit them instead of trying to encode a non-JSON TypeScript value.
+      if (propertyType.flags & ts.TypeFlags.Undefined) {
+        if (!(p.flags & ts.SymbolFlags.Optional))
+          throw Error("Required property is undefined: " + p.name);
+        continue;
+      }
       properties[p.name] = schema(
-        checker.getTypeOfSymbolAtLocation(p, d),
+        propertyType,
         true,
         depth + 1,
       );

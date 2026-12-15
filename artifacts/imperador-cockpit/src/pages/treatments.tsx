@@ -280,9 +280,21 @@ export default function Treatments() {
     }
     if (!wanted && !q.data.pending) {
       const execution = q.data.items.find((i) => i.executionToday);
-      if (execution) {
-        setFilter("execution");
-        select(execution);
+      const returnItem = q.data.items.find(
+        (i) =>
+          i.need.category === "deferred" ||
+          i.need.category === "waiting_return" ||
+          i.need.category === "scheduled_review",
+      );
+      const contextItem = q.data.items.find(
+        (i) => i.need.category === "context",
+      );
+      const fallback = execution ?? returnItem ?? contextItem;
+      if (fallback) {
+        setFilter(
+          execution ? "execution" : returnItem ? "returns" : "context",
+        );
+        select(fallback);
       }
     }
   }, [q.data, search, selected, filter]);
@@ -1792,6 +1804,8 @@ export default function Treatments() {
                                   setNotes({ ...notes, reviewOn: v })
                                 }
                                 placeholder="Automático"
+                                ariaLabel="Data da próxima revisão"
+                                testId="input-treatment-review-date"
                               />
                             </Field>
                             <Field label="Adiar revisão até">
@@ -1801,6 +1815,8 @@ export default function Treatments() {
                                   setNotes({ ...notes, deferredUntil: v })
                                 }
                                 placeholder="Escolha uma data"
+                                ariaLabel="Data para adiar a revisão"
+                                testId="input-treatment-deferred-date"
                               />
                             </Field>
                           </div>

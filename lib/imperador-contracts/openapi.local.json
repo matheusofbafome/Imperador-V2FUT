@@ -83270,7 +83270,68 @@
           "conflicts": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CalendarConflict"
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "const": "fixed_conflict"
+                    },
+                    {
+                      "type": "string",
+                      "const": "flexible_overlap"
+                    }
+                  ]
+                },
+                "date": {
+                  "type": "string"
+                },
+                "a": {
+                  "type": "string"
+                },
+                "b": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "foreign": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  ]
+                },
+                "preexisting": {
+                  "anyOf": [
+                    {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "date",
+                "a",
+                "b",
+                "start",
+                "end"
+              ]
             }
           },
           "capacity": {
@@ -84313,6 +84374,126 @@
               "expectedVersion",
               "previewToken"
             ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "portability.purge"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "table": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "expectedVersion": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "table",
+              "id",
+              "expectedVersion"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "portability.purgeAll"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "confirm": {
+                "type": "string",
+                "const": "ESVAZIAR_LIXEIRA"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "table": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "table",
+                    "id"
+                  ]
+                }
+              },
+              "previewToken": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "confirm",
+              "items",
+              "previewToken"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "portability.purgeAll"
+              },
+              "scope": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "pessoal"
+                  },
+                  {
+                    "type": "string",
+                    "const": "profissional"
+                  }
+                ]
+              },
+              "confirm": {
+                "type": "string",
+                "const": "ESVAZIAR_LIXEIRA"
+              }
+            },
+            "required": [
+              "type",
+              "scope",
+              "confirm"
+            ]
           }
         ],
         "x-typescript-source": "src/portability.ts#PortabilityCommand"
@@ -84326,6 +84507,14 @@
           {
             "type": "string",
             "const": "portability.restored"
+          },
+          {
+            "type": "string",
+            "const": "portability.purged"
+          },
+          {
+            "type": "string",
+            "const": "portability.purged_all"
           }
         ],
         "x-typescript-source": "src/portability.ts#PortabilityEvent"
@@ -84921,6 +85110,12 @@
           },
           "result": {
             "type": "string"
+          },
+          "reviewOn": {
+            "type": "string"
+          },
+          "deferredUntil": {
+            "type": "string"
           }
         },
         "required": [
@@ -84986,6 +85181,12 @@
           },
           "result": {
             "type": "string"
+          },
+          "reviewOn": {
+            "type": "string"
+          },
+          "deferredUntil": {
+            "type": "string"
           }
         },
         "required": [
@@ -85036,6 +85237,72 @@
           },
           "changedSinceReview": {
             "type": "boolean"
+          },
+          "need": {
+            "$ref": "#/components/schemas/TreatmentNeed"
+          },
+          "executionToday": {
+            "type": "boolean"
+          },
+          "deferred": {
+            "type": "boolean"
+          },
+          "deferredUntil": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "decidedToday": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "lastDecisionDate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "study": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "subject"
+                      },
+                      {
+                        "type": "string",
+                        "const": "program"
+                      }
+                    ]
+                  },
+                  "id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ]
+              }
+            ]
           }
         },
         "required": [
@@ -85043,7 +85310,15 @@
           "treatment",
           "blockedBy",
           "reasons",
-          "changedSinceReview"
+          "changedSinceReview",
+          "need",
+          "executionToday",
+          "deferred",
+          "deferredUntil",
+          "decidedToday",
+          "pending",
+          "lastDecisionDate",
+          "study"
         ],
         "x-typescript-source": "src/treatments.ts#TreatmentQueueItem"
       },
@@ -85095,6 +85370,39 @@
                 "type": "string"
               }
             ]
+          },
+          "totalOpen": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "context": {
+            "type": "number"
+          },
+          "executionToday": {
+            "type": "number"
+          },
+          "deferred": {
+            "type": "number"
+          },
+          "waiting": {
+            "type": "number"
+          },
+          "scheduled": {
+            "type": "number"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreatmentStudyGroup"
+            }
+          },
+          "nearDueDays": {
+            "type": "number"
+          },
+          "periodicDays": {
+            "type": "number"
           }
         },
         "required": [
@@ -85106,7 +85414,17 @@
           "remaining",
           "skipped",
           "coverage",
-          "resumeTaskId"
+          "resumeTaskId",
+          "totalOpen",
+          "pending",
+          "context",
+          "executionToday",
+          "deferred",
+          "waiting",
+          "scheduled",
+          "groups",
+          "nearDueDays",
+          "periodicDays"
         ],
         "x-typescript-source": "src/treatments.ts#TreatmentQueue"
       },
@@ -85180,6 +85498,570 @@
           }
         ],
         "x-typescript-source": "src/treatments.ts#TreatmentEvent"
+      },
+      "TrashPurgePreview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "previewToken": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "table": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "table",
+                "id",
+                "title"
+              ]
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "previewToken",
+          "items"
+        ],
+        "x-typescript-source": "src/portability.ts#TrashPurgePreview"
+      },
+      "DeletionImpactEntity": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "task"
+          },
+          {
+            "type": "string",
+            "const": "project"
+          },
+          {
+            "type": "string",
+            "const": "subject"
+          },
+          {
+            "type": "string",
+            "const": "curriculum"
+          },
+          {
+            "type": "string",
+            "const": "studyActivity"
+          }
+        ],
+        "x-typescript-source": "src/portability.ts#DeletionImpactEntity"
+      },
+      "DeletionImpactItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "delete"
+              },
+              {
+                "type": "string",
+                "const": "unlink"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "count",
+          "effect"
+        ],
+        "x-typescript-source": "src/portability.ts#DeletionImpactItem"
+      },
+      "DeletionImpactPreview": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pessoal"
+              },
+              {
+                "type": "string",
+                "const": "profissional"
+              }
+            ]
+          },
+          "entity": {
+            "$ref": "#/components/schemas/DeletionImpactEntity"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "canArchive": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "canDeleteDirect": {
+            "type": "boolean"
+          },
+          "canDeleteCascade": {
+            "type": "boolean"
+          },
+          "requiresCascade": {
+            "type": "boolean"
+          },
+          "requiresNameConfirm": {
+            "type": "boolean"
+          },
+          "hasHistory": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeletionImpactItem"
+            }
+          }
+        },
+        "required": [
+          "scope",
+          "entity",
+          "id",
+          "title",
+          "version",
+          "canArchive",
+          "archived",
+          "canDeleteDirect",
+          "canDeleteCascade",
+          "requiresCascade",
+          "requiresNameConfirm",
+          "hasHistory",
+          "blockers",
+          "warnings",
+          "impacts"
+        ],
+        "x-typescript-source": "src/portability.ts#DeletionImpactPreview"
+      },
+      "TreatmentSnapshot": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "dueDate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "plannedDate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "plannedTime": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "followupId": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "followupNext": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "issue": {
+            "type": "boolean"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "high"
+              },
+              {
+                "type": "string",
+                "const": "none"
+              },
+              {
+                "type": "string",
+                "const": "low"
+              },
+              {
+                "type": "string",
+                "const": "normal"
+              },
+              {
+                "type": "string",
+                "const": "urgent"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "dueDate",
+          "plannedDate",
+          "plannedTime",
+          "dependencies",
+          "blocked",
+          "followupId",
+          "followupNext",
+          "issue"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentSnapshot"
+      },
+      "TreatmentCategory": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "decision"
+          },
+          {
+            "type": "string",
+            "const": "execution_today"
+          },
+          {
+            "type": "string",
+            "const": "waiting_return"
+          },
+          {
+            "type": "string",
+            "const": "deferred"
+          },
+          {
+            "type": "string",
+            "const": "scheduled_review"
+          },
+          {
+            "type": "string",
+            "const": "context"
+          }
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentCategory"
+      },
+      "TreatmentNeedCode": {
+        "anyOf": [
+          {
+            "type": "string",
+            "const": "scheduled"
+          },
+          {
+            "type": "string",
+            "const": "deferred"
+          },
+          {
+            "type": "string",
+            "const": "overdue"
+          },
+          {
+            "type": "string",
+            "const": "due_today"
+          },
+          {
+            "type": "string",
+            "const": "lost_plan"
+          },
+          {
+            "type": "string",
+            "const": "blocked"
+          },
+          {
+            "type": "string",
+            "const": "study_issue"
+          },
+          {
+            "type": "string",
+            "const": "wait_check"
+          },
+          {
+            "type": "string",
+            "const": "wait_undefined"
+          },
+          {
+            "type": "string",
+            "const": "inbox"
+          },
+          {
+            "type": "string",
+            "const": "no_due"
+          },
+          {
+            "type": "string",
+            "const": "changed"
+          },
+          {
+            "type": "string",
+            "const": "changed_unknown"
+          },
+          {
+            "type": "string",
+            "const": "near_due"
+          },
+          {
+            "type": "string",
+            "const": "periodic"
+          }
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentNeedCode"
+      },
+      "TreatmentNeed": {
+        "type": "object",
+        "properties": {
+          "decide": {
+            "type": "boolean"
+          },
+          "category": {
+            "$ref": "#/components/schemas/TreatmentCategory"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "const": "scheduled"
+              },
+              {
+                "type": "string",
+                "const": "deferred"
+              },
+              {
+                "type": "string",
+                "const": "overdue"
+              },
+              {
+                "type": "string",
+                "const": "due_today"
+              },
+              {
+                "type": "string",
+                "const": "lost_plan"
+              },
+              {
+                "type": "string",
+                "const": "blocked"
+              },
+              {
+                "type": "string",
+                "const": "study_issue"
+              },
+              {
+                "type": "string",
+                "const": "wait_check"
+              },
+              {
+                "type": "string",
+                "const": "wait_undefined"
+              },
+              {
+                "type": "string",
+                "const": "inbox"
+              },
+              {
+                "type": "string",
+                "const": "no_due"
+              },
+              {
+                "type": "string",
+                "const": "changed"
+              },
+              {
+                "type": "string",
+                "const": "changed_unknown"
+              },
+              {
+                "type": "string",
+                "const": "near_due"
+              },
+              {
+                "type": "string",
+                "const": "periodic"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "secondaryReasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nextReviewDate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decide",
+          "category",
+          "code",
+          "reason",
+          "secondaryReasons",
+          "nextReviewDate"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentNeed"
+      },
+      "TreatmentStudyGroup": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "subject"
+              },
+              {
+                "type": "string",
+                "const": "program"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "overdue": {
+            "type": "number"
+          },
+          "oldestDueDate": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "taskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "id",
+          "name",
+          "total",
+          "pending",
+          "overdue",
+          "oldestDueDate",
+          "taskIds"
+        ],
+        "x-typescript-source": "src/treatments.ts#TreatmentStudyGroup"
       }
     }
   },

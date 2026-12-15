@@ -98,6 +98,8 @@ export function evaluateTreatmentNeed(
     external &&
     !!t.dueDate &&
     t.dueDate <= addCivilDays(today, TREATMENT_NEAR_DUE_DAYS);
+  const deferredUntil = dec?.deferredUntil ?? null;
+  const deferActive = !!deferredUntil && deferredUntil > today;
   if (
     t.dueDate &&
     t.dueDate < today &&
@@ -145,11 +147,14 @@ export function evaluateTreatmentNeed(
     t.dueDate <= addCivilDays(today, TREATMENT_NEAR_DUE_DAYS) &&
     (!reviewHold || external) &&
     (t.status !== "waiting" || external) &&
-    (external || !dec || dec.date < addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS))
+    (!dec ||
+      dec.date < addCivilDays(t.dueDate, -TREATMENT_NEAR_DUE_DAYS) ||
+      (external && deferActive))
   )
-    signals.push(["near_due", `Prazo em até ${TREATMENT_NEAR_DUE_DAYS} dias (${br(t.dueDate)})`]);
-  const deferredUntil = dec?.deferredUntil ?? null;
-  const deferActive = !!deferredUntil && deferredUntil > today;
+    signals.push([
+      "near_due",
+      `Prazo ${external ? "externo " : ""}em até ${TREATMENT_NEAR_DUE_DAYS} dias (${br(t.dueDate)})`,
+    ]);
   const deferExpired = !!deferredUntil && deferredUntil <= today;
   const deferHolding = deferActive && !externalCritical && change.fields.length === 0;
   if (deferExpired)
