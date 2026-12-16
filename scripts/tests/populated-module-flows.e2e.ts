@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,6 +14,28 @@ import { exerciseVisibleCheckboxes } from "./checkbox-interactions";
 
 const root = process.env.IMPERADOR_E2E_ROOT;
 if (!root) throw new Error("Run this test with scripts/test-populated-module-flows.mjs.");
+
+const tokenDocument = JSON.parse(
+  await readFile(
+    path.join(root, "artifacts/imperador-design-system/tokens.json"),
+    "utf8",
+  ),
+) as {
+  typography: {
+    textStyles: Record<
+      string,
+      { $value?: { fontSize?: string } }
+    >;
+  };
+};
+const typographyLimits = Object.fromEntries(
+  Object.entries(tokenDocument.typography.textStyles)
+    .filter(([, token]) => token.$value?.fontSize)
+    .map(([name, token]) => [
+      name,
+      Number.parseFloat(token.$value!.fontSize!) * 16,
+    ]),
+);
 
 const requireCockpit = createRequire(
   path.join(root, "artifacts/imperador-cockpit/package.json"),
@@ -67,6 +89,167 @@ async function checkNoOverflow(page: any, label: string) {
     sizes.document <= sizes.viewport + 1 && sizes.body <= sizes.viewport + 1,
     `${label} overflowed horizontally: ${JSON.stringify(sizes)}`,
   );
+}
+
+async function assertCockpitTypography(page: any, label: string) {
+  const samples = await page.evaluate((limits: Record<string, number>) => {
+    const main = document.querySelector<HTMLElement>("#main-content");
+    const title = main?.querySelector<HTMLElement>(
+      '[data-testid="text-page-title"], [data-testid="text-greeting"]',
+    );
+    const titleGroup = title?.parentElement;
+    const kicker = titleGroup?.querySelector<HTMLElement>(":scope > div");
+    const body = titleGroup?.querySelector<HTMLElement>(":scope > p");
+    const describe = (element: HTMLElement | null | undefined) => {
+      if (!element) return null;
+      return {
+        tag: element.tagName.toLowerCase(),
+        text: element.innerText.trim().slice(0, 100),
+        fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
+        className: element.className,
+      };
+    };
+    const isVisible = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        Number.parseFloat(style.opacity) > 0 &&
+        element.getClientRects().length > 0
+      );
+    };
+    const headings = Array.from(
+      main?.querySelectorAll<HTMLElement>("h1, h2, h3, h4, h5, h6") ?? [],
+    )
+      .filter(isVisible)
+      .map((element) => ({
+        ...describe(element)!,
+        level: Number(element.tagName.slice(1)),
+      }));
+    const metadata = Array.from(
+      main?.querySelectorAll<HTMLElement>(
+        ".text-micro, .text-label, .text-meta, .text-control",
+      ) ?? [],
+    )
+      .filter(isVisible)
+      .map((element) => ({
+        ...describe(element)!,
+        token: ["micro", "label", "meta", "control"].find((name) =>
+          element.classList.contains(`text-${name}`),
+        ),
+      }));
+    const metrics = Array.from(
+      main?.querySelectorAll<HTMLElement>('[data-testid^="stat-"]') ?? [],
+    )
+      .filter(isVisible)
+      .map((element) => describe(element)!);
+    const oversizedLocalText = Array.from(
+      main?.querySelectorAll<HTMLElement>("*") ?? [],
+    )
+      .filter((element) => {
+        if (!isVisible(element)) return false;
+        if (
+          element.closest(
+            '[data-testid="text-focus-clock"], [data-testid="text-study-clock"]',
+          )
+        ) {
+          return false;
+        }
+        const directText = Array.from(element.childNodes)
+          .filter((node) => node.nodeType === Node.TEXT_NODE)
+          .map((node) => node.textContent?.trim() ?? "")
+          .filter(Boolean)
+          .join(" ");
+        return (
+          directText.length > 0 &&
+          Number.parseFloat(getComputedStyle(element).fontSize) >
+            limits["page-title"] + 0.5
+        );
+      })
+      .map((element) => describe(element)!);
+
+    return {
+      title: describe(title),
+      kicker: describe(kicker),
+      body: describe(body),
+      headings,
+      metadata,
+      metrics,
+      oversizedLocalText,
+    };
+  }, typographyLimits);
+
+  assert.ok(samples.title, `${label}: page title is missing.`);
+  assert.ok(
+    samples.title.className.split(/\s+/).includes("text-page-title"),
+    `${label}: page title must use the semantic page-title token: ${JSON.stringify(samples.title)}`,
+  );
+  assert.ok(
+    Math.abs(samples.title.fontSize - typographyLimits["page-title"]) <= 0.5,
+    `${label}: page title does not match the page-title token: ${JSON.stringify(samples.title)}`,
+  );
+  assert.ok(samples.kicker, `${label}: page metadata kicker is missing.`);
+  assert.ok(
+    samples.kicker.className.split(/\s+/).includes("text-label"),
+    `${label}: page metadata must use the semantic label token: ${JSON.stringify(samples.kicker)}`,
+  );
+  assert.ok(
+    Math.abs(samples.kicker.fontSize - typographyLimits.label) <= 0.5,
+    `${label}: page metadata does not match the label token: ${JSON.stringify(samples.kicker)}`,
+  );
+  assert.ok(samples.body, `${label}: page body text is missing.`);
+  assert.ok(
+    samples.body.className.split(/\s+/).includes("text-body"),
+    `${label}: page body must use the semantic body token: ${JSON.stringify(samples.body)}`,
+  );
+  assert.ok(
+    Math.abs(samples.body.fontSize - typographyLimits.body) <= 0.5,
+    `${label}: page body does not match the body token: ${JSON.stringify(samples.body)}`,
+  );
+
+  for (const heading of samples.headings) {
+    const maxSize =
+      heading.level === 1
+        ? typographyLimits["page-title"]
+        : typographyLimits.heading;
+    assert.ok(
+      heading.fontSize <= maxSize + 0.5,
+      `${label}: h${heading.level} exceeds its design-system size limit: ${JSON.stringify(heading)}`,
+    );
+  }
+  for (const item of samples.metadata) {
+    const token = item.token;
+    if (!token) continue;
+    assert.ok(
+      item.fontSize <= typographyLimits[token] + 0.5,
+      `${label}: metadata exceeds its ${token} token: ${JSON.stringify(item)}`,
+    );
+  }
+  for (const metric of samples.metrics) {
+    assert.ok(
+      metric.fontSize <= typographyLimits.heading + 0.5,
+      `${label}: metric exceeds the heading token: ${JSON.stringify(metric)}`,
+    );
+    const usesSemanticTextToken = [
+      "micro",
+      "label",
+      "meta",
+      "control",
+      "body",
+      "heading",
+      "page-title",
+    ].some((token) => metric.className.split(/\s+/).includes(`text-${token}`));
+    assert.ok(
+      metric.fontSize <= typographyLimits.body + 0.5 || usesSemanticTextToken,
+      `${label}: oversized metric bypasses semantic text tokens: ${JSON.stringify(metric)}`,
+    );
+  }
+  assert.deepEqual(
+    samples.oversizedLocalText,
+    [],
+    `${label}: oversized local text bypasses the design-system hierarchy.`,
+  );
+  return samples.metrics.length;
 }
 
 async function captureLayout(page: any, name: string) {
@@ -625,6 +808,44 @@ try {
   await desktop.getByTestId("link-nav-inicio").waitFor();
 
   const data = await seedRecords();
+  const desktopVisualRoutes = [
+    ["/", "home", "Inicio"],
+    ["/projetos", "projects", "Projetos"],
+    ["/projetos/" + data.projectId + "/desenvolvimento", "project-development", data.projectName],
+    ["/tarefas", "tasks", "Tarefas"],
+    ["/geral", "general", "Modo Geral"],
+    ["/tratamento", "treatments", "Tratamento diário"],
+    ["/calendario", "calendar", "Calendário"],
+    ["/estudos", "studies", "Estudos"],
+    ["/financeiro", "finance", "Financeiro"],
+    ["/foco", "focus", "Foco e Lazer"],
+    ["/atena", "atena", "Atena"],
+    ["/avisos", "notices", "Avisos"],
+    ["/atividade", "activity", "Atividade"],
+    ["/buscar?q=FluxoE2E", "search", "Buscar"],
+    ["/configuracoes", "settings", "Configurações"],
+  ] as const;
+  let typographyMetricSamples = 0;
+  for (const [route, slug, heading] of desktopVisualRoutes) {
+    if (route === "/") {
+      await desktop.goto(baseUrl);
+      await desktop.getByTestId("text-greeting").waitFor();
+      await desktop.getByTestId("stat-projects").waitFor();
+    } else {
+      await openTestPage(desktop, route, heading);
+    }
+    await checkNoOverflow(desktop, `${heading} desktop ${layoutTheme}`);
+    typographyMetricSamples += await assertCockpitTypography(
+      desktop,
+      `${heading} desktop ${layoutTheme}`,
+    );
+    await captureViewport(desktop, `desktop-${layoutTheme}-${slug}`);
+  }
+  assert.ok(
+    typographyMetricSamples > 0,
+    "The Cockpit route check did not inspect any representative metrics.",
+  );
+
   if (process.env.IMPERADOR_LAYOUT_ONLY === "1") {
     await execute({
       type: "focus.record",
@@ -670,32 +891,6 @@ try {
     await assertCalendarScroll(desktop, "Calendar month desktop", false);
     await desktop.getByTestId("button-mode-week").click();
     await captureLayout(desktop, "desktop-calendar");
-
-    const desktopVisualRoutes = [
-      ["/", "home", "Inicio"],
-      ["/projetos", "projects", "Projetos"],
-      ["/tarefas", "tasks", "Tarefas"],
-      ["/tratamento", "treatments", "Tratamento diário"],
-      ["/calendario", "calendar", "Calendário"],
-      ["/estudos", "studies", "Estudos"],
-      ["/financeiro", "finance", "Financeiro"],
-      ["/foco", "focus", "Foco e Lazer"],
-      ["/atena", "atena", "Atena"],
-      ["/avisos", "notices", "Avisos"],
-      ["/atividade", "activity", "Atividade"],
-      ["/buscar?q=FluxoE2E", "search", "Buscar"],
-      ["/configuracoes", "settings", "Configurações"],
-    ] as const;
-    for (const [route, slug, heading] of desktopVisualRoutes) {
-      if (route === "/") {
-        await desktop.goto(baseUrl);
-        await desktop.getByTestId("text-greeting").waitFor();
-      } else {
-        await openTestPage(desktop, route, heading);
-      }
-      await checkNoOverflow(desktop, `${heading} desktop ${layoutTheme}`);
-      await captureViewport(desktop, `desktop-${layoutTheme}-${slug}`);
-    }
 
     const ipadContext = await browser.newContext({
       viewport: { width: 1024, height: 768 },
@@ -753,6 +948,10 @@ try {
         await openTestPage(ipad, route, heading);
       }
       await checkNoOverflow(ipad, `${heading} iPad landscape ${layoutTheme}`);
+      await assertCockpitTypography(
+        ipad,
+        `${heading} iPad landscape ${layoutTheme}`,
+      );
       await captureViewport(ipad, `ipad-landscape-${layoutTheme}-${slug}`);
     }
     await ipadContext.close();

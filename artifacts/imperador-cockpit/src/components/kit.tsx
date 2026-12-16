@@ -424,7 +424,7 @@ export function Stat({
         </span>
       </div>
       <div
-        className="mt-2 font-mono text-xl font-semibold tracking-tight tabular-nums text-foreground"
+        className="mt-2 font-mono text-heading font-semibold tracking-tight tabular-nums text-foreground"
         data-testid={testid}
       >
         {value}
