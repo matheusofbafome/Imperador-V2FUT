@@ -12,6 +12,8 @@ import {
   parseFinanceCommand,
 } from "../../lib/imperador-domain/src/finance";
 import {
+  formatBalanceWithAccounts,
+  formatFinanceMoney,
   financeMoneyInput,
   readFinanceMoney,
 } from "../../artifacts/imperador-cockpit/src/lib/finance-money";
@@ -84,6 +86,11 @@ describe("Finance UI money preserves canonical cents", () => {
         readFinanceMoney(financeMoneyInput(value), true).cents,
         value,
       );
+  });
+  it("shows no accounts instead of a zero balance and formats USD in pt-BR", () => {
+    assert.equal(formatBalanceWithAccounts(0, "BRL", 0), "Sem contas");
+    assert.equal(formatBalanceWithAccounts(0, "USD", 1), "US$ 0,00");
+    assert.equal(formatFinanceMoney(12345, "USD"), "US$ 123,45");
   });
 });
 

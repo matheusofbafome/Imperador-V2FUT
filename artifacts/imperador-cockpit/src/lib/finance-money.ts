@@ -1,8 +1,17 @@
-import { parseMoneyText } from "@imperador/domain/src/finance";
-export {
-  financeCurrencies,
-  formatCents as formatFinanceMoney,
+import {
+  formatCents,
+  parseMoneyText,
 } from "@imperador/domain/src/finance";
+import type { FinanceCurrency } from "@imperador/contracts";
+export { financeCurrencies, formatCents as formatFinanceMoney } from "@imperador/domain/src/finance";
+
+export function formatBalanceWithAccounts(
+  cents: number,
+  currency: FinanceCurrency,
+  activeAccountCount: number,
+): string {
+  return activeAccountCount > 0 ? formatCents(cents, currency) : "Sem contas";
+}
 
 export function readFinanceMoney(
   text: string,

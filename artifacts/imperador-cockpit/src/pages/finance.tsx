@@ -60,6 +60,7 @@ import {
 } from "@/lib/v1-api";
 import {
   financeCurrencies,
+  formatBalanceWithAccounts,
   financeMoneyInput,
   formatFinanceMoney as fmtMoney,
   readFinanceMoney,
@@ -504,9 +505,11 @@ function FinanceInner() {
           value={
             ov.isLoading || ov.isError || book.isLoading || book.isError
               ? "··"
-              : currencyAccounts.length === 0
-                ? "Sem contas"
-                : fmtMoney(t?.balanceCents ?? 0, cur)
+              : formatBalanceWithAccounts(
+                  t?.balanceCents ?? 0,
+                  cur,
+                  currencyAccounts.length,
+                )
           }
           detail={
             book.isSuccess
