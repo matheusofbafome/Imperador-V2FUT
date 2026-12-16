@@ -371,7 +371,7 @@ export default function Calendar() {
     .reduce((s, i) => s + (i.minutes ?? 0), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
         kicker="Ambiente · Calendário"
         title="Calendário"

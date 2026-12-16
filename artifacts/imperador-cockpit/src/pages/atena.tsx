@@ -75,14 +75,14 @@ export default function Atena() {
     : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
         kicker="Sistema · Atena"
         title="Atena"
         sub="Assistente de contexto. Sugestões só viram registros com a sua confirmação."
       />
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="min-w-0 border-border bg-card">
           <CardContent className="flex flex-col gap-4 p-4 sm:p-5">
             {conv.isLoading ? (
@@ -146,7 +146,7 @@ export default function Atena() {
                           {m.proposals.map((p) => (
                             <div
                               key={p.id}
-                              className="rounded-lg border border-chart-2/30 bg-chart-2/5 p-3"
+                              className="rounded-lg border-l-2 border-chart-2/40 bg-chart-2/5 p-3"
                               data-testid={`card-proposal-${p.id}`}
                             >
                               <div className="flex items-start gap-2 text-xs font-semibold text-foreground">

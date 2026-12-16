@@ -121,7 +121,7 @@ export default function Notices() {
 
     return (
       <div
-        className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-border/80 sm:flex-row sm:items-start"
+        className="flex flex-col gap-3 border-b border-border px-3 py-3 transition-colors hover:bg-accent/30 sm:flex-row sm:items-start"
         data-testid={`row-notice-${n.id}`}
       >
         <div

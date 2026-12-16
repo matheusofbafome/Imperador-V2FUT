@@ -207,7 +207,7 @@ export default function General() {
   const totalFollowups = counts.reduce((sum, c) => sum + c.followups, 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
         title="Modo Geral"
         kicker="Visão consolidada"
@@ -272,8 +272,8 @@ export default function General() {
       </div>
 
       {section === 'inicio' ? (
-        <div className="space-y-6">
-          <section className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <div className="space-y-5">
+          <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Stat
               tone="mint"
               icon={<FolderKanban className="h-4 w-4" />}
@@ -308,7 +308,7 @@ export default function General() {
             />
           </section>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {counts.map((c) => (
               <Card
                 key={c.scope}

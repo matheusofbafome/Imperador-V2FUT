@@ -1360,7 +1360,7 @@ export default function Treatments() {
                     </div>
                   </div>
 
-                  <h2 className="break-words text-xl font-semibold leading-snug tracking-tight text-foreground md:text-2xl">
+                  <h2 className="break-words text-lg font-semibold leading-snug tracking-tight text-foreground">
                     {task.title}
                   </h2>
 
@@ -1506,7 +1506,7 @@ export default function Treatments() {
                     className="m-0"
                     data-testid="treatment-decision-bar"
                   >
-                    <CardContent className="space-y-5 p-6">
+                    <CardContent className="space-y-4 p-5">
                       {savingTreatment && (
                         <div
                           className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-muted-foreground"
@@ -1930,7 +1930,7 @@ export default function Treatments() {
 
                   {/* TAB 2: PENDÊNCIAS E DESDOBRAMENTOS */}
                   <TabsContent value="pending" className="m-0">
-                    <CardContent className="space-y-5 p-6">
+                    <CardContent className="space-y-4 p-5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
                           Checklist ({checklist.filter((c) => c.done).length}/
@@ -2195,7 +2195,7 @@ export default function Treatments() {
 
                   {/* TAB 3: AJUSTAR TAREFA */}
                   <TabsContent value="adjust" className="m-0">
-                    <CardContent className="space-y-4 p-6">
+                    <CardContent className="space-y-3 p-5">
                       {actionError && (
                         <Alert
                           variant="destructive"
@@ -2333,7 +2333,7 @@ export default function Treatments() {
 
                   {/* TAB 4: HISTÓRICO */}
                   <TabsContent value="history" className="m-0">
-                    <CardContent className="grid grid-cols-1 gap-5 p-6 md:grid-cols-2">
+                    <CardContent className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between font-mono text-label uppercase tracking-overline text-muted-foreground">
                           <span>Tratamentos anteriores</span>

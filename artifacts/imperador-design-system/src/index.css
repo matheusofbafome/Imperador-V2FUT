@@ -83,10 +83,10 @@
   --text-control--line-height: 1.25rem;
   --text-body: 0.875rem;
   --text-body--line-height: 1.25rem;
-  --text-heading: 1.5rem;
-  --text-heading--line-height: 2rem;
-  --text-page-title: 1.75rem;
-  --text-page-title--line-height: 2.25rem;
+  --text-heading: 1.25rem;
+  --text-heading--line-height: 1.75rem;
+  --text-page-title: 1.5rem;
+  --text-page-title--line-height: 2rem;
   --tracking-compact: 0.06em;
   --tracking-numeric: 0.07em;
   --tracking-overline: 0.08em;

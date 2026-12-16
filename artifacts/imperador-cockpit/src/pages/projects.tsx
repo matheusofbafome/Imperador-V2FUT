@@ -297,7 +297,7 @@ export default function Projects() {
         />
       </section>
 
-      <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-label="Diretório de projetos">
+      <section className="space-y-3" aria-label="Diretório de projetos">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-foreground">Diretório de projetos</h2>
@@ -957,7 +957,7 @@ function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => 
                       ) : (
                         <>
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground" data-testid="text-project-progress">
+                            <span className="font-mono text-xl font-semibold tabular-nums text-foreground" data-testid="text-project-progress">
                               {projectProgressLabel(pr)}
                             </span>
                             <span className="font-mono text-xs tabular-nums text-muted-foreground">

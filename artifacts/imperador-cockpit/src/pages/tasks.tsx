@@ -753,7 +753,7 @@ export default function Tasks() {
                         data-selecting={selecting}
                         data-testid={`row-task-${t.id}`}
                         className={cn(
-                          'flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-border/80',
+                          'flex flex-wrap items-center gap-3 border-b border-border px-3 py-2.5 transition-colors hover:bg-accent/30 last:border-b-0',
                           done && 'opacity-65',
                           isSel && 'border-primary/50 bg-primary/5',
                         )}

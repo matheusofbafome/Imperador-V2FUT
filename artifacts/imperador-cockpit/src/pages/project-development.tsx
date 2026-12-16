@@ -468,7 +468,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     )[0] ?? sortQueue(openTasks)[0];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
         kicker={`Projeto · ${scope === "pessoal" ? "Pessoal" : "Profissional"}`}
         title={project.name}
@@ -497,7 +497,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
               </p>
             </div>
             <span
-              className="font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground"
+              className="font-mono text-xl font-semibold tracking-tight tabular-nums text-foreground"
               data-testid="text-dev-progress"
               aria-label={
                 progress.tasks === 0
@@ -526,7 +526,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
           )}
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
+            <div className="px-3.5 py-2.5">
               <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {progress.tasks === 0
                   ? "Sem tarefas definidas"
@@ -540,7 +540,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                     : "Tarefas concluídas"}
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
+            <div className="px-3.5 py-2.5">
               <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {openTasks.length}
               </div>
@@ -548,7 +548,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 Pendências abertas
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
+            <div className="px-3.5 py-2.5">
               <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {progress.milestonesDone}/{progress.milestones}
               </div>
@@ -556,7 +556,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                 Marcos alcançados
               </div>
             </div>
-            <div className="rounded-lg border border-border bg-muted/25 px-3.5 py-2.5">
+            <div className="px-3.5 py-2.5">
               <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
                 {overview.stages.length}
               </div>

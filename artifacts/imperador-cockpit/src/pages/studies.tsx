@@ -664,7 +664,7 @@ function StudiesInner() {
                                   <div className="font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
                                     {subjectName(activeCurriculum.subjectId)} · CRONOGRAMA
                                   </div>
-                                  <h2 className="mt-1 break-words text-lg font-semibold tracking-tight text-foreground">
+                                  <h2 className="mt-1 break-words text-heading font-semibold tracking-tight text-foreground">
                                     {activeCurriculum.title}
                                   </h2>
                                   <div className="mt-0.5 font-mono text-xs text-muted-foreground tabular-nums">
@@ -780,7 +780,7 @@ function StudiesInner() {
                               const badge = statusBadge[act.status];
                               return (
                                 <div
-                                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 p-3.5 transition-colors hover:border-border/80"
+                                  className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-3 transition-colors hover:bg-accent/30 last:border-b-0"
                                   key={act.id}
                                   data-testid={`row-activity-${act.id}`}
                                 >
@@ -1076,7 +1076,7 @@ function StudiesInner() {
                         )}
                         <div className="mt-auto grid gap-2 pt-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="font-mono text-xl font-semibold text-foreground tabular-nums">
+                            <span className="font-mono text-lg font-semibold text-foreground tabular-nums">
                               {st.total ? `${pct}%` : '—'}
                             </span>
                             <span className="text-right font-mono text-label text-muted-foreground tabular-nums">

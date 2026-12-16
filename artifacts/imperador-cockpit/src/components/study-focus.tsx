@@ -353,7 +353,7 @@ export function StudyFocusPanel() {
                   : "Estudo em andamento"}
             </div>
             <div
-              className="my-2 font-mono text-5xl font-semibold tracking-tight text-foreground tabular-nums"
+              className="my-2 font-mono text-4xl font-semibold tracking-tight text-foreground tabular-nums"
               data-testid="text-study-clock"
             >
               {fmtClock(focus.studyElapsed)}

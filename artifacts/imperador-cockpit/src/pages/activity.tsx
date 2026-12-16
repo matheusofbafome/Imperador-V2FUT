@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Activity as ActivityIcon, Bot, Sparkles, User } from 'lucide-react';
 import { Button } from '@workspace/imperador-design-system/components/ui/button';
-import { Card, CardContent } from '@workspace/imperador-design-system/components/ui/card';
 import { cn } from '@workspace/imperador-design-system/lib/utils';
 import type { ActivityPage, OperationSource } from '@imperador/contracts';
 import { useV1, useV1Query } from '@/lib/v1-context';
@@ -184,40 +183,38 @@ export default function ActivityPageView() {
               Os comandos confirmados neste âmbito aparecerão aqui.
             </Empty>
           ) : (
-            <Card className="border-border bg-card">
-              <CardContent className="divide-y divide-border p-0">
-                {items.map((i) => {
-                  const src = (i.source ?? 'user') as OperationSource;
-                  const Icon = sourceIcon[src];
-                  return (
-                    <div
-                      key={i.id}
-                      className="grid grid-cols-1 items-start gap-2 px-4 py-3 sm:grid-cols-[148px_20px_minmax(0,1fr)] sm:gap-3"
-                      data-testid={`row-activity-${i.id}`}
-                    >
-                      <span className="font-mono text-label tabular-nums text-muted-foreground sm:pt-0.5">
-                        {fmtDateTime(i.occurredAt)}
-                      </span>
-                      <Icon
-                        className={cn('hidden h-4 w-4 sm:mt-0.5 sm:block', sourceIconColor[src])}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold leading-snug text-foreground break-words">
-                            {i.record?.label ?? describe(i.type)}
-                          </span>
-                          <ToneBadge tone={sourceTone[src]}>{sourceLabel[src]}</ToneBadge>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                          <span className="font-mono text-label">{describe(i.type)}</span>
-                        </div>
+            <div className="divide-y divide-border border-y border-border">
+              {items.map((i) => {
+                const src = (i.source ?? 'user') as OperationSource;
+                const Icon = sourceIcon[src];
+                return (
+                  <div
+                    key={i.id}
+                    className="grid grid-cols-1 items-start gap-2 px-4 py-3 sm:grid-cols-[148px_20px_minmax(0,1fr)] sm:gap-3"
+                    data-testid={`row-activity-${i.id}`}
+                  >
+                    <span className="font-mono text-label tabular-nums text-muted-foreground sm:pt-0.5">
+                      {fmtDateTime(i.occurredAt)}
+                    </span>
+                    <Icon
+                      className={cn('hidden h-4 w-4 sm:mt-0.5 sm:block', sourceIconColor[src])}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold leading-snug text-foreground break-words">
+                          {i.record?.label ?? describe(i.type)}
+                        </span>
+                        <ToneBadge tone={sourceTone[src]}>{sourceLabel[src]}</ToneBadge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                        <span className="font-mono text-label">{describe(i.type)}</span>
                       </div>
                     </div>
-                  );
-                })}
-              </CardContent>
-            </Card>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

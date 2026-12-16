@@ -78,7 +78,7 @@ function Measure({
         <div className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
           {title}
         </div>
-        <div className="font-mono text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+        <div className="font-mono text-xl font-semibold tracking-tight text-foreground tabular-nums">
           {amount(measure)}
         </div>
         <p className="text-xs leading-relaxed text-muted-foreground">

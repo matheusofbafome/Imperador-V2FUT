@@ -120,12 +120,12 @@ export const tokens = {
         "lineHeight": "1.25rem"
       },
       "heading": {
-        "fontSize": "1.5rem",
-        "lineHeight": "2rem"
+        "fontSize": "1.25rem",
+        "lineHeight": "1.75rem"
       },
       "page-title": {
-        "fontSize": "1.75rem",
-        "lineHeight": "2.25rem"
+        "fontSize": "1.5rem",
+        "lineHeight": "2rem"
       }
     },
     "letterSpacing": {

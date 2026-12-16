@@ -464,7 +464,7 @@ function FinanceInner() {
         </Button>
       </PageHead>
 
-      <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-end gap-3 border-y border-border py-3">
         <div className="w-36">
           <Field label="Moeda da visão">
             <DarkSelect
@@ -694,7 +694,7 @@ function FinanceInner() {
               <div className="grid gap-2.5">
                 {obligations.map((o) => (
                   <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80"
+                    className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-3 py-3 transition-colors hover:bg-accent/30 last:border-b-0"
                     key={o.id}
                     data-testid={`row-obligation-${o.id}`}
                   >

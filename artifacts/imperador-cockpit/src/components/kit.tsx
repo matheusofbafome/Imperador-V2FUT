@@ -155,7 +155,7 @@ export function PageHead({
   titleTestId?: string;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
         <div className="flex items-center gap-2 font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
@@ -164,12 +164,12 @@ export function PageHead({
         <h1
           tabIndex={-1}
           data-testid={titleTestId}
-          className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground focus:outline-none md:text-page-title md:leading-tight"
+          className="mt-1 text-page-title font-semibold tracking-tight text-foreground focus:outline-none"
         >
           {title}
         </h1>
         {sub ? (
-          <p className="mt-1 text-sm text-muted-foreground">{sub}</p>
+          <p className="mt-1 text-body text-muted-foreground">{sub}</p>
         ) : null}
       </div>
       {children ? (
@@ -408,7 +408,7 @@ export function Stat({
   testid: string;
 }) {
   return (
-    <div className="flex h-full min-h-[118px] flex-col justify-between rounded-xl border border-border bg-card p-5 transition-colors hover:border-border/80">
+    <div className="flex h-full min-h-28 flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80">
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
           {label}
@@ -424,12 +424,12 @@ export function Stat({
         </span>
       </div>
       <div
-        className="mt-3 font-mono text-2xl font-semibold tracking-tight tabular-nums text-foreground"
+        className="mt-2 font-mono text-xl font-semibold tracking-tight tabular-nums text-foreground"
         data-testid={testid}
       >
         {value}
       </div>
-      <div className="mt-1.5 min-h-[16px] truncate text-xs text-muted-foreground">
+      <div className="mt-1 min-h-[16px] truncate text-xs text-muted-foreground">
         {detail ?? '\u00A0'}
       </div>
     </div>

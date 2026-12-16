@@ -48,6 +48,9 @@ let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 let baseUrl = "";
 const pageErrors: string[] = [];
 const layoutScreenshotDir = process.env.IMPERADOR_LAYOUT_SCREENSHOT_DIR;
+const layoutTheme = process.env.IMPERADOR_LAYOUT_THEME === "light"
+  ? "light"
+  : "dark";
 const layoutOnlyDone = Symbol("layout-only-checks-complete");
 
 function check(condition: unknown, message: string): asserts condition {
@@ -72,6 +75,14 @@ async function captureLayout(page: any, name: string) {
   await page.screenshot({
     path: path.join(layoutScreenshotDir, `${name}.png`),
     fullPage: true,
+  });
+}
+
+async function captureViewport(page: any, name: string) {
+  if (!layoutScreenshotDir) return;
+  await mkdir(layoutScreenshotDir, { recursive: true });
+  await page.screenshot({
+    path: path.join(layoutScreenshotDir, `${name}.png`),
   });
 }
 
@@ -600,10 +611,10 @@ try {
   });
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   desktop.on("pageerror", (error: Error) => pageErrors.push(error.message));
-  await desktop.addInitScript(() => {
+  await desktop.addInitScript((theme: string) => {
     localStorage.setItem("imperador.scope", "pessoal");
-    localStorage.setItem("imperador.theme", "dark");
-  });
+    localStorage.setItem("imperador.theme", theme);
+  }, layoutTheme);
   const accountEmail = `populated-e2e-${randomUUID()}@imperador.local`;
   const accountPassword = "senha-temporaria-e2e";
   await desktop.goto(baseUrl);
@@ -660,6 +671,32 @@ try {
     await desktop.getByTestId("button-mode-week").click();
     await captureLayout(desktop, "desktop-calendar");
 
+    const desktopVisualRoutes = [
+      ["/", "home", "Inicio"],
+      ["/projetos", "projects", "Projetos"],
+      ["/tarefas", "tasks", "Tarefas"],
+      ["/tratamento", "treatments", "Tratamento diário"],
+      ["/calendario", "calendar", "Calendário"],
+      ["/estudos", "studies", "Estudos"],
+      ["/financeiro", "finance", "Financeiro"],
+      ["/foco", "focus", "Foco e Lazer"],
+      ["/atena", "atena", "Atena"],
+      ["/avisos", "notices", "Avisos"],
+      ["/atividade", "activity", "Atividade"],
+      ["/buscar?q=FluxoE2E", "search", "Buscar"],
+      ["/configuracoes", "settings", "Configurações"],
+    ] as const;
+    for (const [route, slug, heading] of desktopVisualRoutes) {
+      if (route === "/") {
+        await desktop.goto(baseUrl);
+        await desktop.getByTestId("text-greeting").waitFor();
+      } else {
+        await openTestPage(desktop, route, heading);
+      }
+      await checkNoOverflow(desktop, `${heading} desktop ${layoutTheme}`);
+      await captureViewport(desktop, `desktop-${layoutTheme}-${slug}`);
+    }
+
     const ipadContext = await browser.newContext({
       viewport: { width: 1024, height: 768 },
       deviceScaleFactor: 2,
@@ -668,10 +705,10 @@ try {
     await ipadContext.addCookies(await desktop.context().cookies(baseUrl));
     const ipad = await ipadContext.newPage();
     ipad.on("pageerror", (error: Error) => pageErrors.push(error.message));
-    await ipad.addInitScript(() => {
+    await ipad.addInitScript((theme: string) => {
       localStorage.setItem("imperador.scope", "pessoal");
-      localStorage.setItem("imperador.theme", "dark");
-    });
+      localStorage.setItem("imperador.theme", theme);
+    }, layoutTheme);
     await ipad.goto(baseUrl);
     await ipad.getByTestId("stat-projects").waitFor();
     await assertKpiGrid(ipad, 2, "Home iPad landscape");
@@ -708,6 +745,16 @@ try {
     await ipad.getByTestId("button-mode-month").click();
     await assertCalendarScroll(ipad, "Calendar month iPad landscape", false);
     await captureLayout(ipad, "ipad-landscape-calendar");
+    for (const [route, slug, heading] of desktopVisualRoutes) {
+      if (route === "/") {
+        await ipad.goto(baseUrl);
+        await ipad.getByTestId("text-greeting").waitFor();
+      } else {
+        await openTestPage(ipad, route, heading);
+      }
+      await checkNoOverflow(ipad, `${heading} iPad landscape ${layoutTheme}`);
+      await captureViewport(ipad, `ipad-landscape-${layoutTheme}-${slug}`);
+    }
     await ipadContext.close();
 
     const portraitContext = await browser.newContext({
@@ -718,10 +765,10 @@ try {
     await portraitContext.addCookies(await desktop.context().cookies(baseUrl));
     const portrait = await portraitContext.newPage();
     portrait.on("pageerror", (error: Error) => pageErrors.push(error.message));
-    await portrait.addInitScript(() => {
+    await portrait.addInitScript((theme: string) => {
       localStorage.setItem("imperador.scope", "pessoal");
-      localStorage.setItem("imperador.theme", "dark");
-    });
+      localStorage.setItem("imperador.theme", theme);
+    }, layoutTheme);
     await portrait.goto(baseUrl);
     await portrait.getByTestId("stat-projects").waitFor();
     await assertKpiGrid(portrait, 2, "Home iPad portrait");

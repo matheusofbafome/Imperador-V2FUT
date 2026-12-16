@@ -240,7 +240,7 @@ export default function Home() {
     .join(' · ');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHead
         kicker={`${todayLabel} · ${scopeLabel(scope)}`}
         title={`${greet}, ${name}.`}
@@ -338,11 +338,11 @@ export default function Home() {
 
       {/* Main Tactical Board + Contextual Inspector */}
       <section
-        className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]"
+        className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]"
         data-testid="home-main-layout"
       >
         {/* Center Column */}
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-5">
           {/* Next Action Spotlight */}
           {stateQuery.isLoading ? (
             <UiSkeleton className="h-44 w-full rounded-xl" />
@@ -351,7 +351,7 @@ export default function Home() {
               className="overflow-hidden border-border border-t-2 border-t-primary bg-card"
               data-testid="card-next-action"
             >
-              <CardContent className="p-5 md:p-6">
+              <CardContent className="p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-label font-medium uppercase tracking-kicker">
                   <span className="inline-flex items-center gap-2 text-primary">
                     <span className="h-1.5 w-1.5 rounded-full bg-primary" />
@@ -363,7 +363,7 @@ export default function Home() {
                 </div>
 
                 <h2
-                  className="mt-3 text-xl font-semibold leading-snug tracking-tight text-foreground md:text-2xl"
+                  className="mt-3 text-lg font-semibold leading-snug tracking-tight text-foreground"
                   data-testid="text-next-title"
                 >
                   {nextTask.title}
@@ -462,7 +462,7 @@ export default function Home() {
                       key={p.taskId}
                       href={`/tarefas?id=${p.taskId}`}
                       data-testid={`row-priority-${p.taskId}`}
-                      className="group flex items-start gap-3 rounded-lg border border-border/80 bg-background/50 px-3.5 py-2.5 transition-colors hover:border-border hover:bg-accent/50"
+                      className="group flex items-start gap-3 rounded-lg px-3.5 py-2.5 transition-colors hover:bg-accent/50"
                     >
                       <span
                         className={cn(
@@ -528,7 +528,7 @@ export default function Home() {
                         {dayConflicts.slice(0, 5).map((c, idx) => (
                           <div
                             key={`${c.a}-${c.b}-${idx}`}
-                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2"
+                            className="flex items-start gap-2.5 rounded-lg px-3 py-2"
                           >
                             <span
                               className={cn(
@@ -571,7 +571,7 @@ export default function Home() {
                           <Link
                             key={`${a.taskId}-${a.kind}-${idx}`}
                             href={`/tarefas?id=${a.taskId}`}
-                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2 transition-colors hover:border-border hover:bg-accent/50"
+                            className="flex items-start gap-2.5 rounded-lg px-3 py-2 transition-colors hover:bg-accent/50"
                           >
                             <span
                               className={cn(
@@ -610,7 +610,7 @@ export default function Home() {
                           <Link
                             key={b.taskId}
                             href={`/tarefas?id=${b.taskId}`}
-                            className="flex items-start gap-2.5 rounded-lg border border-border/80 bg-background/50 px-3 py-2 transition-colors hover:border-border hover:bg-accent/50"
+                            className="flex items-start gap-2.5 rounded-lg px-3 py-2 transition-colors hover:bg-accent/50"
                           >
                             <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
                             <div className="min-w-0 flex-1">

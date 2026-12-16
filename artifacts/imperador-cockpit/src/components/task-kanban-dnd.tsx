@@ -75,7 +75,7 @@ export function KanbanDropColumn({
       ref={setNodeRef}
       data-over={isOver}
       className={cn(
-        'flex min-h-[340px] w-[300px] shrink-0 flex-col gap-2.5 rounded-xl border border-border bg-muted/25 p-3 transition-colors xl:w-auto xl:min-w-0 xl:flex-1',
+        'flex min-h-[340px] w-[300px] shrink-0 flex-col gap-2.5 border-t border-border pt-3 transition-colors xl:w-auto xl:min-w-0 xl:flex-1',
         isOver && 'border-primary/60 bg-primary/5 ring-1 ring-primary/40',
         className,
       )}

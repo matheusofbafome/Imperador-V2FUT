@@ -82,7 +82,7 @@ export default function Search() {
           {results.map((r) => {
             const to = mapPath(r.path, r.kind, r.id);
             const rowClasses =
-              'flex flex-col gap-2.5 rounded-xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-border/80 hover:bg-accent/40 sm:flex-row sm:items-center';
+              'flex flex-col gap-2.5 border-b border-border px-3 py-3 transition-colors hover:bg-accent/40 sm:flex-row sm:items-center';
             const body = (
               <>
                 <ToneBadge tone="sky" className="w-fit shrink-0">

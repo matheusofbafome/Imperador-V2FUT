@@ -215,7 +215,7 @@ export default function Focus() {
         data-testid="focus-main-layout"
       >
         <Card>
-          <CardContent className="p-6 md:p-8">
+          <CardContent className="p-5">
             {(!ex && mode === "study") || focus.active?.studySession ? (
               <StudyFocusPanel />
             ) : focus.query.isLoading ? (
@@ -234,7 +234,7 @@ export default function Focus() {
                 Alterne o âmbito no topo para controlá-la.
               </Empty>
             ) : (
-              <div className="mx-auto grid max-w-[520px] gap-6">
+              <div className="mx-auto grid max-w-[520px] gap-5">
                 <div className="relative mx-auto flex h-[260px] w-[260px] items-center justify-center">
                   <svg
                     width="260"
@@ -274,7 +274,7 @@ export default function Focus() {
                         : "Pronto para começar"}
                     </div>
                     <div
-                      className="mt-1.5 font-mono text-5xl font-semibold tracking-tight text-foreground tabular-nums"
+                      className="mt-1.5 font-mono text-4xl font-semibold tracking-tight text-foreground tabular-nums"
                       data-testid="text-focus-clock"
                     >
                       {focus.overdue ? "+" : ""}
