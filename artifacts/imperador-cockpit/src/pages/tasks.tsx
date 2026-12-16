@@ -663,7 +663,7 @@ export default function Tasks() {
                 data-active={status === 'open_all'}
                 aria-pressed={status === 'open_all'}
                 onClick={() => setStatus('open_all')}
-                data-testid="filter-status-open"
+                data-testid="filter-status-open-all"
               >
                 Abertas
               </Button>
@@ -693,6 +693,7 @@ export default function Tasks() {
                 data-active={status === 'archived'}
                 aria-pressed={status === 'archived'}
                 onClick={() => setStatus('archived')}
+                data-testid="filter-status-archived"
               >
                 Arquivadas
                 <span className="font-mono text-label tabular-nums opacity-70">

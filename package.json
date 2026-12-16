@@ -14,6 +14,7 @@
     "test:v1.1-archive": "node ./scripts/test-v1.1-archive-browser.mjs",
     "test:study-ui": "node ./scripts/test-study-collection.mjs",
     "test:e2e:authenticated": "node ./scripts/test-authenticated-module-flows.mjs",
+    "test:e2e:kanban-count": "IMPERADOR_E2E_KANBAN_COUNT_ONLY=1 node ./scripts/test-authenticated-module-flows.mjs",
     "test:e2e:populated-modules": "node ./scripts/test-populated-module-flows.mjs",
     "typecheck": "pnpm run check:no-migration-backup && pnpm run check:no-v1-artifact-references && pnpm run check:v1.1-archive-integrity && pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "build:replit": "node ./scripts/replit-runtime.mjs build",

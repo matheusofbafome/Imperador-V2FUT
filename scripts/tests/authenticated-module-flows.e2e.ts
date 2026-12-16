@@ -495,6 +495,7 @@ let baseUrl = "";
 const pageErrors: string[] = [];
 const taskValidationOnlyDone = Symbol("task-validation-only-done");
 const treatmentOnlyDone = Symbol("treatment-only-done");
+const kanbanCountOnlyDone = Symbol("kanban-count-only-done");
 
 async function testTaskFormPreservesCheckboxes(page: any) {
   await openTestPage(page, "/tarefas", "Tarefas");
@@ -812,6 +813,139 @@ try {
     assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
     console.log("Task form validation preserved checkbox choices and allowed resubmission.");
     throw taskValidationOnlyDone;
+  }
+
+  if (process.env.IMPERADOR_E2E_KANBAN_COUNT_ONLY === "1") {
+    const createTask = async (title: string, inbox = false) => {
+      const created = await store.execute(store.owner.id, {
+        command: {
+          type: "task.create",
+          scope: "pessoal",
+          projectId: null,
+          title,
+          inbox,
+        },
+        operationId: randomUUID(),
+      });
+      return created.receipt.entityId;
+    };
+    const taskIds = {
+      inbox: await createTask("E2E Kanban entrada", true),
+      open: await createTask("E2E Kanban a fazer"),
+      in_progress: await createTask("E2E Kanban em andamento"),
+      waiting: await createTask("E2E Kanban aguardando"),
+      completed: await createTask("E2E Kanban concluída"),
+      cancelled: await createTask("E2E Kanban cancelada"),
+      archived: await createTask("E2E Kanban arquivada"),
+    };
+    const currentTask = async (id: string) => {
+      const state = await store.getState(store.owner.id, "pessoal");
+      const task = state.tasks.find((item) => item.id === id);
+      assert.ok(task, `Disposable Kanban task ${id} was not created.`);
+      return task;
+    };
+    const changeStatus = async (
+      id: string,
+      status: "in_progress" | "waiting" | "cancelled",
+    ) => {
+      const task = await currentTask(id);
+      await store.execute(store.owner.id, {
+        command: {
+          type: "task.state",
+          scope: "pessoal",
+          taskId: id,
+          expectedVersion: task.version,
+          status,
+          waitingReason: status === "waiting" ? "E2E" : "",
+        },
+        operationId: randomUUID(),
+      });
+    };
+
+    await changeStatus(taskIds.in_progress, "in_progress");
+    await changeStatus(taskIds.waiting, "waiting");
+    await changeStatus(taskIds.cancelled, "cancelled");
+    const completedTask = await currentTask(taskIds.completed);
+    await store.execute(store.owner.id, {
+      command: {
+        type: "task.progress",
+        scope: "pessoal",
+        taskId: taskIds.completed,
+        expectedVersion: completedTask.version,
+        kind: "complete",
+        note: "",
+      },
+      operationId: randomUUID(),
+    });
+    const archivedTask = await currentTask(taskIds.archived);
+    await store.execute(store.owner.id, {
+      command: {
+        type: "task.archive",
+        scope: "pessoal",
+        taskId: taskIds.archived,
+        expectedVersion: archivedTask.version,
+      },
+      operationId: randomUUID(),
+    });
+
+    const filterCases = [
+      { id: "filter-status-open-all", visible: ["inbox", "open", "in_progress", "waiting"] },
+      { id: "filter-status-inbox", visible: ["inbox"] },
+      { id: "filter-status-open", visible: ["open"] },
+      { id: "filter-status-in_progress", visible: ["in_progress"] },
+      { id: "filter-status-waiting", visible: ["waiting"] },
+      { id: "filter-status-completed", visible: [] },
+      { id: "filter-status-cancelled", visible: [] },
+      { id: "filter-status-archived", visible: [] },
+    ] as const;
+    const statusToColumn: Record<string, string> = {
+      inbox: "inbox",
+      open: "open",
+      in_progress: "in_progress",
+      waiting: "waiting",
+    };
+    await desktop.goto(`${baseUrl}/tarefas`);
+    await desktop.getByTestId("filter-status-open-all").waitFor();
+    for (const filterCase of filterCases) {
+      await desktop.getByTestId(filterCase.id).click();
+      await desktop.getByTestId("tab-kanban").click();
+
+      const countText = await desktop
+        .getByTestId("text-task-filtered-count")
+        .innerText();
+      const count = Number(countText.match(/^\d+/)?.[0]);
+      assert.ok(Number.isFinite(count), `Could not parse Kanban count: ${countText}`);
+      const cards = desktop.locator('[data-testid^="card-task-"]');
+      const cardCount = await cards.count();
+      assert.equal(
+        count,
+        cardCount,
+        `Kanban counter (${count}) did not match visible cards (${cardCount}) for ${filterCase.id}.`,
+      );
+      assert.equal(
+        cardCount,
+        filterCase.visible.length,
+        `Unexpected visible Kanban cards for ${filterCase.id}.`,
+      );
+      if (filterCase.visible.length > 0) {
+        const columns = desktop.locator('[data-testid^="column-"]');
+        assert.equal(await columns.count(), 4, "Kanban should render all four columns.");
+        for (const status of ["inbox", "open", "in_progress", "waiting"]) {
+          const expected = filterCase.visible.filter((item) => item === status).length;
+          assert.equal(
+            await desktop.getByTestId(`column-${status}`).locator('[data-testid^="card-task-"]').count(),
+            expected,
+            `Wrong card count in the ${statusToColumn[status]} column for ${filterCase.id}.`,
+          );
+        }
+      }
+      await desktop.getByTestId("tab-list").click();
+    }
+    assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+    console.log(
+      "Authenticated Kanban count matched visible cards across all four columns and status filters.",
+    );
+    throw kanbanCountOnlyDone;
   }
 
   if (process.env.IMPERADOR_E2E_TREATMENT_ONLY === "1") {
@@ -2179,7 +2313,12 @@ try {
     "Authenticated desktop and iPad flows passed, including checkbox mouse, keyboard, and touch checks.",
   );
 } catch (error) {
-  if (error !== taskValidationOnlyDone && error !== treatmentOnlyDone) throw error;
+  if (
+    error !== taskValidationOnlyDone &&
+    error !== treatmentOnlyDone &&
+    error !== kanbanCountOnlyDone
+  )
+    throw error;
 } finally {
   await browser?.close().catch(() => undefined);
   await frontend?.close().catch(() => undefined);
