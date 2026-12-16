@@ -235,14 +235,24 @@ try {
     `Geral downloaded the Recharts chunk: ${generalChartChunks.join(", ")}`,
   );
 
-  const focusChartRequest = chartPage.waitForRequest(
-    (request: any) => isChartChunkUrl(new URL(request.url()).pathname),
-    { timeout: 15_000 },
-  );
   await chartPage.goto(`${baseUrl}/foco`);
   await chartPage
     .getByRole("heading", { name: "Foco e Lazer", exact: true })
     .waitFor();
+  const emptyFocusState = chartPage.getByText(
+    "Sem sessões de foco no período",
+    { exact: true },
+  );
+  await emptyFocusState.waitFor({ state: "visible" });
+  await chartPage.getByTestId("button-manual-record").click();
+  await chartPage.getByTestId("input-record-minutes").fill("25");
+  const focusChartRequest = chartPage.waitForRequest(
+    (request: any) => isChartChunkUrl(new URL(request.url()).pathname),
+    { timeout: 15_000 },
+  );
+  await chartPage.getByTestId("button-submit-record").click();
+  await chartPage.getByRole("dialog").waitFor({ state: "hidden" });
+  await emptyFocusState.waitFor({ state: "hidden" });
   const focusChunk = await focusChartRequest;
   await verifySvg(chartPage, "svg.recharts-surface", "Foco");
   await verifyKeyboardChart(
@@ -321,7 +331,7 @@ try {
   await financeContext.close();
 
   console.log(
-    "Production chart chunks passed: Início and Geral deferred Recharts; Foco and Financeiro loaded it and rendered SVG charts.",
+    "Production chart chunks passed: Início and Geral deferred Recharts; Foco showed its empty state then loaded Recharts after a manual session; Financeiro rendered its chart.",
   );
 } finally {
   await browser?.close().catch(() => undefined);
