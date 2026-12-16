@@ -84,10 +84,65 @@ async function checkNoOverflow(page: any, label: string) {
     viewport: document.documentElement.clientWidth,
     document: document.documentElement.scrollWidth,
     body: document.body.scrollWidth,
+    offenders: Array.from(document.querySelectorAll<HTMLElement>("body *"))
+      .map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          tag: element.tagName.toLowerCase(),
+          id: element.id,
+          className: typeof element.className === "string" ? element.className : "",
+          text: (element.innerText ?? element.getAttribute("aria-label") ?? "")
+            .trim()
+            .slice(0, 80),
+          left: Math.round(rect.left),
+          right: Math.round(rect.right),
+          width: Math.round(rect.width),
+          scrollWidth: element.scrollWidth,
+          clientWidth: element.clientWidth,
+        };
+      })
+      .filter((element) => element.right > document.documentElement.clientWidth + 1)
+      .slice(0, 8),
   }));
   assert.ok(
     sizes.document <= sizes.viewport + 1 && sizes.body <= sizes.viewport + 1,
     `${label} overflowed horizontally: ${JSON.stringify(sizes)}`,
+  );
+}
+
+async function assertKeyboardFocusVisible(page: any, label: string) {
+  const target = page
+    .locator(
+      "#main-content button:visible:not(:disabled), #main-content a:visible, #main-content input:visible:not(:disabled)",
+    )
+    .first();
+  await target.waitFor({ state: "visible" });
+  await target.focus();
+  await page.keyboard.press("Tab");
+  const focus = await page.evaluate(() => {
+    const element = document.activeElement as HTMLElement | null;
+    if (!element) return null;
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      isVisible: element.matches(":focus-visible"),
+      hasIndicator:
+        (style.outlineStyle !== "none" && style.outlineWidth !== "0px") ||
+        style.boxShadow !== "none",
+      left: rect.left,
+      right: rect.right,
+      viewport: document.documentElement.clientWidth,
+      text: element.innerText?.trim() || element.getAttribute("aria-label") || "",
+    };
+  });
+  assert.ok(focus, `${label}: keyboard focus left the document.`);
+  assert.ok(
+    focus.isVisible && focus.hasIndicator,
+    `${label}: the keyboard-focused control has no visible focus indicator (${JSON.stringify(focus)}).`,
+  );
+  assert.ok(
+    focus.left >= -1 && focus.right <= focus.viewport + 1,
+    `${label}: the keyboard-focused control is clipped horizontally (${JSON.stringify(focus)}).`,
   );
 }
 
@@ -104,7 +159,7 @@ async function assertCockpitTypography(page: any, label: string) {
       if (!element) return null;
       return {
         tag: element.tagName.toLowerCase(),
-        text: element.innerText.trim().slice(0, 100),
+        text: (element.innerText ?? element.textContent ?? "").trim().slice(0, 100),
         fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
         className: element.className,
       };
@@ -1016,8 +1071,53 @@ try {
     await captureLayout(portrait, "ipad-portrait-calendar");
     await portraitContext.close();
 
+    // Browser zoom halves the available CSS viewport. These tablet-sized
+    // viewports model that 200% layout while preserving the tablet pixel ratio.
+    for (const [orientation, viewport] of [
+      ["landscape", { width: 512, height: 384 }],
+      ["portrait", { width: 417, height: 597 }],
+    ] as const) {
+      const zoomContext = await browser.newContext({
+        viewport,
+        deviceScaleFactor: 2,
+        hasTouch: true,
+      });
+      await zoomContext.addCookies(await desktop.context().cookies(baseUrl));
+      const zoomPage = await zoomContext.newPage();
+      zoomPage.on("pageerror", (error: Error) => pageErrors.push(error.message));
+      await zoomPage.addInitScript((theme: string) => {
+        localStorage.setItem("imperador.scope", "pessoal");
+        localStorage.setItem("imperador.theme", theme);
+      }, layoutTheme);
+      for (const [route, slug, heading] of desktopVisualRoutes) {
+        if (route === "/") {
+          await zoomPage.goto(baseUrl);
+          await zoomPage.getByTestId("text-greeting").waitFor();
+        } else {
+          await openTestPage(zoomPage, route, heading);
+        }
+        await checkNoOverflow(
+          zoomPage,
+          `${heading} tablet ${orientation} at 200% zoom ${layoutTheme}`,
+        );
+        await assertCockpitTypography(
+          zoomPage,
+          `${heading} tablet ${orientation} at 200% zoom ${layoutTheme}`,
+        );
+        if (slug === "tasks" || slug === "finance") {
+          await assertKeyboardFocusVisible(
+            zoomPage,
+            `${heading} tablet ${orientation} at 200% zoom`,
+          );
+        }
+      }
+      await zoomContext.close();
+    }
+
     assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
-    console.log("Authenticated desktop and tablet symmetry checks passed.");
+    console.log(
+      "Authenticated desktop, tablet, and 200% zoom readability checks passed.",
+    );
     throw layoutOnlyDone;
   }
 

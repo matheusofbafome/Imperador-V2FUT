@@ -1453,7 +1453,7 @@ export default function Treatments() {
                   className="w-full"
                 >
                   <div className="border-b border-border px-6 pt-3">
-                    <TabsList className="h-auto w-full justify-start gap-1 rounded-none bg-transparent p-0">
+                    <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-none bg-transparent p-0">
                       <TabsTrigger
                         value="decision"
                         className="relative rounded-none border-b-2 border-transparent px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
@@ -1720,7 +1720,7 @@ export default function Treatments() {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                          className="h-auto justify-start whitespace-normal px-2 py-1 text-left text-xs text-muted-foreground hover:text-foreground"
                           onClick={() => setShowDetailedNotes((v) => !v)}
                         >
                           <ChevronDown
