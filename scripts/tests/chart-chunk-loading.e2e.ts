@@ -328,10 +328,61 @@ try {
     chartChunks(financeJavaScriptRequests).length > 0,
     "Financeiro's chart chunk request was not recorded.",
   );
+
+  await financePage.getByTestId("select-finance-currency").click();
+  await financePage.getByRole("option", { name: "USD", exact: true }).click();
+  const balanceStat = financePage.getByTestId("stat-balance");
+  await balanceStat.getByText("Sem contas", { exact: true }).waitFor();
+  assert.doesNotMatch(
+    await balanceStat.innerText(),
+    /(?:0[,.]00)/,
+    "Financeiro displayed a zero balance instead of the no-accounts state.",
+  );
+
+  await financePage.goto(`${baseUrl}/projetos`);
+  await financePage
+    .getByRole("heading", { name: "Projetos", exact: true })
+    .waitFor();
+  await financePage.getByTestId("button-new-project").click();
+  const projectName = `Projeto sem tarefas ${randomUUID()}`;
+  await financePage.getByTestId("input-project-name").fill(projectName);
+  await financePage.getByTestId("input-project-outcome").fill("Verificar estado vazio");
+  await financePage.getByTestId("button-submit-project").click();
+  const projectDrawer = financePage.getByTestId("drawer-project");
+  await projectDrawer.waitFor();
+  await financePage.getByTestId("text-project-name").getByText(projectName, { exact: true }).waitFor();
+  const projectId = new URL(financePage.url()).searchParams.get("id");
+  assert.ok(projectId, "Creating a project should open the new project.");
+
+  const projectCard = financePage.getByTestId(`card-project-${projectId}`);
+  await projectCard.getByText("Sem tarefas definidas", { exact: true }).waitFor();
+  assert.doesNotMatch(
+    await projectCard.innerText(),
+    /%/,
+    "A project without eligible tasks displayed a progress percentage.",
+  );
+  assert.equal(
+    await projectCard.locator('[style*="width"]').count(),
+    0,
+    "A project without eligible tasks rendered a progress bar.",
+  );
+  const projectProgress = projectDrawer.getByTestId("text-project-progress");
+  await projectProgress.getByText("Sem tarefas definidas", { exact: true }).waitFor();
+  const progressSection = projectProgress.locator("..");
+  assert.doesNotMatch(
+    await progressSection.innerText(),
+    /%/,
+    "The project details displayed a progress percentage without eligible tasks.",
+  );
+  assert.equal(
+    await progressSection.locator('[style*="width"]').count(),
+    0,
+    "The project details rendered a progress bar without eligible tasks.",
+  );
   await financeContext.close();
 
   console.log(
-    "Production chart chunks passed: Início and Geral deferred Recharts; Foco showed its empty state then loaded Recharts after a manual session; Financeiro rendered its chart.",
+    "Production browser checks passed: chart chunks remain deferred until needed; Financeiro shows Sem contas for USD; a project without eligible tasks shows Sem tarefas definidas without a percentage or progress bar.",
   );
 } finally {
   await browser?.close().catch(() => undefined);
