@@ -43,7 +43,11 @@ export function FloatingPopover({
 }) {
   const popRef = useRef<HTMLDivElement>(null);
   const [popNode, setPopNode] = useState<HTMLDivElement | null>(null);
+  const [focusBranchReady, setFocusBranchReady] = useState(false);
   useFocusScopeBranch(popNode);
+  useEffect(() => {
+    setFocusBranchReady(Boolean(popNode));
+  }, [popNode]);
   const setPopoverRef = useCallback((node: HTMLDivElement | null) => {
     popRef.current = node;
     setPopNode(node);
@@ -162,8 +166,8 @@ export function FloatingPopover({
     };
   }, [open, updatePosition]);
 
-  useLayoutEffect(() => {
-    if (!open || !coords.ready) return;
+  useEffect(() => {
+    if (!open || !coords.ready || !focusBranchReady) return;
     const popover = popRef.current;
     if (popover) onPositioned?.(popover);
   }, [
@@ -174,6 +178,7 @@ export function FloatingPopover({
     coords.width,
     coords.maxHeight,
     coords.maxWidth,
+    focusBranchReady,
     onPositioned,
   ]);
 

@@ -64,10 +64,8 @@
 }
 
 @container content (max-width: 960px) {
-  .cq-content [data-testid="home-main-layout"],
-  .cq-content [data-testid="focus-main-layout"],
-  .cq-content [data-testid="focus-inspector"],
-  .cq-content [class*="lg:grid-cols-[minmax(0,1fr)_"] {
+  .cq-content
+    [class*="lg:grid-cols-[minmax(0,1fr)_"]:not([data-testid="home-main-layout"]):not([data-testid="focus-main-layout"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -77,6 +75,13 @@
 
   .cq-content [class*="xl:grid-cols-4"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container content (max-width: 899px) {
+  .cq-content [data-testid="home-main-layout"],
+  .cq-content [data-testid="focus-main-layout"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

@@ -41,8 +41,14 @@ export function TimePicker({
   }, []);
   const focusFirstOption = useCallback((popover: HTMLDivElement) => {
     if (!focusOnOpenRef.current) return;
-    focusOnOpenRef.current = false;
-    popover.querySelector<HTMLElement>("button")?.focus();
+    const firstOption = popover.querySelector<HTMLElement>("button");
+    if (!firstOption) return;
+    // Let the dialog commit its registered focus branch before moving focus.
+    window.setTimeout(() => {
+      if (!focusOnOpenRef.current || !firstOption.isConnected) return;
+      focusOnOpenRef.current = false;
+      firstOption.focus();
+    }, 0);
   }, []);
 
   const [hh, mm] = /^\d{2}:\d{2}$/.test(value) ? value.split(':') : ['09', '00'];
@@ -63,11 +69,9 @@ export function TimePicker({
         onClick={(e) => {
           e.stopPropagation();
           if (!disabled) {
-            setOpen((wasOpen) => {
-              const next = !wasOpen;
-              focusOnOpenRef.current = next;
-              return next;
-            });
+            const next = !open;
+            focusOnOpenRef.current = next;
+            setOpen(next);
           }
         }}
       >

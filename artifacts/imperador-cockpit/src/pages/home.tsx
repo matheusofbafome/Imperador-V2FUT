@@ -859,7 +859,7 @@ export default function Home() {
               </div>
 
               {policy.data && !policy.data.policy ? (
-                <div className="space-y-3 rounded-lg border border-primary/25 bg-primary/5 p-3.5">
+                <div className="space-y-3 border-l-2 border-primary/40 pl-3">
                   <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                     <Gauge className="h-3.5 w-3.5 text-primary" />
                     Confirmar janela de capacidade
@@ -901,11 +901,11 @@ export default function Home() {
                   </div>
                 </div>
               ) : proposals.length > 0 ? (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {proposals.map((p) => (
                     <div
                       key={p.id}
-                      className="space-y-2.5 rounded-lg border border-border bg-muted/40 p-3.5"
+                      className="space-y-2.5 border-t border-border/70 pt-3 first:border-t-0 first:pt-0"
                     >
                       <div className="flex items-start gap-2 text-xs font-semibold text-foreground">
                         <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
@@ -963,7 +963,7 @@ export default function Home() {
                   ))}
                 </div>
               ) : (
-                <div className="space-y-3 rounded-lg border border-border bg-muted/40 p-3.5">
+                <div className="space-y-3 border-t border-border/70 pt-3">
                   <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
                     <CheckCircle2 className="h-3.5 w-3.5 text-chart-2" />
                     Nada aguardando confirmação

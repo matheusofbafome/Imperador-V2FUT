@@ -151,6 +151,7 @@ async function assertModalPopoverGeometry(
   dialog: any,
   trigger: any,
   label: string,
+  screenshotName?: string,
 ) {
   const popover = page.locator("[data-floating-popover]");
   await popover.waitFor({ state: "visible" });
@@ -177,10 +178,19 @@ async function assertModalPopoverGeometry(
       pop.y + pop.height <= footer.y + 1,
     `${label}: popover overlaps the footer or viewport edge (${JSON.stringify({ pop, footer, viewport })}).`,
   );
+  if (screenshotName) await captureViewport(page, screenshotName);
+  await page.waitForFunction(
+    () => !!document.activeElement?.closest("[data-floating-popover]"),
+    undefined,
+    { timeout: 1_000 },
+  );
   const focusInsidePopover = await page.evaluate(() =>
     !!document.activeElement?.closest("[data-floating-popover]"),
   );
-  assert.ok(focusInsidePopover, `${label}: focus did not enter the popover.`);
+  assert.ok(
+    focusInsidePopover,
+    `${label}: focus did not enter the popover.`,
+  );
 
   await page.keyboard.press("Escape");
   await popover.waitFor({ state: "detached" });
@@ -947,15 +957,23 @@ try {
   );
 
   if (process.env.IMPERADOR_LAYOUT_ONLY === "1") {
-    if (process.env.IMPERADOR_LAYOUT_MATRIX === "1") {
-      const matrixViewports = [
+    if (
+      process.env.IMPERADOR_LAYOUT_MATRIX === "1" ||
+      process.env.IMPERADOR_LAYOUT_MATRIX === "smoke"
+    ) {
+      const smokeMatrix = process.env.IMPERADOR_LAYOUT_MATRIX === "smoke";
+      const matrixViewports = smokeMatrix
+        ? [{ width: 1366, height: 768 }] as const
+        : [
         { width: 1366, height: 768 },
         { width: 1440, height: 900 },
         { width: 1920, height: 1080 },
         { width: 2560, height: 1305 },
       ] as const;
-      const matrixThemes = ["dark", "light"] as const;
-      const sidebarStates = ["open", "collapsed"] as const;
+      const matrixThemes = smokeMatrix ? ["dark"] as const : ["dark", "light"] as const;
+      const sidebarStates = smokeMatrix
+        ? ["open"] as const
+        : ["open", "collapsed"] as const;
       const cookies = await desktop.context().cookies(baseUrl);
 
       for (const theme of matrixThemes) {
@@ -1020,6 +1038,7 @@ try {
                 taskDialog,
                 plannedTime,
                 "Task editor time picker",
+                "p0-task-time-picker",
               );
               assert.equal(
                 await taskDialog.getByTestId("input-task-title").inputValue(),
@@ -1053,6 +1072,7 @@ try {
                     viewport.height + 1,
                 "Calendar review action is not visible inside the modal footer.",
               );
+              await captureViewport(matrixPage, "p0-calendar-review-footer");
               const eventTime = eventDialog.getByTestId("input-event-start");
               await eventTime.click();
               await assertModalPopoverGeometry(
@@ -1060,6 +1080,7 @@ try {
                 eventDialog,
                 eventTime,
                 "Calendar event time picker",
+                "p0-calendar-time-picker",
               );
               await eventDialog.getByRole("button", { name: "Cancelar" }).click();
 
@@ -1091,7 +1112,7 @@ try {
 
       assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
       console.log(
-        "Desktop matrix passed: 15 routes × 4 viewports × 2 themes × 2 sidebar states. Real browser zoom was not measured.",
+        `Desktop matrix passed: ${desktopVisualRoutes.length} routes × ${matrixViewports.length} viewports × ${matrixThemes.length} themes × ${sidebarStates.length} sidebar states. Real browser zoom was not measured.`,
       );
       throw layoutOnlyDone;
     }
@@ -1161,6 +1182,11 @@ try {
       "home-main-layout",
       "Home iPad landscape",
     );
+    assert.equal(
+      ipadLandscapeHome.columns,
+      2,
+      "iPad landscape should keep the home inspector beside the main content.",
+    );
     await checkNoOverflow(ipad, "Home iPad landscape");
     console.log(`iPad landscape home geometry: ${JSON.stringify(ipadLandscapeHome)}`);
     await captureLayout(ipad, "ipad-landscape-home");
@@ -1224,6 +1250,11 @@ try {
       portrait,
       "home-main-layout",
       "Home iPad portrait",
+    );
+    assert.equal(
+      ipadPortraitHome.columns,
+      1,
+      "iPad portrait should stack the home inspector below the main content.",
     );
     await checkNoOverflow(portrait, "Home iPad portrait");
     console.log(`iPad portrait home geometry: ${JSON.stringify(ipadPortraitHome)}`);

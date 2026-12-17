@@ -3,6 +3,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -188,12 +189,12 @@ function useCreateFocusControls() {
   return { ...f, toggle, finish };
 }
 
-function getInitialCollapsed(): boolean {
-  if (typeof window === 'undefined') return false;
+function getSavedSidebarPreference(): boolean | null {
+  if (typeof window === 'undefined') return null;
   const saved = localStorage.getItem('imperador.sidebar.collapsed');
   if (saved === '1') return true;
   if (saved === '0') return false;
-  return false;
+  return null;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -216,18 +217,38 @@ export function Shell({ children }: { children: ReactNode }) {
   const notices = useV1Query<NoticeList>(`/api/v1/notices?scope=${scope}`, {
     refetchInterval: 60000,
   });
-  const [collapsed, setCollapsed] = useState<boolean>(getInitialCollapsed);
+  const [savedSidebarPreference] = useState(getSavedSidebarPreference);
+  const sidebarPreferenceRef = useRef<boolean | null>(savedSidebarPreference);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [collapsed, setCollapsed] = useState<boolean>(
+    savedSidebarPreference ?? false,
+  );
   const [cmdOpen, setCmdOpen] = useState(false);
   const [q, setQ] = useState('');
   const [activeAction, setActiveAction] = useState(0);
   const commandReturnFocusRef = useRef<HTMLElement | null>(null);
 
+  useLayoutEffect(() => {
+    const shell = shellRef.current;
+    if (!shell || sidebarPreferenceRef.current !== null) return;
+
+    const applyAutomaticSidebarLayout = () => {
+      if (sidebarPreferenceRef.current !== null) return;
+      setCollapsed(shell.getBoundingClientRect().width < 1180);
+    };
+
+    applyAutomaticSidebarLayout();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(applyAutomaticSidebarLayout);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, []);
+
   const toggleSidebar = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      localStorage.setItem('imperador.sidebar.collapsed', next ? '1' : '0');
-      return next;
-    });
+    const next = !collapsed;
+    sidebarPreferenceRef.current = next;
+    localStorage.setItem('imperador.sidebar.collapsed', next ? '1' : '0');
+    setCollapsed(next);
   };
 
   const openTasks = useMemo(
@@ -419,7 +440,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <FocusControls.Provider value={focus}>
-      <div className="cockpit flex min-h-dvh bg-background text-foreground">
+      <div
+        ref={shellRef}
+        className="cockpit flex min-h-dvh bg-background text-foreground"
+      >
         <a
           className="fixed left-2 top-2 z-50 -translate-y-40 rounded-md border border-primary bg-popover px-3 py-2 text-xs font-semibold text-foreground shadow-md transition-transform focus:translate-y-0"
           href="#main-content"
