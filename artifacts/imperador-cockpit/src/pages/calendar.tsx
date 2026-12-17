@@ -69,12 +69,12 @@ const toneOf = (it: CalendarItem): Tone =>
           : "violet";
 
 const chipToneClasses: Record<Tone, string> = {
-  sky: "border-chart-4/30 bg-chart-4/10 text-foreground hover:border-chart-4/60",
-  gold: "border-chart-3/30 bg-chart-3/10 text-foreground hover:border-chart-3/60",
-  mint: "border-chart-2/30 bg-chart-2/10 text-foreground hover:border-chart-2/60",
-  rose: "border-destructive/30 bg-destructive/10 text-foreground hover:border-destructive/60",
-  violet: "border-primary/30 bg-primary/10 text-foreground hover:border-primary/60",
-  neutral: "border-border bg-muted/40 text-foreground hover:border-border/80",
+  sky: "border-chart-4/40 bg-chart-4/10 text-foreground hover:border-chart-4/70",
+  gold: "border-chart-3/40 bg-chart-3/10 text-foreground hover:border-chart-3/70",
+  mint: "border-chart-2/40 bg-chart-2/10 text-foreground hover:border-chart-2/70",
+  rose: "border-destructive/40 bg-destructive/10 text-foreground hover:border-destructive/70",
+  violet: "border-primary/40 bg-primary/10 text-foreground hover:border-primary/70",
+  neutral: "border-border bg-muted/40 text-foreground hover:border-border",
 };
 
 const weekdays = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -752,10 +752,10 @@ export default function Calendar() {
                                 it.kind === "execution") && (
                                 <span
                                   className={cn(
-                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-micro font-medium uppercase tracking-compact",
+                                    "mr-1.5 inline-block rounded px-1 py-0.5 font-mono text-meta font-medium",
                                     it.kind === "deadline"
-                                      ? "bg-chart-3/20 text-chart-3"
-                                      : "bg-primary/20 text-primary",
+                                    ? "bg-chart-3/20 text-foreground"
+                                    : "bg-primary/20 text-foreground",
                                   )}
                                   data-testid="cal-kind-tag"
                                 >
@@ -1024,17 +1024,19 @@ export default function Calendar() {
         kicker={`Compromisso · ${scope}`}
         title={editing ? "Editar compromisso" : "Novo compromisso"}
         footer={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending}
-            onClick={() => {
-              setOpen(false);
-              setEditing(null);
-            }}
-          >
-            Cancelar
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                setOpen(false);
+                setEditing(null);
+              }}
+            >
+              Cancelar
+            </Button>
+          </>
         }
       >
         <fieldset
@@ -1169,6 +1171,7 @@ export default function Calendar() {
             />
           )}
           <CalendarChangeReview
+            actionsInFooter
             change={{
               kind: "event",
               command: eventCommand,

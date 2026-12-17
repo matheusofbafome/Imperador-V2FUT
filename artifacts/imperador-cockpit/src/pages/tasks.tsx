@@ -96,7 +96,6 @@ export default function Tasks() {
   const search = useSearch();
   const [, navigate] = useLocation();
   const [view, setView] = useState<'list' | 'kanban' | 'followups'>('list');
-  const [newFollowupSignal, setNewFollowupSignal] = useState(0);
   const [collection, setCollection] = useState<'all' | 'standalone' | 'project'>('all');
   const [status, setStatus] = useState<TaskStatus | 'open_all' | 'archived'>('open_all');
   const [projectFilter, setProjectFilter] = useState('');
@@ -349,18 +348,7 @@ export default function Tasks() {
           <CheckSquare className="h-3.5 w-3.5" />
           {selecting ? 'Sair da seleção' : 'Selecionar em lote'}
         </Button>
-        {view === 'followups' ? (
-          <Button
-            type="button"
-            size="sm"
-            className="h-9"
-            onClick={() => setNewFollowupSignal((n) => n + 1)}
-            data-testid="button-header-new-followup"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Novo acompanhamento
-          </Button>
-        ) : (
+        {view !== 'followups' && (
           <Button
             type="button"
             size="sm"
@@ -417,7 +405,7 @@ export default function Tasks() {
       </div>
 
       {view === 'followups' ? (
-        <Followups newSignal={newFollowupSignal} />
+        <Followups />
       ) : (
         <div className="space-y-4">
           {savedViews.length > 0 && (
@@ -467,7 +455,7 @@ export default function Tasks() {
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="task-filter-row flex flex-wrap items-center gap-2">
             <div className="inline-flex items-center rounded-lg border border-border bg-muted/40 p-1">
               {(['all', 'standalone', 'project'] as const).map((c) => (
                 <Button
@@ -537,28 +525,30 @@ export default function Tasks() {
                 />
               </div>
             )}
-            <div className="relative min-w-[180px] flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-              <Input
-                className="h-9 pl-8"
-                aria-label="Buscar tarefa por título"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar tarefa"
-                data-testid="input-search-tasks"
-              />
+            <div className="task-search-save flex min-w-[20rem] flex-1 items-center gap-2">
+              <div className="relative min-w-[10rem] flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  className="h-9 pl-8"
+                  aria-label="Buscar tarefa por título"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Buscar tarefa"
+                  data-testid="input-search-tasks"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 shrink-0 whitespace-nowrap"
+                onClick={() => setSavingView(true)}
+                title="Salvar filtro atual"
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                Salvar visão
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 whitespace-nowrap"
-              onClick={() => setSavingView(true)}
-              title="Salvar filtro atual"
-            >
-              <Bookmark className="h-3.5 w-3.5" />
-              Salvar visão
-            </Button>
           </div>
 
           <div
@@ -2195,12 +2185,9 @@ const followupActionLabel: Record<FollowupCheckAction, string> = {
   resolve: 'Resolver assunto',
 };
 
-function Followups({ newSignal = 0 }: { newSignal?: number }) {
+function Followups() {
   const { scope, state, run, pending } = useV1();
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (newSignal > 0) setOpen(true);
-  }, [newSignal]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'open' | 'active' | 'paused' | 'resolved' | 'all'>('open');
   const [q, setQ] = useState('');
@@ -2335,14 +2322,11 @@ function Followups({ newSignal = 0 }: { newSignal?: number }) {
         <Empty
           icon={<RefreshCcw className="h-4 w-4" />}
           title="Nada em acompanhamento"
-          action={
-            <Button type="button" size="sm" onClick={() => setOpen(true)} data-testid="button-new-followup-empty">
-              <Plus className="h-3.5 w-3.5" />
-              Novo acompanhamento
-            </Button>
-          }
         >
-          Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.
+          <span data-testid="button-new-followup-empty">
+            Acompanhe pendências com responsáveis, contatos, próximos passos e checagens periódicas.
+            Use “Novo acompanhamento” no cabeçalho para começar.
+          </span>
         </Empty>
       ) : (
         <>

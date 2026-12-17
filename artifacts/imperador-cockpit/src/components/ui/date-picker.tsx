@@ -112,7 +112,7 @@ export function DatePicker({
         }}
       >
         <Calendar size={compact ? 13 : 14} className={leadIconCls} />
-        <span className={`${labelCls} font-mono`} style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!display}>
+        <span className={`${labelCls} font-mono text-meta`} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>
@@ -258,7 +258,7 @@ export function MonthPicker({
         }}
       >
         <Calendar size={14} className={leadIconCls} />
-        <span className={`${labelCls} font-mono`} style={{ fontSize: 12.5 }} data-placeholder={!display}>
+        <span className={`${labelCls} font-mono text-meta`} data-placeholder={!display}>
           {display || placeholder}
         </span>
       </button>

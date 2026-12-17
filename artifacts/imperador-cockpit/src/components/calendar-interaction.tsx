@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import { AlertTriangle, Check, ExternalLink, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
@@ -39,10 +40,12 @@ export function CalendarChangeReview({
   change,
   valid = true,
   onApplied,
+  actionsInFooter = false,
 }: {
   change: CalendarInteractionChange;
   valid?: boolean;
   onApplied: () => void;
+  actionsInFooter?: boolean;
 }) {
   const { scope, session, post, pending } = useV1();
   const [preview, setPreview] = useState<CalendarInteractionPreview | null>(
@@ -51,6 +54,7 @@ export function CalendarChangeReview({
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [footerTarget, setFooterTarget] = useState<HTMLElement | null>(null);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const signature = JSON.stringify(change);
   const currentSignature = useRef(signature);
@@ -61,6 +65,13 @@ export function CalendarChangeReview({
     setConfirmed(false);
     setError("");
   }, [signature]);
+
+  useEffect(() => {
+    if (!actionsInFooter) return;
+    const footer = document.querySelector<HTMLElement>("[data-modal-footer]");
+    setFooterTarget(footer);
+    return () => setFooterTarget(null);
+  }, [actionsInFooter]);
 
   const prepare = async () => {
     if (!valid || pending || previewing) return;
@@ -123,7 +134,7 @@ export function CalendarChangeReview({
           </AlertDescription>
         </Alert>
       )}
-      <div>
+      {!actionsInFooter && <div>
         <Button
           type="button"
           variant="outline"
@@ -139,7 +150,7 @@ export function CalendarChangeReview({
               ? "Atualizar prévia"
               : "Conferir alteração"}
         </Button>
-      </div>
+      </div>}
       {preview && (
         <div className="grid gap-3">
           {preview.changes.map((item, index) => (
@@ -216,7 +227,7 @@ export function CalendarChangeReview({
                 checked={confirmed}
                 onChange={setConfirmed}
               />
-              <div>
+              {!actionsInFooter && <div>
                 <Button
                   type="button"
                   size="sm"
@@ -227,11 +238,42 @@ export function CalendarChangeReview({
                   <Check className="h-3.5 w-3.5" />
                   {pending ? "Aplicando…" : "Confirmar alteração"}
                 </Button>
-              </div>
+              </div>}
             </div>
           )}
         </div>
       )}
+      {actionsInFooter && footerTarget
+        ? createPortal(
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {preview?.canApply ? (
+                <Button
+                  type="button"
+                  disabled={!confirmed || pending || previewing}
+                  onClick={() => void apply()}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {pending ? "Aplicando…" : "Confirmar alteração"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!valid || pending || previewing}
+                  onClick={() => void prepare()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {previewing
+                    ? "Conferindo…"
+                    : preview
+                      ? "Atualizar prévia"
+                      : "Conferir alteração"}
+                </Button>
+              )}
+            </div>,
+            footerTarget,
+          )
+        : null}
     </section>
   );
 }

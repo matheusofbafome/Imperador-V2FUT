@@ -33,31 +33,17 @@ export function TimePicker({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusOnOpenRef = useRef(false);
   const close = useCallback(() => setOpen(false), []);
   const closeAndReturnFocus = useCallback(() => {
     setOpen(false);
     window.requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    let frame = 0;
-    let attempts = 0;
-    const focusWhenPositioned = () => {
-      const popover = document.querySelector<HTMLElement>(
-        '[role="dialog"][aria-label="Selecionar horário"]',
-      );
-      const firstButton = popover?.querySelector<HTMLElement>('button');
-      if (popover?.style.visibility === 'visible' && firstButton) {
-        firstButton.focus();
-        if (document.activeElement === firstButton || attempts >= 10) return;
-        attempts += 1;
-      }
-      frame = window.requestAnimationFrame(focusWhenPositioned);
-    };
-    frame = window.requestAnimationFrame(focusWhenPositioned);
-    return () => window.cancelAnimationFrame(frame);
-  }, [open]);
+  const focusFirstOption = useCallback((popover: HTMLDivElement) => {
+    if (!focusOnOpenRef.current) return;
+    focusOnOpenRef.current = false;
+    popover.querySelector<HTMLElement>("button")?.focus();
+  }, []);
 
   const [hh, mm] = /^\d{2}:\d{2}$/.test(value) ? value.split(':') : ['09', '00'];
 
@@ -76,11 +62,17 @@ export function TimePicker({
         data-testid={testId}
         onClick={(e) => {
           e.stopPropagation();
-          if (!disabled) setOpen((o) => !o);
+          if (!disabled) {
+            setOpen((wasOpen) => {
+              const next = !wasOpen;
+              focusOnOpenRef.current = next;
+              return next;
+            });
+          }
         }}
       >
         <Clock size={compact ? 13 : 14} className={leadIconCls} />
-        <span className={`${labelCls} font-mono`} style={{ fontSize: compact ? 11.5 : 12.5 }} data-placeholder={!value}>
+        <span className={`${labelCls} font-mono text-meta`} data-placeholder={!value}>
           {value || placeholder}
         </span>
       </button>
@@ -106,6 +98,7 @@ export function TimePicker({
         rootRef={rootRef}
         onClose={close}
         onEscape={closeAndReturnFocus}
+        onPositioned={focusFirstOption}
         minWidth={240}
         className={timePopCls}
         role="dialog"

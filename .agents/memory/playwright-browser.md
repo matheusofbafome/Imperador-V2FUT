@@ -14,3 +14,9 @@ When asserting computed colors after changing the design-system theme, wait for 
 **Why:** Measuring during the transition creates false contrast failures, and parsers limited to RGB cannot evaluate the final computed color.
 
 **How to apply:** Allow the transition to settle before contrast assertions and use browser-native color parsing (such as a canvas) for computed CSS colors.
+
+Headless Playwright does not change Chromium's browser zoom when sending Ctrl+Plus or Ctrl+Shift+Equal; narrower viewports and `deviceScaleFactor` are not valid substitutes for real browser zoom.
+
+**Why:** Those shortcuts leave the CSS viewport, computed font sizes, and device pixel ratio unchanged in this environment.
+
+**How to apply:** Mark browser or OS text zoom as not measurable unless a real browser UI or supported zoom control is available. Test narrow layouts separately without labeling them as zoom.

@@ -16,6 +16,7 @@ export function FloatingPopover({
   rootRef,
   onClose,
   onEscape,
+  onPositioned,
   matchWidth = false,
   minWidth,
   className,
@@ -30,6 +31,7 @@ export function FloatingPopover({
   rootRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   onEscape?: () => void;
+  onPositioned?: (popover: HTMLDivElement) => void;
   matchWidth?: boolean;
   minWidth?: number;
   className?: string;
@@ -50,6 +52,8 @@ export function FloatingPopover({
     top: number;
     left: number;
     width?: number;
+    maxHeight?: number;
+    maxWidth?: number;
     ready: boolean;
   }>({ top: -9999, left: -9999, ready: false });
 
@@ -59,35 +63,68 @@ export function FloatingPopover({
     if (!anchor || !pop) return;
 
     const rect = anchor.getBoundingClientRect();
-    const popRect = pop.getBoundingClientRect();
-    const gap = 6;
+    const visual = window.visualViewport;
     const pad = 8;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const gap = 7;
+    const viewportLeft = visual?.offsetLeft ?? 0;
+    const viewportTop = visual?.offsetTop ?? 0;
+    const viewportRight = viewportLeft + (visual?.width ?? window.innerWidth);
+    const viewportBottom = viewportTop + (visual?.height ?? window.innerHeight);
+    const dialog = anchor.closest<HTMLElement>('[role="dialog"]');
+    const usableRegion =
+      dialog?.querySelector<HTMLElement>('[data-modal-scroll-body]') ?? dialog;
+    const dialogRect = usableRegion?.getBoundingClientRect();
+    const safeLeft = Math.max(pad, viewportLeft + pad, dialogRect?.left ?? 0);
+    const safeRight = Math.min(viewportRight - pad, dialogRect?.right ?? viewportRight);
+    const safeTop = Math.max(pad, viewportTop + pad, dialogRect?.top ?? 0);
+    const safeBottom = Math.min(viewportBottom - pad, dialogRect?.bottom ?? viewportBottom);
+    const anchorVisible =
+      rect.bottom > safeTop && rect.top < safeBottom &&
+      rect.right > safeLeft && rect.left < safeRight;
 
-    const popW = matchWidth ? Math.max(rect.width, minWidth ?? 0) : Math.max(popRect.width, minWidth ?? 0);
-    const popH = popRect.height;
-
-    const spaceBelow = vh - rect.bottom - pad;
-    const spaceAbove = rect.top - pad;
-    const flipUp = spaceBelow < popH + gap && spaceAbove > spaceBelow;
-
-    let top = flipUp ? rect.top - popH - gap : rect.bottom + gap;
-    top = Math.max(pad, Math.min(top, vh - popH - pad));
-
-    let left = rect.left;
-    if (left + popW > vw - pad) {
-      left = Math.max(pad, rect.right - popW);
+    if (!anchorVisible) {
+      onClose();
+      return;
     }
-    left = Math.max(pad, Math.min(left, vw - popW - pad));
 
-    setCoords({
+    const naturalHeight = pop.scrollHeight;
+    const spaceBelow = Math.max(0, safeBottom - rect.bottom - gap);
+    const spaceAbove = Math.max(0, rect.top - safeTop - gap);
+    const placeBelow = spaceBelow >= naturalHeight || spaceBelow >= spaceAbove;
+    const availableHeight = placeBelow ? spaceBelow : spaceAbove;
+    const maxHeight = Math.max(0, availableHeight);
+    const popH = Math.min(naturalHeight, maxHeight);
+    const popW = Math.min(
+      Math.max(matchWidth ? rect.width : pop.scrollWidth, minWidth ?? 0),
+      Math.max(0, safeRight - safeLeft),
+    );
+    const top = placeBelow
+      ? Math.min(rect.bottom + gap, safeBottom - popH)
+      : Math.max(safeTop, rect.top - gap - popH);
+    const left = Math.max(
+      safeLeft,
+      Math.min(rect.left, safeRight - popW),
+    );
+
+    const next = {
       top,
       left,
-      width: matchWidth ? Math.max(rect.width, minWidth ?? 0) : undefined,
+      width: matchWidth ? popW : undefined,
+      maxHeight,
+      maxWidth: Math.max(0, safeRight - safeLeft),
       ready: true,
-    });
-  }, [anchorRef, matchWidth, minWidth]);
+    };
+    setCoords((current) =>
+      current.top === next.top &&
+      current.left === next.left &&
+      current.width === next.width &&
+      current.maxHeight === next.maxHeight &&
+      current.maxWidth === next.maxWidth &&
+      current.ready
+        ? current
+        : next,
+    );
+  }, [anchorRef, matchWidth, minWidth, onClose]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -96,14 +133,49 @@ export function FloatingPopover({
     }
     updatePosition();
     const raf = window.requestAnimationFrame(updatePosition);
+    const anchor = anchorRef.current;
+    const pop = popRef.current;
+    let observerRaf = 0;
+    const observer = typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          window.cancelAnimationFrame(observerRaf);
+          observerRaf = window.requestAnimationFrame(updatePosition);
+        })
+      : null;
+    if (anchor) observer?.observe(anchor);
+    if (pop) observer?.observe(pop);
+    const dialogBody = anchor?.closest<HTMLElement>('[role="dialog"]')
+      ?.querySelector<HTMLElement>('[data-modal-scroll-body]');
+    if (dialogBody) observer?.observe(dialogBody);
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', updatePosition, true);
+    window.visualViewport?.addEventListener('resize', updatePosition);
+    window.visualViewport?.addEventListener('scroll', updatePosition);
     return () => {
       window.cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(observerRaf);
+      observer?.disconnect();
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', updatePosition, true);
+      window.visualViewport?.removeEventListener('resize', updatePosition);
+      window.visualViewport?.removeEventListener('scroll', updatePosition);
     };
   }, [open, updatePosition]);
+
+  useLayoutEffect(() => {
+    if (!open || !coords.ready) return;
+    const popover = popRef.current;
+    if (popover) onPositioned?.(popover);
+  }, [
+    open,
+    coords.ready,
+    coords.top,
+    coords.left,
+    coords.width,
+    coords.maxHeight,
+    coords.maxWidth,
+    onPositioned,
+  ]);
 
   useEffect(() => {
     if (!open) return;
@@ -150,7 +222,10 @@ export function FloatingPopover({
         right: 'auto',
         bottom: 'auto',
         width: coords.width,
-        minWidth: minWidth,
+        minWidth: coords.maxWidth === undefined ? minWidth : Math.min(minWidth ?? 0, coords.maxWidth),
+        maxWidth: coords.maxWidth,
+        maxHeight: coords.maxHeight,
+        overflowY: 'auto',
         zIndex: 90,
         pointerEvents: 'auto',
         visibility: coords.ready ? 'visible' : 'hidden',

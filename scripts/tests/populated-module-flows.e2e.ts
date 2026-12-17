@@ -146,6 +146,51 @@ async function assertKeyboardFocusVisible(page: any, label: string) {
   );
 }
 
+async function assertModalPopoverGeometry(
+  page: any,
+  dialog: any,
+  trigger: any,
+  label: string,
+) {
+  const popover = page.locator("[data-floating-popover]");
+  await popover.waitFor({ state: "visible" });
+  const pop = await popover.boundingBox();
+  const body = await dialog.locator("[data-modal-scroll-body]").boundingBox();
+  const footer = await dialog.locator("[data-modal-footer]").boundingBox();
+  const viewport = await page.evaluate(() => ({
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+  }));
+  assert.ok(pop && body && footer, `${label}: modal geometry is unavailable.`);
+  assert.ok(
+    pop.x >= body.x - 1 &&
+      pop.x + pop.width <= body.x + body.width + 1 &&
+      pop.y >= body.y - 1 &&
+      pop.y + pop.height <= body.y + body.height + 1,
+    `${label}: popover escaped the usable modal body (${JSON.stringify({ pop, body })}).`,
+  );
+  assert.ok(
+    pop.x >= -1 &&
+      pop.x + pop.width <= viewport.width + 1 &&
+      pop.y >= -1 &&
+      pop.y + pop.height <= viewport.height + 1 &&
+      pop.y + pop.height <= footer.y + 1,
+    `${label}: popover overlaps the footer or viewport edge (${JSON.stringify({ pop, footer, viewport })}).`,
+  );
+  const focusInsidePopover = await page.evaluate(() =>
+    !!document.activeElement?.closest("[data-floating-popover]"),
+  );
+  assert.ok(focusInsidePopover, `${label}: focus did not enter the popover.`);
+
+  await page.keyboard.press("Escape");
+  await popover.waitFor({ state: "detached" });
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+  const focusReturned = await trigger.evaluate(
+    (element: HTMLElement) => document.activeElement === element,
+  );
+  assert.ok(focusReturned, `${label}: Escape did not return focus to its trigger.`);
+}
+
 async function assertCockpitTypography(page: any, label: string) {
   const samples = await page.evaluate((limits: Record<string, number>) => {
     const main = document.querySelector<HTMLElement>("#main-content");
@@ -902,6 +947,155 @@ try {
   );
 
   if (process.env.IMPERADOR_LAYOUT_ONLY === "1") {
+    if (process.env.IMPERADOR_LAYOUT_MATRIX === "1") {
+      const matrixViewports = [
+        { width: 1366, height: 768 },
+        { width: 1440, height: 900 },
+        { width: 1920, height: 1080 },
+        { width: 2560, height: 1305 },
+      ] as const;
+      const matrixThemes = ["dark", "light"] as const;
+      const sidebarStates = ["open", "collapsed"] as const;
+      const cookies = await desktop.context().cookies(baseUrl);
+
+      for (const theme of matrixThemes) {
+        for (const viewport of matrixViewports) {
+          for (const sidebar of sidebarStates) {
+            const context = await browser.newContext({ viewport });
+            await context.addCookies(cookies);
+            const matrixPage = await context.newPage();
+            matrixPage.on("pageerror", (error: Error) =>
+              pageErrors.push(error.message),
+            );
+            await matrixPage.addInitScript(
+              ({ theme: initialTheme, sidebar: initialSidebar }) => {
+                localStorage.setItem("imperador.scope", "pessoal");
+                localStorage.setItem("imperador.theme", initialTheme);
+                localStorage.setItem(
+                  "imperador.sidebar.collapsed",
+                  initialSidebar === "collapsed" ? "1" : "0",
+                );
+              },
+              { theme, sidebar },
+            );
+
+            for (const [route, slug, heading] of desktopVisualRoutes) {
+              if (route === "/") {
+                await matrixPage.goto(baseUrl);
+                await matrixPage.getByTestId("text-greeting").waitFor();
+              } else {
+                await openTestPage(matrixPage, route, heading);
+              }
+              const label = `${heading} ${viewport.width}x${viewport.height} ${theme} sidebar-${sidebar}`;
+              await checkNoOverflow(matrixPage, label);
+              await assertCockpitTypography(matrixPage, label);
+              if (slug === "home" || slug === "tasks" || slug === "calendar") {
+                await captureViewport(
+                  matrixPage,
+                  `matrix-${slug}-${viewport.width}x${viewport.height}-${theme}-${sidebar}`,
+                );
+              }
+            }
+
+            if (
+              theme === "dark" &&
+              viewport.width === 1366 &&
+              sidebar === "open"
+            ) {
+              await openTestPage(matrixPage, "/tarefas", "Tarefas");
+              await matrixPage.getByTestId("button-new-task").click();
+              const taskDialog = matrixPage
+                .getByRole("dialog")
+                .filter({ has: matrixPage.getByTestId("input-task-title") });
+              await taskDialog.getByRole("button", { name: "Editor completo" }).click();
+              const taskTitle = "Rascunho temporário de layout";
+              await taskDialog.getByTestId("input-task-title").fill(taskTitle);
+              const plannedTime = taskDialog
+                .locator("label")
+                .filter({ hasText: "Horário planejado" })
+                .getByRole("button");
+              await plannedTime.click();
+              await assertModalPopoverGeometry(
+                matrixPage,
+                taskDialog,
+                plannedTime,
+                "Task editor time picker",
+              );
+              assert.equal(
+                await taskDialog.getByTestId("input-task-title").inputValue(),
+                taskTitle,
+                "Closing the task time picker changed the unsaved draft.",
+              );
+              await taskDialog.getByRole("button", { name: "Cancelar" }).click();
+
+              await openTestPage(matrixPage, "/calendario", "Calendário");
+              await matrixPage.getByTestId("button-new-event").click();
+              const eventDialog = matrixPage
+                .getByRole("dialog")
+                .filter({ has: matrixPage.getByTestId("input-event-title") });
+              await eventDialog
+                .getByTestId("input-event-title")
+                .fill("Compromisso temporário de layout");
+              const reviewAction = eventDialog.getByRole("button", {
+                name: "Conferir alteração",
+                exact: true,
+              });
+              await reviewAction.waitFor({ state: "visible" });
+              const reviewActionBox = await reviewAction.boundingBox();
+              const eventFooterBox = await eventDialog
+                .locator("[data-modal-footer]")
+                .boundingBox();
+              assert.ok(
+                reviewActionBox &&
+                  eventFooterBox &&
+                  reviewActionBox.y >= eventFooterBox.y - 1 &&
+                  reviewActionBox.y + reviewActionBox.height <=
+                    viewport.height + 1,
+                "Calendar review action is not visible inside the modal footer.",
+              );
+              const eventTime = eventDialog.getByTestId("input-event-start");
+              await eventTime.click();
+              await assertModalPopoverGeometry(
+                matrixPage,
+                eventDialog,
+                eventTime,
+                "Calendar event time picker",
+              );
+              await eventDialog.getByRole("button", { name: "Cancelar" }).click();
+
+              await openTestPage(matrixPage, "/tarefas", "Tarefas");
+              await matrixPage.getByTestId("tab-followups").click();
+              await matrixPage
+                .getByTestId("input-search-followups")
+                .fill("busca sem resultado para UI");
+              await matrixPage.getByTestId("status-empty").waitFor();
+              assert.equal(
+                await matrixPage
+                  .getByRole("button", {
+                    name: "Novo acompanhamento",
+                    exact: true,
+                  })
+                  .count(),
+                1,
+                "The empty follow-up view should show one create action.",
+              );
+            }
+
+            await context.close();
+            console.log(
+              `Layout matrix passed: ${viewport.width}x${viewport.height}, ${theme}, sidebar ${sidebar}, ${desktopVisualRoutes.length} routes.`,
+            );
+          }
+        }
+      }
+
+      assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
+      console.log(
+        "Desktop matrix passed: 15 routes × 4 viewports × 2 themes × 2 sidebar states. Real browser zoom was not measured.",
+      );
+      throw layoutOnlyDone;
+    }
+
     await execute({
       type: "focus.record",
       scope: "pessoal",
@@ -1071,8 +1265,8 @@ try {
     await captureLayout(portrait, "ipad-portrait-calendar");
     await portraitContext.close();
 
-    // Browser zoom halves the available CSS viewport. These tablet-sized
-    // viewports model that 200% layout while preserving the tablet pixel ratio.
+    // These narrower viewports are layout stress cases, not browser zoom.
+    // Real browser zoom is not available in this headless Playwright setup.
     for (const [orientation, viewport] of [
       ["landscape", { width: 512, height: 384 }],
       ["portrait", { width: 417, height: 597 }],
@@ -1098,16 +1292,16 @@ try {
         }
         await checkNoOverflow(
           zoomPage,
-          `${heading} tablet ${orientation} at 200% zoom ${layoutTheme}`,
+          `${heading} narrow ${orientation} viewport ${layoutTheme}`,
         );
         await assertCockpitTypography(
           zoomPage,
-          `${heading} tablet ${orientation} at 200% zoom ${layoutTheme}`,
+          `${heading} narrow ${orientation} viewport ${layoutTheme}`,
         );
         if (slug === "tasks" || slug === "finance") {
           await assertKeyboardFocusVisible(
             zoomPage,
-            `${heading} tablet ${orientation} at 200% zoom`,
+            `${heading} narrow ${orientation} viewport`,
           );
         }
       }
@@ -1116,7 +1310,7 @@ try {
 
     assert.deepEqual(pageErrors, [], `Browser errors: ${pageErrors.join(" | ")}`);
     console.log(
-      "Authenticated desktop, tablet, and 200% zoom readability checks passed.",
+      "Authenticated desktop, tablet, and narrow-layout stress checks passed. Real browser zoom was not measured.",
     );
     throw layoutOnlyDone;
   }

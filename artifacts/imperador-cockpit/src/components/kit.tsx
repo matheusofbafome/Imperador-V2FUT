@@ -95,7 +95,7 @@ export function ToneBadge({
     <Badge
       variant="outline"
       className={cn(
-        'h-5 rounded-md px-2 font-mono text-label font-medium uppercase tracking-compact whitespace-nowrap',
+        'h-6 rounded-md px-2 text-meta font-medium whitespace-nowrap',
         toneBadgeClasses[tone] ?? toneBadgeClasses.neutral,
         className,
       )}
@@ -263,7 +263,7 @@ export function Empty({
         </div>
         <strong className="text-sm font-semibold text-foreground">{title}</strong>
         {children ? (
-          <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+          <p className="max-w-md text-meta leading-relaxed text-muted-foreground">
             {children}
           </p>
         ) : null}
@@ -362,11 +362,11 @@ export function Modal({
             </Button>
           </DialogClose>
         </DialogHeader>
-        <div className="grid max-h-[74vh] content-start gap-4 overflow-y-auto px-5 py-4">
+        <div data-modal-scroll-body className="grid max-h-[74vh] content-start gap-4 overflow-y-auto px-5 py-4">
           {children}
         </div>
         {footer ? (
-          <DialogFooter className="border-t border-border px-5 py-3">
+          <DialogFooter data-modal-footer className="flex-wrap border-t border-border px-5 py-3">
             {footer}
           </DialogFooter>
         ) : null}
@@ -384,7 +384,7 @@ export function Field({
 }) {
   return (
     <label className="grid content-start gap-1.5">
-      <span className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+      <span className="text-control font-medium text-muted-foreground">
         {label}
       </span>
       {children}
@@ -410,7 +410,7 @@ export function Stat({
   return (
     <div className="flex h-full min-h-28 flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+        <span className="text-meta font-medium text-muted-foreground">
           {label}
         </span>
         <span
@@ -429,7 +429,7 @@ export function Stat({
       >
         {value}
       </div>
-      <div className="mt-1 min-h-[16px] truncate text-xs text-muted-foreground">
+      <div className="mt-1 min-h-[16px] text-meta leading-tight text-muted-foreground">
         {detail ?? '\u00A0'}
       </div>
     </div>

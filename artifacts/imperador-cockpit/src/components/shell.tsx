@@ -193,7 +193,7 @@ function getInitialCollapsed(): boolean {
   const saved = localStorage.getItem('imperador.sidebar.collapsed');
   if (saved === '1') return true;
   if (saved === '0') return false;
-  return window.innerWidth < 1180;
+  return false;
 }
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -519,7 +519,6 @@ export function Shell({ children }: { children: ReactNode }) {
                               ? 'text-sidebar-primary'
                               : 'text-muted-foreground group-hover:text-sidebar-accent-foreground',
                           )}
-                          strokeWidth={1.85}
                         />
                         {!collapsed ? (
                           <>
@@ -905,7 +904,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main
             id="main-content"
             ref={mainRef}
-            className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-6 focus:outline-none md:px-7 md:py-7"
+            className="cq-content mx-auto w-full max-w-none flex-1 px-5 py-6 focus:outline-none md:px-7 md:py-7"
             key={location}
             tabIndex={-1}
           >
