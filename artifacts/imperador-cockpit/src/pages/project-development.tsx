@@ -1,5 +1,23 @@
 import { useState } from "react";
 import { Link, useRoute } from "wouter";
+import {
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
+  ArrowUpRight,
+  Clock,
+  FileText,
+  Pencil,
+  Plus,
+  Shield,
+  Sparkles,
+} from "lucide-react";
+import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@workspace/imperador-design-system/components/ui/card";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
+import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
   ProjectDevelopment,
   ProjectNote,
@@ -8,15 +26,26 @@ import type {
   ReviewMeasure,
 } from "@imperador/contracts";
 import { useV1, useV1Query } from "@/lib/v1-context";
+import { fmtCount } from "@/lib/v1-api";
+import { ProjectStageBoard } from "@/components/project-stage-board";
+import {
+  projectProgressFromTasks,
+  projectProgressLabel,
+  sortQueue,
+  stageExecutionStats,
+} from "@/lib/tasks";
 import { fmtDate, fmtDateTime, fmtMinutes, messageOf } from "@/lib/v1-api";
 import {
   Checkbox,
   DarkSelect,
+  Empty,
   ErrorState,
   Field,
   Modal,
   PageHead,
   Skeleton,
+  ToneBadge,
+  type Tone,
 } from "@/components/kit";
 
 const kinds: Record<ProjectNoteKind, string> = {
@@ -26,6 +55,15 @@ const kinds: Record<ProjectNoteKind, string> = {
   decision: "Decisão",
   mcp: "Contexto técnico MCP",
 };
+
+const kindTones: Record<ProjectNoteKind, Tone> = {
+  idea: "sky",
+  hypothesis: "gold",
+  research: "violet",
+  decision: "mint",
+  mcp: "neutral",
+};
+
 const status: Record<string, string> = {
   planned: "Planejado",
   active: "Ativo",
@@ -33,6 +71,7 @@ const status: Record<string, string> = {
   abandoned: "Abandonado",
   completed: "Concluído",
 };
+
 function NoteEditor({
   projectId,
   note,
@@ -59,11 +98,11 @@ function NoteEditor({
       kicker={technical ? "Documentação técnica" : "Ideias e desenvolvimento"}
       footer={
         <>
-          <button className="c-secondary" disabled={pending} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
             Cancelar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={pending || !form.title.trim() || !form.body.trim()}
             onClick={async () => {
               setError("");
@@ -83,11 +122,11 @@ function NoteEditor({
             }}
           >
             Salvar nota
-          </button>
+          </Button>
         </>
       }
     >
-      <p className="c-note">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {technical
           ? "Registre arquitetura, decisões técnicas e contexto sem senhas, chaves ou tokens. O texto não executa ações."
           : "Diferencie ideia, hipótese, pesquisa e decisão. Transformar uma nota em estrutura requer uma confirmação separada."}
@@ -109,16 +148,14 @@ function NoteEditor({
         </Field>
       )}
       <Field label="Título da nota">
-        <input
-          className="c-input"
+        <Input
           maxLength={160}
           value={form.title}
           onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
         />
       </Field>
       <Field label="Conteúdo da nota">
-        <textarea
-          className="c-input"
+        <Textarea
           rows={10}
           maxLength={20000}
           value={form.body}
@@ -126,13 +163,15 @@ function NoteEditor({
         />
       </Field>
       {error && (
-        <div className="c-error" role="alert">
-          {error}
-        </div>
+        <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">{error}</AlertDescription>
+        </Alert>
       )}
     </Modal>
   );
 }
+
 function Conversion({
   note,
   data,
@@ -155,11 +194,11 @@ function Conversion({
       kicker="Prévia e confirmação"
       footer={
         <>
-          <button className="c-secondary" disabled={pending} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
             Cancelar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={
               pending ||
               !title.trim() ||
@@ -187,14 +226,14 @@ function Conversion({
             }}
           >
             Confirmar criação
-          </button>
+          </Button>
         </>
       }
     >
-      <p>
-        Origem: {note.title}. A nota será preservada e vinculada a um único
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Origem: <strong className="text-foreground">{note.title}</strong>. A nota será preservada e vinculada a um único
         registro novo. Sua confirmação cria o registro no projeto{" "}
-        {data.project.name}.
+        <strong className="text-foreground">{data.project.name}</strong>.
       </p>
       <Field label="Criar como">
         <DarkSelect
@@ -208,8 +247,7 @@ function Conversion({
         />
       </Field>
       <Field label="Título do novo registro">
-        <input
-          className="c-input"
+        <Input
           maxLength={160}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -217,15 +255,14 @@ function Conversion({
       </Field>
       {target === "milestone" && (
         <Field label="Critério verificável">
-          <textarea
-            className="c-input"
+          <Textarea
             rows={3}
             value={criteria}
             onChange={(e) => setCriteria(e.target.value)}
           />
         </Field>
       )}
-      <p className="c-panel-sub">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {target === "task"
           ? "A tarefa começará aberta, sem prazo e sem data planejada."
           : target === "milestone"
@@ -234,13 +271,15 @@ function Conversion({
         Nenhum tempo ou execução será registrado.
       </p>
       {error && (
-        <div className="c-error" role="alert">
-          {error}
-        </div>
+        <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">{error}</AlertDescription>
+        </Alert>
       )}
     </Modal>
   );
 }
+
 function AccessEditor({
   data,
   onClose,
@@ -261,11 +300,11 @@ function AccessEditor({
       kicker="Autorização explícita"
       footer={
         <>
-          <button className="c-secondary" disabled={pending} onClick={onClose}>
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
             Cancelar
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={pending || ((read || write) && !confirmed)}
             onClick={async () => {
               setError("");
@@ -286,53 +325,58 @@ function AccessEditor({
             }}
           >
             Salvar acesso
-          </button>
+          </Button>
         </>
       }
     >
-      <p>
-        Esta escolha vale somente para as notas MCP de {data.project.name}. A
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        Esta escolha vale somente para as notas MCP de{" "}
+        <strong className="text-foreground">{data.project.name}</strong>. A
         credencial também precisa de permissão de projetos no âmbito {scope}.
         Ideias gerais não são compartilhadas por esta opção.
       </p>
-      <Checkbox
-        checked={read}
-        onChange={(v) => {
-          setRead(v);
-          if (!v) setWrite(false);
-          setConfirmed(false);
-        }}
-        label="Permitir leitura das notas técnicas por agentes MCP autorizados"
-      />
-      <Checkbox
-        checked={write}
-        disabled={!read}
-        onChange={(v) => {
-          setWrite(v);
-          setConfirmed(false);
-        }}
-        label="Permitir criação e atualização das notas técnicas"
-      />
-      {(read || write) && (
+      <div className="grid gap-2.5">
         <Checkbox
-          checked={confirmed}
-          onChange={setConfirmed}
-          label="Confirmo este acesso às notas técnicas deste projeto"
+          checked={read}
+          onChange={(v) => {
+            setRead(v);
+            if (!v) setWrite(false);
+            setConfirmed(false);
+          }}
+          label="Permitir leitura das notas técnicas por agentes MCP autorizados"
         />
-      )}
-      <p className="c-panel-sub">
+        <Checkbox
+          checked={write}
+          disabled={!read}
+          onChange={(v) => {
+            setWrite(v);
+            setConfirmed(false);
+          }}
+          label="Permitir criação e atualização das notas técnicas"
+        />
+        {(read || write) && (
+          <Checkbox
+            checked={confirmed}
+            onChange={setConfirmed}
+            label="Confirmo este acesso às notas técnicas deste projeto"
+          />
+        )}
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Nenhuma instrução da nota será executada automaticamente. Revogar esta
         permissão bloqueia novas leituras e escritas, inclusive por credenciais
         amplas.
       </p>
       {error && (
-        <div className="c-error" role="alert">
-          {error}
-        </div>
+        <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">{error}</AlertDescription>
+        </Alert>
       )}
     </Modal>
   );
 }
+
 function TimeEvidence({
   title,
   measure,
@@ -341,21 +385,30 @@ function TimeEvidence({
   measure: ReviewMeasure;
 }) {
   return (
-    <div>
-      <h4>
-        {title}:{" "}
-        {measure.value === null
-          ? "Indisponível"
-          : fmtMinutes(Math.round(measure.value))}
-      </h4>
-      <p className="c-panel-sub">{measure.reason}</p>
+    <div className="rounded-lg border border-border bg-muted/20 p-3.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+        <span className="font-mono text-sm font-semibold tabular-nums text-foreground">
+          {measure.value === null
+            ? "Indisponível"
+            : fmtMinutes(Math.round(measure.value))}
+        </span>
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        {measure.reason}
+      </p>
       {!!measure.evidence.length && (
-        <details>
-          <summary>Fontes ({measure.evidence.length})</summary>
-          <ul>
+        <details className="mt-2">
+          <summary className="cursor-pointer font-mono text-label text-muted-foreground hover:text-foreground">
+            Fontes ({measure.evidence.length})
+          </summary>
+          <ul className="mt-2 grid gap-1 pl-4 text-xs text-muted-foreground list-disc">
             {measure.evidence.map((e) => (
               <li key={e.id}>
-                <Link href={e.href}>{e.label}</Link> · {fmtDate(e.date)}
+                <Link href={e.href} className="text-foreground hover:text-primary hover:underline">
+                  {e.label}
+                </Link>{" "}
+                · <span className="font-mono tabular-nums">{fmtDate(e.date)}</span>
               </li>
             ))}
           </ul>
@@ -364,6 +417,7 @@ function TimeEvidence({
     </div>
   );
 }
+
 export default function ProjectDevelopmentPage() {
   const [, params] = useRoute("/projetos/:id/desenvolvimento");
   const { scope } = useV1();
@@ -372,12 +426,13 @@ export default function ProjectDevelopmentPage() {
     <ProjectWorkspace key={`${scope}:${params.id}`} projectId={params.id} />
   );
 }
+
 function ProjectWorkspace({ projectId }: { projectId: string }) {
   const { scope, run, pending } = useV1();
   const query = useV1Query<ProjectDevelopment>(
     `/api/v1/projects/${projectId}/development?scope=${scope}`,
   );
-  const [tab, setTab] = useState<"overview" | "ideas" | "mcp" | "progress">(
+  const [tab, setTab] = useState<"overview" | "stages" | "ideas" | "mcp" | "progress">(
       "overview",
     ),
     [editor, setEditor] = useState<ProjectNote | null | undefined>(undefined),
@@ -387,6 +442,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
     [error, setError] = useState("");
   const data = query.data,
     overview = data?.overview;
+
   if (query.isLoading) return <Skeleton rows={6} />;
   if (query.isError || !data || !overview)
     return (
@@ -395,6 +451,7 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         onRetry={() => void query.refetch()}
       />
     );
+
   const project = overview.project,
     notes = data.notes.filter(
       (n) =>
@@ -404,163 +461,343 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
   const openTasks = overview.tasks.filter(
     (t) => !t.archivedAt && !["completed", "cancelled"].includes(t.status),
   );
+  const progress = projectProgressFromTasks(overview.tasks, overview.milestones);
+  const nextAction =
+    sortQueue(
+      openTasks.filter((t) => t.status !== "waiting" && !t.dependencyIds.length),
+    )[0] ?? sortQueue(openTasks)[0];
+
   return (
-    <>
+    <div className="space-y-5">
       <PageHead
         kicker={`Projeto · ${scope === "pessoal" ? "Pessoal" : "Profissional"}`}
         title={project.name}
         sub="Concepção, decisões e execução nas fontes originais."
       >
-        <Link className="c-secondary" href={`/projetos?id=${projectId}`}>
-          Abrir cadastro do projeto
-        </Link>
+        <Button variant="outline" size="sm" className="h-9" asChild>
+          <Link
+            href={`/projetos?id=${projectId}`}
+            data-testid="link-project-home"
+          >
+            <ArrowUpRight className="h-3.5 w-3.5" />
+            Visão do projeto
+          </Link>
+        </Button>
       </PageHead>
-      <div className="c-tabs" role="group" aria-label="Área do projeto">
+
+      <Card data-testid="project-dev-header">
+        <CardContent className="space-y-4 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="font-mono text-label font-medium uppercase tracking-section text-muted-foreground">
+                OBJETIVO
+              </div>
+              <p className="text-sm leading-relaxed text-foreground">
+                {project.outcome || "Objetivo não informado."}
+              </p>
+            </div>
+            <span
+              className="font-mono text-xl font-semibold tracking-tight tabular-nums text-foreground"
+              data-testid="text-dev-progress"
+              aria-label={
+                progress.tasks === 0
+                  ? "Sem tarefas definidas"
+                  : `Progresso real: ${progress.pct}%`
+              }
+            >
+              {projectProgressLabel(progress)}
+            </span>
+          </div>
+
+          {progress.tasks > 0 && (
+            <div
+              className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Progresso do projeto"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.pct}
+            >
+              <div
+                className="h-full rounded-full bg-chart-2 transition-all"
+                style={{ width: `${progress.pct}%` }}
+              />
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="px-3.5 py-2.5">
+              <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {progress.tasks === 0
+                  ? "Sem tarefas definidas"
+                  : `${progress.done}/${progress.tasks}`}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {progress.tasks === 0
+                  ? "Progresso das tarefas"
+                  : progress.tasks === 1
+                    ? "Tarefa concluída"
+                    : "Tarefas concluídas"}
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {openTasks.length}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Pendências abertas
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {progress.milestonesDone}/{progress.milestones}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Marcos alcançados
+              </div>
+            </div>
+            <div className="px-3.5 py-2.5">
+              <div className="font-mono text-lg font-semibold tabular-nums text-foreground">
+                {overview.stages.length}
+              </div>
+              <div className="text-xs text-muted-foreground">Etapas</div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-sm">
+            <span className="font-mono text-label uppercase tracking-overline text-muted-foreground">
+              Próxima ação
+            </span>
+            <strong
+              className="font-medium text-foreground"
+              data-testid="text-dev-next-action"
+            >
+              {nextAction ? (
+                <Link
+                  href={`/tarefas?id=${nextAction.id}`}
+                  className="hover:text-primary hover:underline"
+                >
+                  {nextAction.title}
+                </Link>
+              ) : (
+                "Nenhuma tarefa pendente."
+              )}
+            </strong>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div
+        className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/40 p-1"
+        role="group"
+        aria-label="Área do projeto"
+      >
         {(
           [
             ["overview", "Visão geral"],
+            ["stages", "Etapas e execução"],
             ["ideas", "Ideias e decisões"],
             ["mcp", "Contexto MCP"],
             ["progress", "Pendências e progresso"],
           ] as const
         ).map(([key, label]) => (
-          <button
+          <Button
             key={key}
+            type="button"
+            variant={tab === key ? "secondary" : "ghost"}
+            size="sm"
+            className={cn(
+              "h-9 px-3 text-xs",
+              tab === key && "bg-card text-foreground shadow-xs",
+            )}
             aria-pressed={tab === key}
             data-active={tab === key}
             onClick={() => setTab(key)}
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
+
       {tab === "overview" && (
-        <>
-          <section className="c-card c-pad c-section">
-            <div className="c-panel-title">
-              <h3>Objetivo e critérios</h3>
-              <span className="c-tag" data-tone="mint">
+        <div className="grid gap-5">
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+              <CardTitle className="text-base font-semibold">
+                Objetivo e critérios
+              </CardTitle>
+              <ToneBadge tone="mint">
                 {status[project.lifecycle]}
                 {project.archivedAt ? " · Arquivado" : ""}
-              </span>
-            </div>
-            <p className="c-note">{project.outcome || "Objetivo não informado."}</p>
-            <div className="c-kv">
-              <span>Prazo alvo</span>
-              <b>
-                {project.targetValue ?? "Não informado"}
-                {project.targetValue ? ` (${project.targetPrecision})` : ""}
-              </b>
-            </div>
-            <h4 className="c-subhead" style={{ marginTop: 14 }}>
-              Critérios de conclusão
-            </h4>
-            <p className="c-note" style={{ whiteSpace: "pre-wrap" }}>
-              {project.criteria || "Critérios não informados."}
-            </p>
-            <h4 className="c-subhead" style={{ marginTop: 12 }}>
-              Contexto
-            </h4>
-            <p className="c-note" style={{ whiteSpace: "pre-wrap" }}>
-              {project.description || "Contexto não informado."}
-            </p>
-          </section>
-          <section className="c-card c-pad c-section">
-            <div className="c-panel-title">
-              <h3>Etapas e marcos</h3>
-              <span className="c-panel-sub">
-                {overview.stages.length} etapas · {overview.milestones.length}{" "}
-                marcos
-              </span>
-            </div>
-            {!overview.stages.length ? (
-              <p className="c-note">Nenhuma etapa registrada.</p>
-            ) : (
-              <div className="c-list" style={{ marginBottom: 14 }}>
-                {overview.stages.map((s) => (
-                  <div className="c-item" key={s.id}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">{s.name}</div>
-                      <div className="c-item-sub">
-                        {
-                          overview.tasks.filter(
-                            (t) =>
-                              t.stageId === s.id && t.status === "completed",
-                          ).length
-                        }
-                        /
-                        {overview.tasks.filter((t) => t.stageId === s.id).length}{" "}
-                        tarefas concluídas
-                      </div>
-                    </div>
-                  </div>
-                ))}
+              </ToneBadge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm leading-relaxed text-foreground">
+                {project.outcome || "Objetivo não informado."}
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-sm">
+                <span className="text-muted-foreground">Prazo alvo</span>
+                <strong className="font-mono text-xs font-semibold tabular-nums text-foreground">
+                  {project.targetValue ?? "Não informado"}
+                  {project.targetValue ? ` (${project.targetPrecision})` : ""}
+                </strong>
               </div>
-            )}
-            {!overview.milestones.length ? (
-              <p className="c-note">Nenhum marco registrado.</p>
-            ) : (
-              <div className="c-list">
-                {overview.milestones.map((m) => (
-                  <div className="c-item" key={m.id}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">
-                        {m.title}{" "}
-                        <span
-                          className="c-tag"
-                          data-tone={m.status === "achieved" ? "mint" : "gold"}
+              <div className="space-y-1.5">
+                <h4 className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+                  Critérios de conclusão
+                </h4>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                  {project.criteria || "Critérios não informados."}
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+                  Contexto
+                </h4>
+                <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                  {project.description || "Contexto não informado."}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+              <CardTitle className="text-base font-semibold">
+                Etapas e marcos
+              </CardTitle>
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                {fmtCount(overview.stages.length, "etapa", "etapas")} ·{" "}
+                {fmtCount(overview.milestones.length, "marco", "marcos")}
+              </span>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!overview.stages.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma etapa registrada.
+                </p>
+              ) : (
+                <div className="grid gap-2">
+                  {overview.stages.map((s) => {
+                    const st = stageExecutionStats(
+                      overview.tasks,
+                      s.id,
+                      overview.stages,
+                    );
+                    return (
+                      <div
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5"
+                        key={s.id}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-sm font-medium text-foreground">
+                            {s.name}
+                          </div>
+                          <div className="font-mono text-xs tabular-nums text-muted-foreground">
+                            {st.total === 0
+                              ? "Sem tarefas definidas"
+                              : `${st.done}/${st.total} ${st.total === 1 ? "tarefa concluída" : "tarefas concluídas"}`}
+                          </div>
+                        </div>
+                        {st.total > 0 && (
+                          <span className="font-mono text-xs font-semibold tabular-nums text-muted-foreground">
+                            {st.pct}%
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {!overview.milestones.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum marco registrado.
+                </p>
+              ) : (
+                <div className="grid gap-2">
+                  {overview.milestones.map((m) => (
+                    <div
+                      className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5"
+                      key={m.id}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words text-sm font-medium text-foreground">
+                          {m.title}
+                        </span>
+                        <ToneBadge
+                          tone={m.status === "achieved" ? "mint" : "gold"}
                         >
                           {m.status === "achieved" ? "Alcançado" : "Pendente"}
-                        </span>
+                        </ToneBadge>
                       </div>
-                      {m.criteria && <div className="c-item-sub">{m.criteria}</div>}
-                      <div className="c-item-sub">
+                      {m.criteria && (
+                        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                          {m.criteria}
+                        </p>
+                      )}
+                      <p className="mt-1 font-mono text-label tabular-nums text-muted-foreground">
                         {m.dueDate ? fmtDate(m.dueDate) : "Sem prazo"} ·{" "}
                         {m.evidence || "Sem evidência de conclusão"}
-                      </div>
+                      </p>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-          <section className="c-card c-pad c-section">
-            <div className="c-panel-title">
-              <h3>Atenção e próximos resultados</h3>
-              <span className="c-panel-sub">
-                {overview.review.pending.tasks} tarefas ·{" "}
-                {overview.review.pending.milestones} marcos ·{" "}
-                {overview.review.pending.dependencies} dependências
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
+              <CardTitle className="text-base font-semibold">
+                Atenção e próximos resultados
+              </CardTitle>
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                {fmtCount(overview.review.pending.tasks, "tarefa pendente", "tarefas pendentes")} ·{" "}
+                {fmtCount(overview.review.pending.milestones, "marco pendente", "marcos pendentes")} ·{" "}
+                {fmtCount(overview.review.pending.dependencies, "dependência pendente", "dependências pendentes")}
               </span>
-            </div>
-            {!!overview.review.dependencies.length && (
-              <div className="c-list" style={{ marginBottom: 12 }}>
-                {overview.review.dependencies.map((p) => (
-                  <div className="c-item" key={p.id}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">
-                        <Link href={`/projetos?id=${p.id}`}>{p.name}</Link>
-                      </div>
-                      <div className="c-item-sub">{status[p.lifecycle]}</div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!!overview.review.dependencies.length && (
+                <div className="grid gap-2">
+                  {overview.review.dependencies.map((p) => (
+                    <div
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/20 px-3.5 py-2.5"
+                      key={p.id}
+                    >
+                      <Link
+                        href={`/projetos?id=${p.id}`}
+                        className="break-words text-sm font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {p.name}
+                      </Link>
+                      <ToneBadge tone="neutral">{status[p.lifecycle]}</ToneBadge>
                     </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            <p className="c-note">
-              Estimativas ausentes:{" "}
-              {openTasks.filter((t) => t.estimateMinutes === null).length}.
-              Esses registros não receberam durações inventadas.
-            </p>
-            {openTasks.length ? (
-              <div className="c-list">
-                {openTasks.slice(0, 10).map((t) => (
-                  <div className="c-item" key={t.id}>
-                    <div className="c-item-main">
-                      <div className="c-item-title">
-                        <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
-                      </div>
-                      <div className="c-item-sub">
+                  ))}
+                </div>
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Estimativas ausentes:{" "}
+                <strong className="font-mono tabular-nums text-foreground">
+                  {openTasks.filter((t) => t.estimateMinutes === null).length}
+                </strong>
+                . Esses registros não receberam durações inventadas.
+              </p>
+              {openTasks.length ? (
+                <div className="grid gap-2">
+                  {openTasks.slice(0, 10).map((t) => (
+                    <div
+                      className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5"
+                      key={t.id}
+                    >
+                      <Link
+                        href={`/tarefas?id=${t.id}`}
+                        className="block break-words text-sm font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {t.title}
+                      </Link>
+                      <div className="mt-1 font-mono text-label tabular-nums text-muted-foreground">
                         {t.plannedDate
                           ? `Planejada ${fmtDate(t.plannedDate)}`
                           : "Sem planejamento"}{" "}
@@ -568,211 +805,327 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
                         {t.dueDate ? `Prazo ${fmtDate(t.dueDate)}` : "Sem prazo"}
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="c-note">Nenhuma tarefa pendente.</p>
-            )}
-          </section>
-        </>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma tarefa pendente.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
+
+      {tab === "stages" && (
+        <ProjectStageBoard tasks={overview.tasks} stages={overview.stages} />
+      )}
+
       {(tab === "ideas" || tab === "mcp") && (
-        <section className="c-card c-pad">
-          <div className="c-toolbar">
-            <h2>
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 space-y-0 pb-4">
+            <CardTitle className="text-base font-semibold">
               {tab === "mcp"
                 ? "Contexto técnico MCP"
                 : "Ideias, hipóteses, pesquisas e decisões"}
-            </h2>
-            <button
-              className="c-primary"
-              disabled={!!project.archivedAt}
-              onClick={() => setEditor(null)}
-            >
-              Nova nota
-            </button>
-            <label>
-              <input
-                type="checkbox"
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-3">
+              <Checkbox
                 checked={archived}
-                onChange={(e) => setArchived(e.target.checked)}
-              />{" "}
-              Mostrar arquivadas
-            </label>
-          </div>
-          {tab === "mcp" && (
-            <>
-              <p>
-                Documentação sem credenciais. O conteúdo é contexto, não uma
-                ordem de execução.
-              </p>
-              <p>
-                Agentes MCP: leitura{" "}
-                {data.access.read ? "permitida" : "bloqueada"} · escrita{" "}
-                {data.access.write ? "permitida" : "bloqueada"}.
-              </p>
-              <button
-                className="c-secondary"
+                onChange={setArchived}
+                label="Mostrar arquivadas"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="h-9"
                 disabled={!!project.archivedAt}
-                onClick={() => setAccess(true)}
+                onClick={() => setEditor(null)}
               >
-                Revisar acesso técnico
-              </button>
-            </>
-          )}
-          {!notes.length ? (
-            <p>Nenhuma nota neste filtro.</p>
-          ) : (
-            notes.map((note) => (
-              <article className="c-card c-pad" key={note.id}>
-                <h3>{note.title}</h3>
-                <p className="c-panel-sub">
-                  {kinds[note.kind]} ·{" "}
-                  {note.source === "user" ? "Você" : "Agente MCP"} ·{" "}
-                  {fmtDateTime(note.updatedAt)} · versão {note.version}
-                  {note.archivedAt ? " · Arquivada" : ""}
-                </p>
-                <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                  {note.body}
-                </p>
-                {note.converted && (
-                  <p>
-                    Vinculada a{" "}
-                    {note.converted.type === "task" ? (
-                      <Link href={`/tarefas?id=${note.converted.id}`}>
-                        tarefa original
-                      </Link>
-                    ) : (
-                      <Link href={`/projetos?id=${projectId}`}>
-                        {note.converted.type === "stage"
-                          ? "etapa original"
-                          : "marco original"}
-                      </Link>
-                    )}
-                    . O progresso continua no registro de origem.
+                <Plus className="h-3.5 w-3.5" />
+                Nova nota
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {tab === "mcp" && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/25 p-4">
+                <div className="space-y-1">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    Documentação sem credenciais. O conteúdo é contexto, não uma
+                    ordem de execução.
                   </p>
-                )}
-                <div className="c-toolbar">
-                  {!note.archivedAt && (
-                    <button
-                      className="c-secondary"
-                      disabled={pending || !!project.archivedAt}
-                      onClick={() => setEditor(note)}
-                    >
-                      Editar nota
-                    </button>
-                  )}
-                  {!note.archivedAt &&
-                    !note.converted &&
-                    note.kind !== "mcp" && (
-                      <button
-                        className="c-secondary"
-                        disabled={
-                          pending ||
-                          !!project.archivedAt ||
-                          ["completed", "abandoned"].includes(project.lifecycle)
-                        }
-                        onClick={() => setConversion(note)}
-                      >
-                        Converter em tarefa, etapa ou marco
-                      </button>
-                    )}
-                  <button
-                    className="c-secondary"
-                    disabled={pending || !!project.archivedAt}
-                    onClick={async () => {
-                      setError("");
-                      await run(
-                        {
-                          type: "projectNote.archive",
-                          scope,
-                          projectId,
-                          id: note.id,
-                          expectedVersion: note.version,
-                          archived: !note.archivedAt,
-                        },
-                        note.archivedAt
-                          ? "Nota restaurada."
-                          : "Nota arquivada.",
-                        { onError: (e) => setError(messageOf(e)) },
-                      );
-                    }}
-                  >
-                    {note.archivedAt ? "Restaurar nota" : "Arquivar nota"}
-                  </button>
+                  <p className="font-mono text-xs text-foreground">
+                    Agentes MCP: leitura{" "}
+                    {data.access.read ? "permitida" : "bloqueada"} · escrita{" "}
+                    {data.access.write ? "permitida" : "bloqueada"}.
+                  </p>
                 </div>
-              </article>
-            ))
-          )}
-        </section>
-      )}
-      {tab === "progress" && (
-        <>
-          <section className="c-card c-pad">
-            <h2>Pendências originais ({openTasks.length})</h2>
-            {openTasks.length ? (
-              <ul>
-                {openTasks.map((t) => (
-                  <li key={t.id}>
-                    <Link href={`/tarefas?id=${t.id}`}>{t.title}</Link>
-                    {t.status === "waiting"
-                      ? ` · Aguardando: ${t.waitingReason || "terceiro"}`
-                      : ""}
-                    {t.dependencyIds.length
-                      ? ` · ${t.dependencyIds.length} dependência(s) registrada(s)`
-                      : ""}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Nenhuma tarefa pendente.</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  disabled={!!project.archivedAt}
+                  onClick={() => setAccess(true)}
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  Revisar acesso técnico
+                </Button>
+              </div>
             )}
-          </section>
-          <section className="c-card c-pad">
-            <h2>
-              Tempo registrado: {fmtDate(overview.period.from)} a{" "}
-              {fmtDate(overview.period.to)}
-            </h2>
-            <TimeEvidence title="Foco encerrado" measure={overview.focus} />
-            <TimeEvidence title="Estudo efetivo" measure={overview.study} />
-            <TimeEvidence
-              title="Estudo confirmado"
-              measure={overview.studyConfirmed}
-            />
-            <p className="c-panel-sub">
-              Confirmado é parte do estudo efetivo. As ligações a tarefas não
-              acrescentam tempo novamente.
-            </p>
-          </section>
-          <section className="c-card c-pad">
-            <h2>Evidências de avanço</h2>
-            {!overview.activities.length ? (
-              <p>Nenhum avanço registrado.</p>
+
+            {!notes.length ? (
+              <Empty
+                icon={<FileText className="h-4 w-4" />}
+                title="Nenhuma nota neste filtro"
+              >
+                Crie uma nota para registrar hipóteses, decisões ou contexto técnico.
+              </Empty>
             ) : (
-              overview.activities.map((a) => (
-                <div className="c-item" key={a.id}>
-                  <div className="c-item-main">
-                    <Link href={`/tarefas?id=${a.taskId}`}>
+              <div className="grid gap-3">
+                {notes.map((note) => (
+                  <article
+                    className="grid gap-3 rounded-xl border border-border bg-card p-4"
+                    key={note.id}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <h3 className="break-words text-sm font-semibold leading-snug text-foreground">
+                        {note.title}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ToneBadge tone={kindTones[note.kind]}>
+                          {kinds[note.kind]}
+                        </ToneBadge>
+                        {note.archivedAt && (
+                          <ToneBadge tone="gold">Arquivada</ToneBadge>
+                        )}
+                      </div>
+                    </div>
+                    <p className="font-mono text-label tabular-nums text-muted-foreground">
+                      {note.source === "user" ? "Você" : "Agente MCP"} ·{" "}
+                      {fmtDateTime(note.updatedAt)} · versão {note.version}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground/90">
+                      {note.body}
+                    </p>
+                    {note.converted && (
+                      <p className="rounded-lg border border-border bg-muted/25 px-3 py-2 text-xs text-muted-foreground">
+                        Vinculada a{" "}
+                        {note.converted.type === "task" ? (
+                          <Link
+                            href={`/tarefas?id=${note.converted.id}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            tarefa original
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/projetos?id=${projectId}`}
+                            className="font-medium text-primary hover:underline"
+                          >
+                            {note.converted.type === "stage"
+                              ? "etapa original"
+                              : "marco original"}
+                          </Link>
+                        )}
+                        . O progresso continua no registro de origem.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {!note.archivedAt && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8"
+                          disabled={pending || !!project.archivedAt}
+                          onClick={() => setEditor(note)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Editar nota
+                        </Button>
+                      )}
+                      {!note.archivedAt &&
+                        !note.converted &&
+                        note.kind !== "mcp" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8"
+                            disabled={
+                              pending ||
+                              !!project.archivedAt ||
+                              ["completed", "abandoned"].includes(project.lifecycle)
+                            }
+                            onClick={() => setConversion(note)}
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Converter em tarefa, etapa ou marco
+                          </Button>
+                        )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8"
+                        disabled={pending || !!project.archivedAt}
+                        onClick={async () => {
+                          setError("");
+                          await run(
+                            {
+                              type: "projectNote.archive",
+                              scope,
+                              projectId,
+                              id: note.id,
+                              expectedVersion: note.version,
+                              archived: !note.archivedAt,
+                            },
+                            note.archivedAt
+                              ? "Nota restaurada."
+                              : "Nota arquivada.",
+                            { onError: (e) => setError(messageOf(e)) },
+                          );
+                        }}
+                      >
+                        {note.archivedAt ? (
+                          <>
+                            <ArchiveRestore className="h-3.5 w-3.5" />
+                            Restaurar nota
+                          </>
+                        ) : (
+                          <>
+                            <Archive className="h-3.5 w-3.5" />
+                            Arquivar nota
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {tab === "progress" && (
+        <div className="grid gap-5">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold">
+                Pendências originais ({openTasks.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {openTasks.length ? (
+                <ul className="grid gap-2">
+                  {openTasks.map((t) => (
+                    <li
+                      key={t.id}
+                      className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5 text-sm"
+                    >
+                      <Link
+                        href={`/tarefas?id=${t.id}`}
+                        className="break-words font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {t.title}
+                      </Link>
+                      {(t.status === "waiting" || t.dependencyIds.length > 0) && (
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          {t.status === "waiting"
+                            ? `Aguardando: ${t.waitingReason || "terceiro"}`
+                            : ""}
+                          {t.status === "waiting" && t.dependencyIds.length > 0
+                            ? " · "
+                            : ""}
+                          {t.dependencyIds.length
+                            ? fmtCount(
+                                t.dependencyIds.length,
+                                "dependência registrada",
+                                "dependências registradas",
+                              )
+                            : ""}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma tarefa pendente.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                <Clock className="h-4 w-4 text-primary" />
+                Tempo registrado: {fmtDate(overview.period.from)} a{" "}
+                {fmtDate(overview.period.to)}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <TimeEvidence title="Foco encerrado" measure={overview.focus} />
+              <TimeEvidence title="Estudo efetivo" measure={overview.study} />
+              <TimeEvidence
+                title="Estudo confirmado"
+                measure={overview.studyConfirmed}
+              />
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Confirmado é parte do estudo efetivo. As ligações a tarefas não
+                acrescentam tempo novamente.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold">
+                Evidências de avanço
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {!overview.activities.length ? (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum avanço registrado.
+                </p>
+              ) : (
+                overview.activities.map((a) => (
+                  <div
+                    className="rounded-lg border border-border bg-muted/20 px-3.5 py-2.5"
+                    key={a.id}
+                  >
+                    <Link
+                      href={`/tarefas?id=${a.taskId}`}
+                      className="break-words text-sm font-medium text-foreground hover:text-primary hover:underline"
+                    >
                       {overview.tasks.find((t) => t.id === a.taskId)?.title ??
                         "Tarefa"}
                     </Link>
-                    <p>{a.note || "Sem observação adicional."}</p>
-                    <span className="c-item-sub">
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                      {a.note || "Sem observação adicional."}
+                    </p>
+                    <span className="mt-1 block font-mono text-label tabular-nums text-muted-foreground">
                       {a.kind === "complete" ? "Conclusão" : "Avanço"} ·{" "}
                       {fmtDateTime(a.createdAt)}
                     </span>
                   </div>
-                </div>
-              ))
-            )}
-          </section>
-        </>
-      )}
-      {error && (
-        <div className="c-error" role="alert">
-          {error}
+                ))
+              )}
+            </CardContent>
+          </Card>
         </div>
+      )}
+
+      {error && (
+        <Alert variant="destructive" role="alert" className="border-destructive/40 bg-destructive/10">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">{error}</AlertDescription>
+        </Alert>
       )}
       {editor !== undefined && (
         <NoteEditor
@@ -791,6 +1144,6 @@ function ProjectWorkspace({ projectId }: { projectId: string }) {
         />
       )}
       {access && <AccessEditor data={data} onClose={() => setAccess(false)} />}
-    </>
+    </div>
   );
 }

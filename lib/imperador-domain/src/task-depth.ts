@@ -1,5 +1,6 @@
 import type {
   TaskDepthCommand,
+  TaskDateFilter,
   TaskDetails,
   TaskViewFilters,
 } from '../../imperador-contracts/src/task-depth';
@@ -46,6 +47,13 @@ export function parseTaskTime(value: unknown): string | null {
     ? value
     : invalid('Informe um horário válido, como 10:30.');
 }
+function parseTaskDateFilter(raw: unknown, label: string): TaskDateFilter {
+  const filter = record(raw, ['mode', 'date']);
+  const mode = choice(filter.mode, ['all', 'overdue', 'exact'], `Filtro de ${label}`);
+  const date = parseCivilDate(filter.date, label);
+  if (mode === 'exact' && !date) invalid(`Escolha uma data para filtrar por ${label}.`);
+  return { mode, date: mode === 'exact' ? date : null };
+}
 export const emptyTaskDetails = (): TaskDetails => ({
   waitingReason: '',
   dueKind: 'unspecified',
@@ -58,7 +66,11 @@ export const emptyTaskDetails = (): TaskDetails => ({
   archivedAt: null,
 });
 export function parseTaskViewFilters(raw: unknown): TaskViewFilters {
-  const f = record(raw, ['collection', 'status', 'projectId', 'priority', 'query', 'records']);
+  const f = record(
+    raw,
+    ['collection', 'status', 'projectId', 'priority', 'query', 'records'],
+    ['dueDateFilter', 'plannedDateFilter'],
+  );
   return {
     collection: choice(f.collection, ['all', 'standalone', 'project'], 'Escopo da vista'),
     status: choice(
@@ -70,6 +82,12 @@ export function parseTaskViewFilters(raw: unknown): TaskViewFilters {
     priority: choice(f.priority, ['all', ...taskPriorities], 'Prioridade'),
     query: text(f.query, 'Busca', 180, false, false),
     records: choice(f.records, ['active', 'archived', 'all'], 'Registros'),
+    ...(Object.hasOwn(f, 'dueDateFilter')
+      ? { dueDateFilter: parseTaskDateFilter(f.dueDateFilter, 'prazo') }
+      : {}),
+    ...(Object.hasOwn(f, 'plannedDateFilter')
+      ? { plannedDateFilter: parseTaskDateFilter(f.plannedDateFilter, 'planejamento') }
+      : {}),
   };
 }
 export function parseTaskDepth(raw: unknown): TaskDepthCommand | null {

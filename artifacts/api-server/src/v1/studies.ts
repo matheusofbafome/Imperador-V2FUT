@@ -399,7 +399,7 @@ export async function executeStudies(
   if (command.type === 'studySettings.save') return saveStudySettings(tx, owner, command, now, source);
   if (command.type === 'studyActivity.schedule') return scheduleStudyActivity(tx, owner, command, now);
   if (command.type === 'studyCurriculum.create') return createCurriculum(tx, owner, command, now);
-  if (command.type.startsWith('studyCurriculum.') || command.type === 'studyActivity.report')
+  if (command.type.startsWith('studyCurriculum.') || command.type === 'studyActivity.report' || command.type === 'studyActivity.delete')
     return executeCurriculum(tx, owner, command, now, revision, source, sub);
   if (command.type.startsWith('studySession.')) {
     const result = await executeStudySession(tx, owner, command, now, source);

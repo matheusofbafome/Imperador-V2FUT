@@ -1,9 +1,13 @@
+import { Plus, Trash2 } from "lucide-react";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
 import type {
   ProjectTemplateContent,
   ProjectTemplateTask,
 } from "@imperador/contracts";
 import { removeTemplateTask } from "@/lib/project-template-edit";
-import { DarkSelect, Field, priorityLabel } from "./kit";
+import { Checkbox, DarkSelect, Field, priorityLabel } from "./kit";
 
 export function ProjectTemplateContentEditor({
   content,
@@ -25,54 +29,68 @@ export function ProjectTemplateContentEditor({
       ),
     });
   const number = (value: string) => (value === "" ? null : Number(value));
+
   return (
-    <fieldset disabled={disabled} className="c-template-fields">
-      <Field label="Resultado esperado do modelo">
-        <textarea
-          className="c-input"
-          value={content.outcome}
-          onChange={(e) => edit({ outcome: e.target.value })}
-        />
-      </Field>
-      <Field label="Critérios de conclusão do modelo">
-        <textarea
-          className="c-input"
-          value={content.criteria}
-          onChange={(e) => edit({ criteria: e.target.value })}
-        />
-      </Field>
-      <Field label="Contexto do projeto">
-        <textarea
-          className="c-input"
-          value={content.description}
-          onChange={(e) => edit({ description: e.target.value })}
-        />
-      </Field>
-      <p className="c-item-sub">
-        Datas são dias após o início da nova instância. Campo vazio mantém a
-        ausência de prazo. Duração vazia mantém estimativa desconhecida.
-      </p>
-      <section>
-        <h3>Etapas</h3>
+    <fieldset
+      disabled={disabled}
+      className="m-0 grid min-w-0 gap-5 border-0 p-0"
+    >
+      <div className="grid gap-3.5">
+        <Field label="Resultado esperado do modelo">
+          <Textarea
+            rows={2}
+            value={content.outcome}
+            onChange={(e) => edit({ outcome: e.target.value })}
+          />
+        </Field>
+        <Field label="Critérios de conclusão do modelo">
+          <Textarea
+            rows={2}
+            value={content.criteria}
+            onChange={(e) => edit({ criteria: e.target.value })}
+          />
+        </Field>
+        <Field label="Contexto do projeto">
+          <Textarea
+            rows={3}
+            value={content.description}
+            onChange={(e) => edit({ description: e.target.value })}
+          />
+        </Field>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Datas são dias após o início da nova instância. Campo vazio mantém a
+          ausência de prazo. Duração vazia mantém estimativa desconhecida.
+        </p>
+      </div>
+
+      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold text-foreground">Etapas</h3>
         {content.stages.map((stage, index) => (
-          <div className="c-template-row" key={stage.key}>
-            <Field label={`Etapa ${index + 1}`}>
-              <input
-                className="c-input"
-                value={stage.name}
-                onChange={(e) =>
-                  edit({
-                    stages: content.stages.map((item) =>
-                      item.key === stage.key
-                        ? { ...item, name: e.target.value }
-                        : item,
-                    ),
-                  })
-                }
-              />
-            </Field>
-            <button
-              className="c-secondary c-sm"
+          <div
+            className="flex flex-wrap items-end gap-2"
+            key={stage.key}
+          >
+            <div className="min-w-[180px] flex-1">
+              <Field label={`Etapa ${index + 1}`}>
+                <Input
+                  value={stage.name}
+                  onChange={(e) =>
+                    edit({
+                      stages: content.stages.map((item) =>
+                        item.key === stage.key
+                          ? { ...item, name: e.target.value }
+                          : item,
+                      ),
+                    })
+                  }
+                />
+              </Field>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9"
               disabled={content.tasks.some(
                 (item) => item.stageKey === stage.key,
               )}
@@ -85,35 +103,47 @@ export function ProjectTemplateContentEditor({
               }
               aria-label={`Remover etapa ${index + 1}`}
             >
+              <Trash2 className="h-3.5 w-3.5" />
               Remover
-            </button>
+            </Button>
           </div>
         ))}
-        <p className="c-item-sub">
+        <p className="text-xs text-muted-foreground">
           Para remover uma etapa, retire antes seus vínculos nas tarefas.
         </p>
-        <button
-          className="c-secondary"
-          onClick={() =>
-            edit({
-              stages: [
-                ...content.stages,
-                { key: `stage-${crypto.randomUUID()}`, name: "" },
-              ],
-            })
-          }
-        >
-          Adicionar etapa
-        </button>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() =>
+              edit({
+                stages: [
+                  ...content.stages,
+                  { key: `stage-${crypto.randomUUID()}`, name: "" },
+                ],
+              })
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Adicionar etapa
+          </Button>
+        </div>
       </section>
-      <section>
-        <h3>Marcos</h3>
+
+      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold text-foreground">Marcos</h3>
         {content.milestones.map((milestone, index) => (
-          <fieldset className="c-card c-pad c-template-fields" key={index}>
-            <legend>Marco {index + 1}</legend>
+          <fieldset
+            className="grid min-w-0 gap-3 rounded-lg border border-border bg-card p-3.5"
+            key={index}
+          >
+            <legend className="px-1 font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+              Marco {index + 1}
+            </legend>
             <Field label={`Título do marco ${index + 1}`}>
-              <input
-                className="c-input"
+              <Input
                 value={milestone.title}
                 onChange={(e) =>
                   edit({
@@ -125,8 +155,8 @@ export function ProjectTemplateContentEditor({
               />
             </Field>
             <Field label={`Critérios do marco ${index + 1}`}>
-              <textarea
-                className="c-input"
+              <Textarea
+                rows={2}
                 value={milestone.criteria}
                 onChange={(e) =>
                   edit({
@@ -140,8 +170,7 @@ export function ProjectTemplateContentEditor({
               />
             </Field>
             <Field label={`Dias após início · marco ${index + 1}`}>
-              <input
-                className="c-input"
+              <Input
                 type="number"
                 min={0}
                 value={milestone.dueOffsetDays ?? ""}
@@ -156,52 +185,68 @@ export function ProjectTemplateContentEditor({
                 }
               />
             </Field>
-            <button
-              className="c-secondary c-sm"
-              onClick={() =>
-                edit({
-                  milestones: content.milestones.filter((_, i) => i !== index),
-                })
-              }
-            >
-              Remover marco {index + 1}
-            </button>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-destructive hover:text-destructive"
+                onClick={() =>
+                  edit({
+                    milestones: content.milestones.filter(
+                      (_, i) => i !== index,
+                    ),
+                  })
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remover marco {index + 1}
+              </Button>
+            </div>
           </fieldset>
         ))}
-        <button
-          className="c-secondary"
-          onClick={() =>
-            edit({
-              milestones: [
-                ...content.milestones,
-                { title: "", criteria: "", dueOffsetDays: null },
-              ],
-            })
-          }
-        >
-          Adicionar marco
-        </button>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() =>
+              edit({
+                milestones: [
+                  ...content.milestones,
+                  { title: "", criteria: "", dueOffsetDays: null },
+                ],
+              })
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Adicionar marco
+          </Button>
+        </div>
       </section>
-      <section>
-        <h3>Tarefas e subtarefas</h3>
+
+      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold text-foreground">
+          Tarefas e subtarefas
+        </h3>
         {content.tasks.map((item, index) => (
           <details
-            className="c-card c-pad c-template-task"
+            className="group rounded-lg border border-border bg-card p-3.5"
             key={index}
             open={content.tasks.length === 1 || undefined}
           >
-            <summary>
+            <summary className="cursor-pointer select-none text-sm font-semibold text-foreground marker:text-muted-foreground group-open:mb-3.5">
               {index + 1}. {item.title || "Nova tarefa"}
             </summary>
-            <div className="c-template-fields">
+            <div className="grid min-w-0 gap-3.5">
               <Field label={`Título da tarefa ${index + 1}`}>
-                <input
-                  className="c-input"
+                <Input
                   value={item.title}
                   onChange={(e) => task(index, { title: e.target.value })}
                 />
               </Field>
-              <div className="c-row">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label={`Etapa da tarefa ${index + 1}`}>
                   <DarkSelect
                     disabled={disabled}
@@ -243,10 +288,9 @@ export function ProjectTemplateContentEditor({
                   />
                 </Field>
               </div>
-              <div className="c-row3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label={`Prazo relativo da tarefa ${index + 1}`}>
-                  <input
-                    className="c-input"
+                  <Input
                     type="number"
                     min={0}
                     value={item.dueOffsetDays ?? ""}
@@ -256,8 +300,7 @@ export function ProjectTemplateContentEditor({
                   />
                 </Field>
                 <Field label={`Estimativa em minutos da tarefa ${index + 1}`}>
-                  <input
-                    className="c-input"
+                  <Input
                     type="number"
                     min={1}
                     value={item.estimateMinutes ?? ""}
@@ -281,35 +324,43 @@ export function ProjectTemplateContentEditor({
                   />
                 </Field>
               </div>
-              <fieldset>
-                <legend>Depende de</legend>
+
+              <fieldset className="grid min-w-0 gap-2 rounded-lg border border-border bg-muted/20 p-3">
+                <legend className="px-1 font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+                  Depende de
+                </legend>
                 {content.tasks.filter((_, i) => i !== index).length === 0 ? (
-                  <p className="c-item-sub">Sem outras tarefas.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Sem outras tarefas.
+                  </p>
                 ) : (
-                  content.tasks.map((other, i) =>
-                    i === index ? null : (
-                      <label key={i} className="c-template-check">
-                        <input
-                          type="checkbox"
+                  <div className="grid gap-1.5">
+                    {content.tasks.map((other, i) =>
+                      i === index ? null : (
+                        <Checkbox
+                          key={i}
                           checked={item.dependsOn?.includes(i) ?? false}
-                          onChange={(e) =>
+                          onChange={(checked) =>
                             task(index, {
-                              dependsOn: e.target.checked
+                              dependsOn: checked
                                 ? [...(item.dependsOn ?? []), i]
                                 : (item.dependsOn ?? []).filter(
                                     (id) => id !== i,
                                   ),
                             })
                           }
+                          label={`${i + 1}. ${other.title || "Sem título"}`}
                         />
-                        {i + 1}. {other.title || "Sem título"}
-                      </label>
-                    ),
-                  )
+                      ),
+                    )}
+                  </div>
                 )}
               </fieldset>
-              <fieldset>
-                <legend>Checklist</legend>
+
+              <fieldset className="grid min-w-0 gap-2.5 rounded-lg border border-border bg-muted/20 p-3">
+                <legend className="px-1 font-mono text-label font-medium uppercase tracking-label text-muted-foreground">
+                  Checklist
+                </legend>
                 {item.checklist.map((raw, checkIndex) => {
                   const check =
                     typeof raw === "string"
@@ -326,27 +377,21 @@ export function ProjectTemplateContentEditor({
                   return (
                     <div
                       key={checkIndex}
-                      className="c-template-fields c-card c-pad"
+                      className="grid gap-2.5 rounded-lg border border-border bg-card p-3"
                     >
                       <Field
                         label={`Item ${checkIndex + 1} da tarefa ${index + 1}`}
                       >
-                        <input
-                          className="c-input"
+                        <Input
                           value={check.text}
                           onChange={(e) => editCheck({ text: e.target.value })}
                         />
                       </Field>
-                      <label className="c-template-check">
-                        <input
-                          type="checkbox"
-                          checked={check.required}
-                          onChange={(e) =>
-                            editCheck({ required: e.target.checked })
-                          }
-                        />
-                        Obrigatório
-                      </label>
+                      <Checkbox
+                        checked={check.required}
+                        onChange={(checked) => editCheck({ required: checked })}
+                        label="Obrigatório"
+                      />
                       <Field label={`Subtarefa do item ${checkIndex + 1}`}>
                         <DarkSelect
                           disabled={disabled}
@@ -376,84 +421,114 @@ export function ProjectTemplateContentEditor({
                           ]}
                         />
                       </Field>
-                      <button
-                        className="c-secondary c-sm"
-                        onClick={() =>
-                          task(index, {
-                            checklist: item.checklist.filter(
-                              (_, i) => i !== checkIndex,
-                            ),
-                          })
-                        }
-                      >
-                        Remover item {checkIndex + 1}
-                      </button>
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 text-destructive hover:text-destructive"
+                          onClick={() =>
+                            task(index, {
+                              checklist: item.checklist.filter(
+                                (_, i) => i !== checkIndex,
+                              ),
+                            })
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Remover item {checkIndex + 1}
+                        </Button>
+                      </div>
                     </div>
                   );
                 })}
-                <button
-                  className="c-secondary c-sm"
-                  onClick={() =>
-                    task(index, {
-                      checklist: [
-                        ...item.checklist,
-                        { text: "", required: false, subtaskIndex: null },
-                      ],
-                    })
-                  }
-                >
-                  Adicionar item à tarefa {index + 1}
-                </button>
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8"
+                    onClick={() =>
+                      task(index, {
+                        checklist: [
+                          ...item.checklist,
+                          { text: "", required: false, subtaskIndex: null },
+                        ],
+                      })
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Adicionar item à tarefa {index + 1}
+                  </Button>
+                </div>
               </fieldset>
-              <button
-                className="c-secondary c-sm"
-                onClick={() => {
-                  try {
-                    onChange(removeTemplateTask(content, index));
-                  } catch (error) {
-                    onError(
-                      error instanceof Error
-                        ? error.message
-                        : "Não foi possível remover a tarefa.",
-                    );
-                  }
-                }}
-              >
-                Remover tarefa {index + 1}
-              </button>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 text-destructive hover:text-destructive"
+                  onClick={() => {
+                    try {
+                      onChange(removeTemplateTask(content, index));
+                    } catch (error) {
+                      onError(
+                        error instanceof Error
+                          ? error.message
+                          : "Não foi possível remover a tarefa.",
+                      );
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remover tarefa {index + 1}
+                </Button>
+              </div>
             </div>
           </details>
         ))}
-        <button
-          className="c-secondary"
-          onClick={() =>
-            edit({
-              tasks: [
-                ...content.tasks,
-                {
-                  title: "",
-                  stageKey: null,
-                  dueOffsetDays: null,
-                  priority: "normal",
-                  estimateMinutes: null,
-                  checklist: [],
-                  parentIndex: null,
-                  dependsOn: [],
-                },
-              ],
-            })
-          }
-        >
-          Adicionar tarefa
-        </button>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() =>
+              edit({
+                tasks: [
+                  ...content.tasks,
+                  {
+                    title: "",
+                    stageKey: null,
+                    dueOffsetDays: null,
+                    priority: "normal",
+                    estimateMinutes: null,
+                    checklist: [],
+                    parentIndex: null,
+                    dependsOn: [],
+                  },
+                ],
+              })
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Adicionar tarefa
+          </Button>
+        </div>
       </section>
-      <section>
-        <h3>Acompanhamentos</h3>
+
+      <section className="grid gap-3 rounded-xl border border-border bg-muted/20 p-4">
+        <h3 className="text-sm font-semibold text-foreground">
+          Acompanhamentos
+        </h3>
         {(content.followups ?? []).map((followup, index) => (
-          <div className="c-card c-pad c-template-fields" key={index}>
+          <div
+            className="grid gap-3 rounded-lg border border-border bg-card p-3.5"
+            key={index}
+          >
             <Field label={`Acompanhamento ${index + 1}`}>
-              <input
-                className="c-input"
+              <Input
                 value={followup.title}
                 onChange={(e) =>
                   edit({
@@ -464,7 +539,7 @@ export function ProjectTemplateContentEditor({
                 }
               />
             </Field>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label={`Intervalo do acompanhamento ${index + 1}`}>
                 <DarkSelect
                   disabled={disabled}
@@ -490,8 +565,7 @@ export function ProjectTemplateContentEditor({
                 />
               </Field>
               <Field label={`Dias até primeira checagem ${index + 1}`}>
-                <input
-                  className="c-input"
+                <Input
                   type="number"
                   min={0}
                   value={followup.startOffsetDays}
@@ -507,31 +581,43 @@ export function ProjectTemplateContentEditor({
                 />
               </Field>
             </div>
-            <button
-              className="c-secondary c-sm"
-              onClick={() =>
-                edit({
-                  followups: content.followups!.filter((_, i) => i !== index),
-                })
-              }
-            >
-              Remover acompanhamento {index + 1}
-            </button>
+            <div className="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-destructive hover:text-destructive"
+                onClick={() =>
+                  edit({
+                    followups: content.followups!.filter((_, i) => i !== index),
+                  })
+                }
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remover acompanhamento {index + 1}
+              </Button>
+            </div>
           </div>
         ))}
-        <button
-          className="c-secondary"
-          onClick={() =>
-            edit({
-              followups: [
-                ...(content.followups ?? []),
-                { title: "", intervalDays: 7, startOffsetDays: 0 },
-              ],
-            })
-          }
-        >
-          Adicionar acompanhamento
-        </button>
+        <div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9"
+            onClick={() =>
+              edit({
+                followups: [
+                  ...(content.followups ?? []),
+                  { title: "", intervalDays: 7, startOffsetDays: 0 },
+                ],
+              })
+            }
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Adicionar acompanhamento
+          </Button>
+        </div>
       </section>
     </fieldset>
   );

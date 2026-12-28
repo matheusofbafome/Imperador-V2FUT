@@ -210,6 +210,62 @@ test('OAuth consent applies the selected profile and scopes through refresh-toke
   }
 });
 
+test('invite codes can be created with unlimited validity and still allow registration', async () => {
+  const fx = await startMultiUserFixture();
+  try {
+    const adminRegistration = await fetch(`${fx.origin}/api/accounts/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: fx.origin },
+      body: JSON.stringify({
+        name: 'Admin Convites',
+        email: 'admin-convites@imperador.local',
+        password: 'SenhaForte123!',
+      }),
+    });
+    assert.equal(adminRegistration.status, 201);
+    const adminCookie = extractCookie(adminRegistration);
+    const adminData = await adminRegistration.json();
+
+    const inviteResponse = await fetch(`${fx.origin}/api/accounts/invites`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: fx.origin,
+        Cookie: adminCookie,
+        'X-CSRF-Token': adminData.csrfToken,
+      },
+      body: JSON.stringify({ label: 'Acesso sem expiração', expiresInDays: null }),
+    });
+    assert.equal(inviteResponse.status, 201);
+    const { invite, code } = await inviteResponse.json();
+    assert.equal(invite.expiresAt, null);
+    assert.equal(invite.status, 'active');
+
+    const listResponse = await fetch(`${fx.origin}/api/accounts/invites`, {
+      headers: { Cookie: adminCookie },
+    });
+    assert.equal(listResponse.status, 200);
+    const listing = await listResponse.json();
+    const listedInvite = listing.invites.find((entry: { id: string }) => entry.id === invite.id);
+    assert.equal(listedInvite?.expiresAt, null);
+    assert.equal(listedInvite?.status, 'active');
+
+    const memberRegistration = await fetch(`${fx.origin}/api/accounts/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: fx.origin },
+      body: JSON.stringify({
+        name: 'Membro Convites',
+        email: 'membro-convites@imperador.local',
+        password: 'OutraSenha123!',
+        inviteCode: code,
+      }),
+    });
+    assert.equal(memberRegistration.status, 201);
+  } finally {
+    await fx.close();
+  }
+});
+
 test('OAuth rejects unknown profiles and empty data scopes without issuing codes or tokens', async () => {
   const fx = await startMultiUserFixture();
   try {

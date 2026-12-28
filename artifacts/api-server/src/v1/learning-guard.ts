@@ -47,20 +47,33 @@ export async function assertLearningIntegrity(tx: Transaction, owner: string, co
       dependent();
   }
   if (c.type === 'subject.delete') {
-    for (const table of [
-      'study_materials',
-      'study_curricula',
-      'study_sessions',
-      'study_evaluations',
-      'study_reviews',
-    ]) {
+    if (c.cascade) {
       if (
         await exists(
-          `SELECT 1 FROM ${table} WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL LIMIT 1`,
+          "SELECT 1 FROM study_sessions WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND status IN ('active','paused','recovery_required') AND deleted_at IS NULL LIMIT 1",
           c.subjectId,
         )
       )
-        dependent();
+        throw new DomainError(
+          'INVALID_STATE',
+          'Encerre ou descarte a sessão de estudo em andamento nesta matéria antes de excluir.',
+        );
+    } else {
+      for (const table of [
+        'study_materials',
+        'study_curricula',
+        'study_sessions',
+        'study_evaluations',
+        'study_reviews',
+      ]) {
+        if (
+          await exists(
+            `SELECT 1 FROM ${table} WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL LIMIT 1`,
+            c.subjectId,
+          )
+        )
+          dependent();
+      }
     }
   }
   if (
@@ -72,14 +85,33 @@ export async function assertLearningIntegrity(tx: Transaction, owner: string, co
   )
     dependent();
   if (c.type === 'task.delete') {
-    for (const table of ['study_sessions', 'study_blocks']) {
+    if (c.cascade) {
       if (
         await exists(
-          `SELECT 1 FROM ${table} WHERE owner_id=$1 AND scope=$2 AND task_id=$3 AND deleted_at IS NULL LIMIT 1`,
+          `WITH RECURSIVE tree AS (
+             SELECT id FROM tasks WHERE owner_id=$1 AND scope=$2 AND id=$3 AND deleted_at IS NULL
+             UNION ALL
+             SELECT ch.id FROM tasks ch JOIN tree p ON ch.parent_task_id=p.id
+             WHERE ch.owner_id=$1 AND ch.scope=$2 AND ch.deleted_at IS NULL
+           )
+           SELECT 1 FROM study_sessions WHERE owner_id=$1 AND scope=$2 AND task_id IN (SELECT id FROM tree) AND status IN ('active','paused','recovery_required') AND deleted_at IS NULL LIMIT 1`,
           c.taskId,
         )
       )
-        dependent();
+        throw new DomainError(
+          'INVALID_STATE',
+          'Encerre ou descarte a sessão de estudo ativa vinculada a esta tarefa ou suas subtarefas antes de excluir.',
+        );
+    } else {
+      for (const table of ['study_sessions', 'study_blocks']) {
+        if (
+          await exists(
+            `SELECT 1 FROM ${table} WHERE owner_id=$1 AND scope=$2 AND task_id=$3 AND deleted_at IS NULL LIMIT 1`,
+            c.taskId,
+          )
+        )
+          dependent();
+      }
     }
   }
   if (

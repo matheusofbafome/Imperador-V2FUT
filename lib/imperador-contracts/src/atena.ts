@@ -59,6 +59,8 @@ export interface AtenaContext {
   scope: Scope;
   today: string;
   projects: Array<{ id: string; name: string }>;
+  /** Total de tarefas abertas do âmbito; `tasks` é apenas uma amostra limitada. */
+  openTotal?: number;
   tasks: Array<{ id: string; title: string; status: string; priority: string; dueDate: string | null; project: string | null }>;
   followups: { active: number; dueToday: number };
   day: { state: string; remainingMinutes: number | null; priorities: string[] };

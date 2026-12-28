@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "wouter";
+import { AlertTriangle, Check, ExternalLink, RefreshCw } from "lucide-react";
+import { Alert, AlertDescription } from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import type {
   CalendarEvent,
   CalendarInteractionChange,
@@ -35,10 +40,12 @@ export function CalendarChangeReview({
   change,
   valid = true,
   onApplied,
+  actionsInFooter = false,
 }: {
   change: CalendarInteractionChange;
   valid?: boolean;
   onApplied: () => void;
+  actionsInFooter?: boolean;
 }) {
   const { scope, session, post, pending } = useV1();
   const [preview, setPreview] = useState<CalendarInteractionPreview | null>(
@@ -47,15 +54,25 @@ export function CalendarChangeReview({
   const [previewing, setPreviewing] = useState(false);
   const [error, setError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const [footerTarget, setFooterTarget] = useState<HTMLElement | null>(null);
   const attempt = useRef<{ payload: string; id: string } | null>(null);
   const signature = JSON.stringify(change);
   const currentSignature = useRef(signature);
   currentSignature.current = signature;
+
   useEffect(() => {
     setPreview(null);
     setConfirmed(false);
     setError("");
   }, [signature]);
+
+  useEffect(() => {
+    if (!actionsInFooter) return;
+    const footer = document.querySelector<HTMLElement>("[data-modal-footer]");
+    setFooterTarget(footer);
+    return () => setFooterTarget(null);
+  }, [actionsInFooter]);
+
   const prepare = async () => {
     if (!valid || pending || previewing) return;
     setPreviewing(true);
@@ -74,6 +91,7 @@ export function CalendarChangeReview({
       setPreviewing(false);
     }
   };
+
   const apply = async () => {
     if (!preview?.canApply || !confirmed || pending) return;
     const body = {
@@ -97,85 +115,165 @@ export function CalendarChangeReview({
     );
     if (result) onApplied();
   };
+
   return (
     <section
-      className="c-card c-pad"
+      className="grid gap-3 rounded-xl border border-border bg-muted/25 p-4"
       aria-label="Prévia da alteração de calendário"
     >
       {error && (
-        <p role="alert">
-          {error} Os campos foram preservados. Gere uma nova prévia se os
-          registros mudaram.
-        </p>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10"
+        >
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs text-foreground">
+            {error} Os campos foram preservados. Gere uma nova prévia se os
+            registros mudaram.
+          </AlertDescription>
+        </Alert>
       )}
-      <button
-        className="c-secondary"
-        disabled={!valid || pending || previewing}
-        onClick={() => void prepare()}
-      >
-        {previewing
-          ? "Conferindo…"
-          : preview
-            ? "Atualizar prévia"
-            : "Conferir alteração"}
-      </button>
+      {!actionsInFooter && <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9"
+          disabled={!valid || pending || previewing}
+          onClick={() => void prepare()}
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          {previewing
+            ? "Conferindo…"
+            : preview
+              ? "Atualizar prévia"
+              : "Conferir alteração"}
+        </Button>
+      </div>}
       {preview && (
-        <>
+        <div className="grid gap-3">
           {preview.changes.map((item, index) => (
-            <div className="c-card c-pad" key={index}>
-              <p>
-                <strong>Antes:</strong> {scheduleLabel(item.before)}
+            <div
+              className="grid gap-1.5 rounded-lg border border-border bg-card p-3 text-xs"
+              key={index}
+            >
+              <p className="text-muted-foreground">
+                <strong className="text-foreground">Antes:</strong>{" "}
+                {scheduleLabel(item.before)}
               </p>
-              <p>
-                <strong>Depois:</strong> {scheduleLabel(item.after)}
+              <p className="text-muted-foreground">
+                <strong className="text-foreground">Depois:</strong>{" "}
+                {scheduleLabel(item.after)}
               </p>
             </div>
           ))}
           {preview.blockers.map((b, index) => (
-            <p role="alert" key={index}>
-              {b.message}
-            </p>
+            <Alert
+              key={index}
+              variant="destructive"
+              role="alert"
+              className="border-destructive/40 bg-destructive/10"
+            >
+              <AlertTriangle className="h-4 w-4" />
+              <AlertDescription className="text-xs text-foreground">
+                {b.message}
+              </AlertDescription>
+            </Alert>
           ))}
           {preview.warnings.map((w, index) => (
-            <p key={index}>{w}</p>
+            <p key={index} className="text-xs text-chart-3">
+              {w}
+            </p>
           ))}
-          {preview.conflicts.length > 0 && (
-            <div role="status">
-              <strong>Conflitos no período: {preview.conflicts.length}</strong>
-              {preview.conflicts.map((c, index) => (
-                <p key={index}>
-                  {fmtDate(c.date)} ·{" "}
-                  {String(Math.floor(c.start / 60)).padStart(2, "0")}:
-                  {String(c.start % 60).padStart(2, "0")}–
-                  {String(Math.floor(c.end / 60)).padStart(2, "0")}:
-                  {String(c.end % 60).padStart(2, "0")} ·{" "}
-                  {c.foreign
-                    ? "tempo ocupado do outro âmbito"
-                    : c.kind === "fixed_conflict"
-                      ? "horários fixos sobrepostos"
-                      : "sobreposição flexível"}
-                </p>
-              ))}
-            </div>
-          )}
+          {(["new", "existing"] as const).map((group) => {
+            const list = preview.conflicts.filter(
+              (c) => (group === "existing") === !!c.preexisting,
+            );
+            if (!list.length) return null;
+            return (
+              <div
+                role="status"
+                key={group}
+                data-testid={`conflicts-${group}`}
+                className="grid gap-1.5 rounded-lg border border-chart-3/35 bg-chart-3/10 p-3 text-xs"
+              >
+                <strong className="text-foreground">
+                  {group === "new"
+                    ? `Conflitos provocados por esta operação: ${list.length}`
+                    : `Conflitos que já existiam antes (não causados por esta operação): ${list.length}`}
+                </strong>
+                {list.map((c, index) => (
+                  <p key={index} className="font-mono text-label tabular-nums text-muted-foreground">
+                    {fmtDate(c.date)} ·{" "}
+                    {String(Math.floor(c.start / 60)).padStart(2, "0")}:
+                    {String(c.start % 60).padStart(2, "0")}–
+                    {String(Math.floor(c.end / 60)).padStart(2, "0")}:
+                    {String(c.end % 60).padStart(2, "0")} ·{" "}
+                    {c.foreign
+                      ? "tempo ocupado do outro âmbito"
+                      : c.kind === "fixed_conflict"
+                        ? "horários fixos sobrepostos"
+                        : "sobreposição flexível"}
+                  </p>
+                ))}
+              </div>
+            );
+          })}
           {preview.canApply && (
-            <>
+            <div className="grid gap-2.5 pt-1">
               <Checkbox
                 label="Conferi a alteração e os avisos; confirmo aplicar"
                 checked={confirmed}
                 onChange={setConfirmed}
               />
-              <button
-                className="c-primary"
-                disabled={!confirmed || pending || previewing}
-                onClick={() => void apply()}
-              >
-                {pending ? "Aplicando…" : "Confirmar alteração"}
-              </button>
-            </>
+              {!actionsInFooter && <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-9"
+                  disabled={!confirmed || pending || previewing}
+                  onClick={() => void apply()}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {pending ? "Aplicando…" : "Confirmar alteração"}
+                </Button>
+              </div>}
+            </div>
           )}
-        </>
+        </div>
       )}
+      {actionsInFooter && footerTarget
+        ? createPortal(
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {preview?.canApply ? (
+                <Button
+                  type="button"
+                  disabled={!confirmed || pending || previewing}
+                  onClick={() => void apply()}
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  {pending ? "Aplicando…" : "Confirmar alteração"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!valid || pending || previewing}
+                  onClick={() => void prepare()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {previewing
+                    ? "Conferindo…"
+                    : preview
+                      ? "Atualizar prévia"
+                      : "Conferir alteração"}
+                </Button>
+              )}
+            </div>,
+            footerTarget,
+          )
+        : null}
     </section>
   );
 }
@@ -207,10 +305,10 @@ export function CalendarTaskPlan({
     >
       <fieldset
         disabled={pending}
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+        className="m-0 grid min-w-0 gap-3.5 border-0 p-0"
       >
-        <p>{task.title}</p>
-        <p className="c-panel-sub">
+        <p className="text-sm font-medium text-foreground">{task.title}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">
           Prazo original: {fmtDate(task.dueDate)} {task.dueTime ?? ""}. Esta
           alteração modifica apenas o planejamento e a duração estimada.
         </p>
@@ -221,7 +319,7 @@ export function CalendarTaskPlan({
             clearable={false}
           />
         </Field>
-        <div className="c-row">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Novo horário">
             <TimePicker
               value={form.time}
@@ -229,8 +327,7 @@ export function CalendarTaskPlan({
             />
           </Field>
           <Field label="Duração estimada (min)">
-            <input
-              className="c-input"
+            <Input
               type="number"
               min={1}
               max={1440}
@@ -257,9 +354,14 @@ export function CalendarTaskPlan({
           onApplied={onClose}
         />
       </fieldset>
-      <Link className="c-secondary" href={`/tarefas?id=${task.id}`}>
-        Abrir prontuário da tarefa
-      </Link>
+      <div className="pt-1">
+        <Button variant="outline" size="sm" className="h-9" asChild>
+          <Link href={`/tarefas?id=${task.id}`}>
+            <ExternalLink className="h-3.5 w-3.5" />
+            Abrir prontuário da tarefa
+          </Link>
+        </Button>
+      </div>
     </Modal>
   );
 }

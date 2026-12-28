@@ -1,5 +1,9 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { FloatingPopover } from './floating-popover';
+import {
+  fieldCls, triggerCls, triggerSize, labelCls, menuCls, optCls,
+} from './picker-styles';
 
 export interface SelectOption {
   value: string;
@@ -30,19 +34,17 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const id = useId();
   const triggerId = `dark-select-trigger-${id}`;
   const listboxId = `dark-select-listbox-${id}`;
+
+  const close = useCallback(() => setOpen(false), []);
 
   useEffect(() => {
     if (!open) return;
     const idx = options.findIndex((o) => o.value === value);
     setHighlight(idx >= 0 ? idx : 0);
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
   }, [open, options, value]);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -82,10 +84,11 @@ export function Select({
   const current = options.find((o) => o.value === value);
 
   return (
-    <div className="c-ui-field" ref={rootRef} style={style} onKeyDown={onKeyDown}>
+    <div className={fieldCls} ref={rootRef} style={style} onKeyDown={onKeyDown}>
       <button
+        ref={triggerRef}
         type="button"
-        className="c-dselect-btn"
+        className={`${triggerCls} ${triggerSize(compact)}`}
         data-compact={compact}
         data-open={open}
         disabled={disabled}
@@ -96,40 +99,56 @@ export function Select({
         aria-controls={open ? listboxId : undefined}
         aria-activedescendant={open && highlight >= 0 && highlight < options.length ? `${listboxId}-option-${highlight}` : undefined}
         data-testid={testId}
-        onClick={() => !disabled && setOpen((o) => !o)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!disabled) setOpen((o) => !o);
+        }}
       >
-        <span className="c-dselect-label" data-placeholder={!current}>
+        <span className={labelCls} data-placeholder={!current}>
           {current ? current.label : placeholder}
         </span>
-        <ChevronDown size={compact ? 13 : 14} className="c-dselect-chev" />
+        <ChevronDown size={compact ? 13 : 14} className="flex-none text-muted-foreground transition-transform duration-150 group-data-[open=true]:rotate-180 group-data-[open=true]:text-primary" />
       </button>
-      {open && (
-        <div className="c-dselect-menu c-pop-in" id={listboxId} role="listbox" aria-labelledby={triggerId}>
-          {options.map((opt, idx) => {
-            const active = opt.value === value;
-            return (
-              <div
-                key={`${opt.value}-${idx}`}
-                id={`${listboxId}-option-${idx}`}
-                role="option"
-                tabIndex={-1}
-                aria-selected={active}
-                className="c-dselect-opt"
-                data-active={active}
-                data-hl={highlight === idx}
-                onMouseEnter={() => setHighlight(idx)}
-                onClick={() => {
-                  onChange(opt.value);
-                  setOpen(false);
-                }}
-              >
-                <span className="c-dselect-opt-text">{opt.label}</span>
-                {active && <Check size={13} className="c-dselect-check" />}
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <FloatingPopover
+        open={open}
+        anchorRef={triggerRef}
+        rootRef={rootRef}
+        onClose={close}
+        matchWidth
+        minWidth={160}
+        className={menuCls}
+        id={listboxId}
+        role="listbox"
+        ariaLabelledBy={triggerId}
+      >
+        {options.map((opt, idx) => {
+          const active = opt.value === value;
+          return (
+            <button
+              type="button"
+              key={`${opt.value}-${idx}`}
+              id={`${listboxId}-option-${idx}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={active}
+              className={optCls}
+              data-active={active}
+              data-hl={highlight === idx}
+              onMouseEnter={() => setHighlight(idx)}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onChange(opt.value);
+                setOpen(false);
+                window.requestAnimationFrame(() => triggerRef.current?.focus());
+              }}
+            >
+              <span className="truncate">{opt.label}</span>
+              {active && <Check size={13} className="flex-none text-primary" />}
+            </button>
+          );
+        })}
+      </FloatingPopover>
     </div>
   );
 }

@@ -20,6 +20,72 @@ import {
   revokeDotCredentialScoped,
 } from "../src/v1/agent-credentials";
 
+it("V2 metas de projeto aceitam meses reais e recusam meses ou formatos impossíveis", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "imperador-project-month-target-"));
+  const store = await createStore({ dataDir: dir });
+  const run = (command: Command) =>
+    store.execute(store.owner.id, { operationId: randomUUID(), command });
+  const details = (targetValue: string) => ({
+    criteria: "Resultado verificável",
+    description: "Contexto do projeto",
+    lifecycle: "active" as const,
+    targetPrecision: "month" as const,
+    targetValue,
+  });
+
+  try {
+    for (const targetValue of ["2026-00", "2026-13", "2026-2", "2026-1x", "26-06"]) {
+      await assert.rejects(
+        run({
+          type: "project.create",
+          scope: "pessoal",
+          name: `Meta inválida ${targetValue}`,
+          details: details(targetValue),
+        }),
+        /meta|precisão/i,
+      );
+    }
+
+    const projectId = (
+      await run({
+        type: "project.create",
+        scope: "pessoal",
+        name: "Projeto com meta mensal",
+        details: details("2026-06"),
+      })
+    ).receipt.entityId;
+
+    for (const targetValue of ["2026-00", "2026-13", "2026-2", "2026-1x", "26-06"]) {
+      await assert.rejects(
+        run({
+          type: "project.configure",
+          scope: "pessoal",
+          projectId,
+          expectedVersion: 1,
+          ...details(targetValue),
+        }),
+        /meta|precisão/i,
+      );
+    }
+
+    await run({
+      type: "project.configure",
+      scope: "pessoal",
+      projectId,
+      expectedVersion: 1,
+      ...details("2027-02"),
+    });
+    const project = (await store.getState(store.owner.id, "pessoal")).projects.find(
+      (item) => item.id === projectId,
+    );
+    assert.equal(project?.targetPrecision, "month");
+    assert.equal(project?.targetValue, "2027-02");
+  } finally {
+    await store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("V2 #34 notas são contexto validado; credenciais e conversões ambíguas não passam pelo contrato", () => {
   const definition = {
     kind: "mcp",

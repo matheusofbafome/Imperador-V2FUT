@@ -92,8 +92,18 @@ it("V2 #35 fila inclui todas as ativas, retoma rascunho e revisão idempotente n
     });
     const q = await queue();
     assert.equal(q.total, 6);
+    assert.equal(q.totalOpen, 6);
+    assert.equal(q.pending, 4);
+    assert.equal(q.context, 2);
     assert.equal(q.items[0].task.id, past);
+    assert.equal(q.items[0].need.code, "overdue");
     assert.equal(q.coverage, 0);
+    const need = (id: string) => q.items.find((i) => i.task.id === id)!;
+    assert.equal(need(future).need.decide, false);
+    assert.equal(need(doing).need.decide, false);
+    assert.equal(need(undated).need.code, "no_due");
+    assert.equal(need(inbox).need.code, "inbox");
+    assert.equal(need(waiting).need.code, "wait_undefined");
     assert.deepEqual(
       new Set(q.items.map((i) => i.task.id)),
       new Set([past, future, undated, waiting, doing, inbox]),
@@ -133,7 +143,8 @@ it("V2 #35 fila inclui todas as ativas, retoma rascunho e revisão idempotente n
     assert.equal((await run(confirm, op)).receipt.replayed, true);
     const treated = await queue();
     assert.equal(treated.treated, 1);
-    assert.equal(treated.remaining, 5);
+    assert.equal(treated.remaining, 4);
+    assert.equal(treated.context, 1);
     const task = treated.items.find((i) => i.task.id === future)!.task;
     assert.equal(task.version, 1);
     assert.equal(task.dueDate, "2027-01-10");
@@ -145,12 +156,27 @@ it("V2 #35 fila inclui todas as ativas, retoma rascunho e revisão idempotente n
       expectedVersion: 1,
       title: "Futura alterada",
     });
+    // Correção cosmética de título não cobra nova decisão.
+    assert.equal((await queue()).treated, 1);
+    assert.equal((await queue()).items.find((i) => i.task.id === future)?.changedSinceReview, false);
+    await run({
+      type: "task.configure",
+      scope: "pessoal",
+      taskId: future,
+      expectedVersion: 2,
+      priority: "normal",
+      dueDate: "2027-01-12",
+      estimateMinutes: null,
+      parentTaskId: null,
+      dependencyIds: [],
+    });
     assert.equal((await queue()).treated, 0);
     assert.equal(
       (await queue()).items.find((i) => i.task.id === future)
         ?.changedSinceReview,
       true,
     );
+    assert.match((await queue()).items.find((i) => i.task.id === future)!.need.reason, /prazo/);
     await assert.rejects(
       run({ ...confirm, expectedVersion: 2 }),
       /tarefa mudou/,

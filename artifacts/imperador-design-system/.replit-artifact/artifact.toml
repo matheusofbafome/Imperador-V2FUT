@@ -1,0 +1,19 @@
+kind = "design-system"
+previewPath = "/imperador-design-system/"
+title = "Imperador Design System"
+description = "Sistema visual Obsidiana Linear para o cockpit tático Imperador — tokens DTCG em tema escuro e claro, marca geométrica soberana e biblioteca de componentes acessíveis para PC e iPad."
+version = "1.0.0"
+id = "artifacts/imperador-design-system"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/imperador-design-system/" ]
+localPort = 25219
+
+[services.development]
+run = "pnpm --filter @workspace/imperador-design-system run dev"
+
+[services.env]
+PORT = "25219"
+BASE_PATH = "/imperador-design-system/"

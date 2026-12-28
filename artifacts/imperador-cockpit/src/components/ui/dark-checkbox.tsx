@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { useId, type ReactNode } from 'react';
+import { Checkbox as DsCheckbox } from '@workspace/imperador-design-system/components/ui/checkbox';
 
 export function Checkbox({
   checked,
@@ -14,21 +14,28 @@ export function Checkbox({
   disabled?: boolean;
   testId?: string;
 }) {
+  const labelId = useId();
   return (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={checked}
-      disabled={disabled}
-      className="c-ui-checkbox-row"
-      data-checked={checked}
-      data-testid={testId}
-      onClick={() => !disabled && onChange(!checked)}
-    >
-      <span className="c-ui-checkbox-box" data-checked={checked}>
-        {checked && <Check size={13} strokeWidth={2.75} />}
-      </span>
-      {label && <span className="c-ui-checkbox-label">{label}</span>}
-    </button>
+    <span className="inline-flex w-fit items-center gap-2.5 py-0.5 text-control text-foreground">
+      <DsCheckbox
+        checked={checked}
+        disabled={disabled}
+        aria-labelledby={label ? labelId : undefined}
+        data-testid={testId}
+        onCheckedChange={(v) => onChange(v === true)}
+      />
+      {label && (
+        <span
+          id={labelId}
+          className={`text-left leading-[1.35] ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
+          onClick={(e) => {
+            e.preventDefault();
+            if (!disabled) onChange(!checked);
+          }}
+        >
+          {label}
+        </span>
+      )}
+    </span>
   );
 }

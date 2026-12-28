@@ -94,7 +94,10 @@ export function useFocus() {
   useEffect(() => {
     if (!studyHeartbeatKey || !studyReference) return;
     const { id, version } = studyReference;
-    const timer = window.setTimeout(() => {
+    let sending = false;
+    const sendHeartbeat = () => {
+      if (sending || !window.navigator.onLine) return;
+      sending = true;
       postCommand(session.csrfToken, {
         type: "studySession.heartbeat",
         scope: "pessoal",
@@ -103,14 +106,26 @@ export function useFocus() {
       })
         .catch(() => undefined)
         .finally(() => {
-          if (studyId) void studyQuery.refetch();
+          sending = false;
+          if (studyId)
+            void qc.invalidateQueries({
+              queryKey: [
+                "v1",
+                `/api/v1/study/sessions/${encodeURIComponent(studyId)}?scope=pessoal`,
+              ],
+            });
           void qc.invalidateQueries({
             queryKey: ["v1", `/api/v1/focus/active?scope=${scope}`],
           });
         });
-    }, 50000);
-    return () => window.clearTimeout(timer);
-  }, [studyHeartbeatKey, session.csrfToken, scope, qc]);
+    };
+    const timer = window.setInterval(sendHeartbeat, 50000);
+    window.addEventListener("online", sendHeartbeat);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("online", sendHeartbeat);
+    };
+  }, [studyHeartbeatKey, session.csrfToken, scope, qc, studyId]);
 
   let elapsed = 0;
   let remaining: number | null = null;

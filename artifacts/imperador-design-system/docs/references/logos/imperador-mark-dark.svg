@@ -1,0 +1,7 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Imperador mark (dark)">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12151E" stroke="#282E42" stroke-width="2"/>
+  <path d="M18 22L25 28L32 16L39 28L46 22L43 34H21L18 22Z" fill="#ECEFF6"/>
+  <polygon points="32,20 35.5,27 32,30 28.5,27" fill="#6366F1"/>
+  <rect x="21" y="38" width="22" height="4" rx="1.5" fill="#818CF8"/>
+  <rect x="27" y="45" width="10" height="5" rx="1.5" fill="#ECEFF6" fill-opacity="0.88"/>
+</svg>

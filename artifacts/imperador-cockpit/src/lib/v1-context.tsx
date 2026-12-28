@@ -1,7 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
-import { AlertTriangle, Crosshair, RotateCw } from 'lucide-react';
+import { AlertTriangle, RotateCw } from 'lucide-react';
 import { toast as sonnerToast } from 'sonner';
+import { ImperadorMark } from '@workspace/imperador-design-system/components/imperador-logo';
+import { Button } from '@workspace/imperador-design-system/components/ui/button';
+import { Skeleton } from '@workspace/imperador-design-system/components/ui/skeleton';
 import type { Command, CommandResult, LocalSession, Scope, WorkspaceState } from '@imperador/contracts';
 import { AuthGate, type AccountInfo, type AccountStatus } from '@/components/auth-gate';
 import { getSession, messageOf, postCommand, postJson, request } from './v1-api';
@@ -74,17 +77,18 @@ export function V1Provider({ children }: { children: ReactNode }) {
     staleTime: Infinity,
   });
 
-  useEffect(() => {
-    document.documentElement.classList.add('dark');
-  }, []);
-
   if (accountQuery.isLoading || (!needsAuthGate && sessionQuery.isLoading))
     return (
-      <div className="cockpit c-boot" data-testid="status-booting">
-        <div>
-          <span className="c-mark" style={{ margin: '0 auto 14px' }}><Crosshair size={17} /></span>
-          <div className="c-mono" style={{ color: 'var(--quiet)', fontSize: 10, letterSpacing: '.16em' }}>ABRINDO SESSÃO</div>
-          <div className="c-skel" style={{ width: 180, height: 4, margin: '14px auto 0' }} />
+      <div
+        className="min-h-dvh flex flex-col items-center justify-center bg-background text-foreground p-6"
+        data-testid="status-booting"
+      >
+        <div className="flex flex-col items-center gap-4">
+          <ImperadorMark size={40} />
+          <p className="font-mono text-label uppercase tracking-display text-muted-foreground">
+            Abrindo sessão
+          </p>
+          <Skeleton className="h-1.5 w-44 rounded-full" />
         </div>
       </div>
     );
@@ -104,23 +108,37 @@ export function V1Provider({ children }: { children: ReactNode }) {
 
   if (accountQuery.isError || sessionQuery.isError || !sessionQuery.data)
     return (
-      <div className="cockpit c-boot">
-        <div style={{ maxWidth: 420 }}>
-          <div className="c-error" role="alert">
-            <AlertTriangle size={18} aria-hidden="true" />
-            <span style={{ flex: 1, textAlign: 'left' }}>
-              {messageOf(accountQuery.error ?? sessionQuery.error)}
-            </span>
-            <button
-              className="c-secondary"
-              onClick={() => {
-                void accountQuery.refetch();
-                void sessionQuery.refetch();
-              }}
-              data-testid="button-retry-session"
-            >
-              <RotateCw size={13} /> Tentar de novo
-            </button>
+      <div className="min-h-dvh flex items-center justify-center bg-background text-foreground p-6">
+        <div
+          role="alert"
+          className="w-full max-w-md rounded-xl border border-destructive/40 bg-card p-6 shadow-sm"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-destructive/15 text-destructive">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-sm font-semibold text-foreground">
+                Não foi possível iniciar a sessão
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {messageOf(accountQuery.error ?? sessionQuery.error)}
+              </p>
+              <div className="mt-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void accountQuery.refetch();
+                    void sessionQuery.refetch();
+                  }}
+                  data-testid="button-retry-session"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  Tentar de novo
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -152,7 +170,8 @@ function Inner({
   const [scope, setScopeRaw] = useState<Scope>(() =>
     localStorage.getItem('imperador.scope') === 'pessoal' ? 'pessoal' : 'profissional',
   );
-  const [pending, setPending] = useState(false);
+  const [pendingCount, setPendingCount] = useState(0);
+  const pending = pendingCount > 0;
 
   const setScope = useCallback((s: Scope) => {
     setScopeRaw(s);
@@ -206,21 +225,24 @@ function Inner({
 
   const run = useCallback(
     async (command: Command, receipt?: string, options?: RunOptions) => {
-      setPending(true);
+      setPendingCount((count) => count + 1);
       try {
         const result = await postCommand(session.csrfToken, command);
         await qc.invalidateQueries({ queryKey: ['v1'] });
-        toast(receipt ?? 'Comando confirmado.', 'ok', `REV ${result.receipt.revision} · ${result.receipt.commandType}`);
+        toast(receipt ?? 'Comando confirmado.', 'ok');
         return result;
       } catch (e) {
         if ((e as { status?: number })?.status === 423 || (e as { status?: number })?.status === 401) {
           void qc.invalidateQueries({ queryKey: ['account-status'] });
         }
+        if ((e as { code?: string })?.code === 'VERSION_CONFLICT') {
+          await qc.invalidateQueries({ queryKey: ['v1'] });
+        }
         options?.onError?.(e);
         toast(messageOf(e), 'error');
         return null;
       } finally {
-        setPending(false);
+        setPendingCount((count) => Math.max(0, count - 1));
       }
     },
     [qc, session.csrfToken, toast],
@@ -228,7 +250,7 @@ function Inner({
 
   const post = useCallback(
     async <T,>(url: string, body?: unknown, receipt?: string, options?: RunOptions) => {
-      setPending(true);
+      setPendingCount((count) => count + 1);
       try {
         const r = await postJson<T>(session.csrfToken, url, body);
         await qc.invalidateQueries({ queryKey: ['v1'] });
@@ -242,7 +264,7 @@ function Inner({
         toast(messageOf(e), 'error');
         return null;
       } finally {
-        setPending(false);
+        setPendingCount((count) => Math.max(0, count - 1));
       }
     },
     [qc, session.csrfToken, toast],

@@ -5,7 +5,8 @@ modules = ["nodejs-24", "python-base-3.13", "postgresql-16"]
 router = "application"
 build = "corepack pnpm run build:replit"
 run = "corepack pnpm run start:replit"
-deploymentTarget = "cloudrun"
+deploymentTarget = "vm"
+ignorePorts = false
 
 [deployment.database]
 replitManagedMigrations = false
@@ -29,3 +30,6 @@ externalPort = 5000
 [nix]
 channel = "stable-25_05"
 packages = ["at-spi2-core", "dbus", "espeak-ng", "orca", "speechd", "xorg.xdpyinfo"]
+
+[workflows]
+runButton = "Project"

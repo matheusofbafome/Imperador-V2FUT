@@ -1,5 +1,12 @@
-import { useState } from "react";
-import { ClipboardCheck, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, Brain, ClipboardCheck, Pencil, Plus } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
 import type {
   StudyCurriculum,
   StudyEvaluation,
@@ -16,18 +23,29 @@ import {
   Field,
   Modal,
   Skeleton,
+  ToneBadge,
 } from "./kit";
+
+const kindLabel: Record<"exam" | "mock" | "quiz", string> = {
+  exam: "Avaliação / prova",
+  mock: "Simulado",
+  quiz: "Prática / questões",
+};
 
 export function StudyEvaluations({
   subjects,
   curricula,
   today,
   onCreateReview,
+  autoOpen = false,
+  onAutoOpened,
 }: {
   subjects: StudySubject[];
   curricula: StudyCurriculum[];
   today: string;
   onCreateReview: (evaluation: StudyEvaluation) => void;
+  autoOpen?: boolean;
+  onAutoOpened?: () => void;
 }) {
   const { run, pending } = useV1();
   const query = useStudyCollection<StudyEvaluation>(
@@ -75,6 +93,13 @@ export function StudyEvaluations({
     );
     setOpen(true);
   };
+  useEffect(() => {
+    if (autoOpen && subjects.length) {
+      start();
+      onAutoOpened?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpen, subjects.length]);
   const numericValid =
     form.phase === "planned" ||
     (!form.score && !form.maxScore) ||
@@ -85,6 +110,19 @@ export function StudyEvaluations({
       Number(form.score) >= 0 &&
       Number(form.maxScore) > 0 &&
       Number(form.score) <= Number(form.maxScore));
+  const scoreN = Number(form.score);
+  const maxN = Number(form.maxScore);
+  const bothScores = form.score.trim() !== "" && form.maxScore.trim() !== "";
+  const scoreAboveMax =
+    form.phase !== "planned" &&
+    bothScores &&
+    Number.isFinite(scoreN) &&
+    Number.isFinite(maxN) &&
+    maxN > 0 &&
+    scoreN > maxN;
+  const scoreMessage = scoreAboveMax
+    ? `A nota (${form.score}) é maior que a nota máxima (${form.maxScore}). Corrija a nota ou o máximo.`
+    : "Informe nota e máximo juntos. Zero é uma nota válida; campo vazio é nota não informada.";
   const valid =
     !!form.subjectId &&
     !!form.title.trim() &&
@@ -141,20 +179,21 @@ export function StudyEvaluations({
   };
 
   return (
-    <>
-      <div className="c-toolbar">
-        <span className="c-panel-sub c-grow">
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
           Planejamento e resultados de avaliação são evidências distintas de
           aulas concluídas.
-        </span>
-        <button
-          className="c-primary c-sm"
+        </p>
+        <Button
+          type="button"
+          size="sm"
           disabled={!subjects.length}
           onClick={() => start()}
           data-testid="button-new-evaluation"
         >
-          <Plus size={13} /> Nova avaliação
-        </button>
+          <Plus className="h-3.5 w-3.5" /> Nova avaliação
+        </Button>
       </div>
       {query.isLoading ? (
         <Skeleton rows={3} />
@@ -162,68 +201,101 @@ export function StudyEvaluations({
         <ErrorState error={query.error} onRetry={() => query.refetch()} />
       ) : !query.data?.length ? (
         <Empty
-          icon={<ClipboardCheck size={18} />}
+          icon={<ClipboardCheck className="h-4 w-4" />}
           title="Nenhuma avaliação registrada"
         >
           Registre uma avaliação realizada ou uma data planejada, sem presumir
           resultado.
         </Empty>
       ) : (
-        <div className="c-list">
-          {query.data.map((evaluation) => (
-            <article
-              key={evaluation.id}
-              className="c-item c-study-evaluation"
-              data-testid={`row-evaluation-${evaluation.id}`}
-            >
-              <ClipboardCheck size={16} />
-              <div className="c-item-main">
-                <strong className="c-item-title">{evaluation.title}</strong>
-                <div className="c-item-sub">
-                  {subjects.find((s) => s.id === evaluation.subjectId)?.name ??
-                    "Matéria"}{" "}
-                  · {fmtDate(evaluation.performedOn)} ·{" "}
-                  {evaluation.phase === "planned"
-                    ? "Planejada, sem resultado"
-                    : "Realizada"}
+        <div className="grid gap-2.5">
+          {query.data.map((evaluation) => {
+            const isPlanned = evaluation.phase === "planned";
+            const evKind = evaluation.kind ?? "exam";
+            return (
+              <article
+                key={evaluation.id}
+                className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80"
+                data-testid={`row-evaluation-${evaluation.id}`}
+              >
+                <div className="flex min-w-0 flex-1 basis-[260px] items-start gap-3">
+                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/60 text-chart-4">
+                    <ClipboardCheck className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1 grid gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="break-words text-sm font-semibold text-foreground">
+                        {evaluation.title}
+                      </strong>
+                      <ToneBadge tone={isPlanned ? "gold" : "mint"}>
+                        {isPlanned ? "Planejada" : "Realizada"}
+                      </ToneBadge>
+                      <ToneBadge tone="neutral">{kindLabel[evKind]}</ToneBadge>
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground tabular-nums">
+                      {subjects.find((s) => s.id === evaluation.subjectId)
+                        ?.name ?? "Matéria"}{" "}
+                      · {fmtDate(evaluation.performedOn)}
+                      {isPlanned ? " · sem resultado" : ""}
+                    </div>
+                    {!isPlanned && (
+                      <p className="text-xs leading-relaxed text-foreground">
+                        {evaluation.result}
+                        {evaluation.score !== null &&
+                        evaluation.maxScore !== null ? (
+                          <span className="ml-1.5 font-mono font-semibold text-chart-2 tabular-nums">
+                            · Nota {evaluation.score}/{evaluation.maxScore}
+                          </span>
+                        ) : (
+                          <span className="ml-1.5 text-muted-foreground">
+                            · Nota não informada
+                          </span>
+                        )}
+                      </p>
+                    )}
+                    {evaluation.reviewTopics && (
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          Reforçar:
+                        </span>{" "}
+                        {evaluation.reviewTopics}
+                      </p>
+                    )}
+                    {evaluation.evidence && (
+                      <p className="text-xs text-muted-foreground">
+                        <span className="font-medium text-foreground">
+                          Evidência:
+                        </span>{" "}
+                        {evaluation.evidence}
+                      </p>
+                    )}
+                  </div>
                 </div>
-                {evaluation.phase !== "planned" && (
-                  <p className="c-panel-sub">
-                    {evaluation.result}
-                    {evaluation.score !== null && evaluation.maxScore !== null
-                      ? ` · Nota ${evaluation.score}/${evaluation.maxScore}`
-                      : " · Nota não informada"}
-                  </p>
-                )}
-                {evaluation.reviewTopics && (
-                  <p className="c-panel-sub">
-                    Reforçar: {evaluation.reviewTopics}
-                  </p>
-                )}
-                {evaluation.evidence && (
-                  <p className="c-panel-sub">
-                    Evidência: {evaluation.evidence}
-                  </p>
-                )}
-              </div>
-              <div className="c-item-actions">
-                <button
-                  className="c-secondary c-sm"
-                  onClick={() => start(evaluation)}
-                >
-                  Editar / registrar resultado
-                </button>
-                {evaluation.phase !== "planned" && (
-                  <button
-                    className="c-secondary c-sm"
-                    onClick={() => onCreateReview(evaluation)}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => start(evaluation)}
                   >
-                    Criar revisão vinculada
-                  </button>
-                )}
-              </div>
-            </article>
-          ))}
+                    <Pencil className="h-3.5 w-3.5" />
+                    Editar / registrar resultado
+                  </Button>
+                  {!isPlanned && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onCreateReview(evaluation)}
+                    >
+                      <Brain className="h-3.5 w-3.5" />
+                      Criar revisão vinculada
+                    </Button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
       <Modal
@@ -232,26 +304,27 @@ export function StudyEvaluations({
         title={editing ? "Editar avaliação" : "Nova avaliação"}
         kicker="Estudos · Avaliação"
         footer={
-          <>
-            <button
-              className="c-secondary"
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
               disabled={pending}
               onClick={() => setOpen(false)}
             >
               Cancelar
-            </button>
-            <button
-              className="c-primary"
+            </Button>
+            <Button
+              type="button"
               disabled={pending || !valid}
               onClick={() => void save()}
               data-testid="button-save-evaluation"
             >
               Salvar avaliação
-            </button>
-          </>
+            </Button>
+          </div>
         }
       >
-        <div className="c-row">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Matéria *">
             <DarkSelect
               value={form.subjectId}
@@ -279,8 +352,7 @@ export function StudyEvaluations({
           </Field>
         </div>
         <Field label="Título *">
-          <input
-            className="c-input"
+          <Input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
           />
@@ -298,7 +370,7 @@ export function StudyEvaluations({
             }
           />
         </Field>
-        <div className="c-row">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Situação">
             <DarkSelect
               value={form.phase}
@@ -329,29 +401,29 @@ export function StudyEvaluations({
         {form.phase === "done" && (
           <>
             <Field label="Resultado observado *">
-              <textarea
-                className="c-input"
+              <Textarea
+                className="min-h-[84px]"
                 value={form.result}
                 onChange={(e) => setForm({ ...form, result: e.target.value })}
               />
             </Field>
-            <div className="c-row">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Nota (opcional)">
-                <input
-                  className="c-input"
+                <Input
                   type="number"
                   min="0"
                   step="any"
+                  className="font-mono tabular-nums"
                   value={form.score}
                   onChange={(e) => setForm({ ...form, score: e.target.value })}
                 />
               </Field>
               <Field label="Nota máxima">
-                <input
-                  className="c-input"
+                <Input
                   type="number"
                   min="0"
                   step="any"
+                  className="font-mono tabular-nums"
                   value={form.maxScore}
                   onChange={(e) =>
                     setForm({ ...form, maxScore: e.target.value })
@@ -360,37 +432,52 @@ export function StudyEvaluations({
               </Field>
             </div>
             {!numericValid && (
-              <p role="alert">
-                Informe nota e máximo juntos. Zero é uma nota válida; campo
-                vazio é nota não informada.
-              </p>
+              <Alert
+                variant="destructive"
+                role="alert"
+                data-testid="evaluation-score-error"
+                className="border-destructive/40 bg-destructive/10 py-2.5"
+              >
+                <AlertDescription className="text-xs text-foreground">
+                  {scoreMessage}
+                </AlertDescription>
+              </Alert>
             )}
           </>
         )}
         <Field label="Evidência / referência">
-          <textarea
-            className="c-input"
+          <Textarea
+            className="min-h-[76px]"
             value={form.evidence}
             onChange={(e) => setForm({ ...form, evidence: e.target.value })}
           />
         </Field>
         <Field label="Tópicos a reforçar">
-          <textarea
-            className="c-input"
+          <Textarea
+            className="min-h-[76px]"
             value={form.reviewTopics}
             onChange={(e) => setForm({ ...form, reviewTopics: e.target.value })}
           />
         </Field>
         {failed && (
-          <div role="alert">
-            <p>{errorMessage || "A gravação não foi confirmada."}</p>
-            <p className="c-item-sub">
-              Os campos foram preservados; revise o erro antes de tentar
-              novamente.
-            </p>
-          </div>
+          <Alert
+            variant="destructive"
+            role="alert"
+            className="border-destructive/40 bg-destructive/10"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <AlertDescription className="grid gap-1 text-xs text-foreground">
+              <p className="font-medium">
+                {errorMessage || "A gravação não foi confirmada."}
+              </p>
+              <p className="text-muted-foreground">
+                Os campos foram preservados; revise o erro antes de tentar
+                novamente.
+              </p>
+            </AlertDescription>
+          </Alert>
         )}
       </Modal>
-    </>
+    </div>
   );
 }

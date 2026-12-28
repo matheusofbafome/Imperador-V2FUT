@@ -61,6 +61,23 @@ export async function settingsRoute(context: Context, scope: Scope): Promise<Rou
     requireAgentGrant('settings', 'preview', 'settings.automations.preview');
     return { status: 200, body: await store.queryOwnerData(owner, scope, { view: 'automationPreview', id: parseId(path.split('/')[4], 'Regra') }) };
   }
+  if (path === '/api/v1/deletion-impact') {
+    method(context, 'GET');
+    only(url, ['scope', 'entity', 'id']);
+    if (actor.source !== 'user')
+      throw new DomainError(
+        'FORBIDDEN_ACTION',
+        'A prévia de impacto de exclusão exige uma sessão do proprietário.',
+      );
+    return {
+      status: 200,
+      body: await store.queryOwnerData(owner, scope, {
+        view: 'deletionImpact',
+        entity: param('entity') ?? '',
+        id: param('id') ?? '',
+      }),
+    };
+  }
   if (path.startsWith('/api/v1/portability/')) {
     if (path === '/api/v1/portability/trash') {
       method(context,'GET');only(url,['scope','offset','limit']);
@@ -80,10 +97,22 @@ export async function settingsRoute(context: Context, scope: Scope): Promise<Rou
       requireAgentGrant('export', 'preview', 'export.restore.preview');
       fields(['table','id']);return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityRestorePreview',table:body.table,id:body.id})};
     }
+    if(path==='/api/v1/portability/purge-all/preview') {
+      if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','A prévia de exclusão permanente exige uma sessão do proprietário.');
+      fields(['items']);
+      return {status:200,body:await store.queryOwnerData(owner,scope,{view:'portabilityPurgePreview',items:body.items})};
+    }
     if(path==='/api/v1/portability/import' || path==='/api/v1/portability/restore') {
       if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Aplicar importação ou restauração exige uma sessão do proprietário.');
       const importing=path.endsWith('/import');fields(importing?['file','previewToken']:['table','id','previewToken']);
       const result=await store.execute(owner,{operationId:parseId(request.headers['idempotency-key'],'Idempotency-Key'),command:{...body,type:importing?'portability.import':'portability.restore',scope,...(importing?{}:{expectedVersion:version(request)})}},actor);
+      return {status:result.receipt.replayed?200:201,body:result};
+    }
+    if(path==='/api/v1/portability/purge' || path==='/api/v1/portability/purge-all') {
+      if (actor.source !== 'user') throw new DomainError('FORBIDDEN_ACTION','Excluir permanentemente da lixeira exige uma sessão do proprietário.');
+      const purgeAll=path.endsWith('/purge-all');
+      fields(purgeAll?['confirm','items','previewToken']:['table','id']);
+      const result=await store.execute(owner,{operationId:parseId(request.headers['idempotency-key'],'Idempotency-Key'),command:purgeAll?{type:'portability.purgeAll',scope,confirm:body.confirm,...(body.items!==undefined?{items:body.items,previewToken:body.previewToken}:{})}:{type:'portability.purge',scope,table:body.table,id:body.id,expectedVersion:version(request)}},actor);
       return {status:result.receipt.replayed?200:201,body:result};
     }
     throw new DomainError('NOT_FOUND','Operação de portabilidade não encontrada.');

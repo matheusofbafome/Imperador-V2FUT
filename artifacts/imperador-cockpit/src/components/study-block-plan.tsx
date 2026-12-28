@@ -1,4 +1,11 @@
 import { useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
 import type {
   CurriculumActivity,
   StudyBlock,
@@ -186,43 +193,49 @@ export function StudyBlockPlan({
       title="Reagendar bloco de estudo"
       kicker="Estudos · Prévia e confirmação"
       footer={
-        <div className="c-study-modal-actions">
-          <button className="c-secondary" disabled={busy} onClick={onClose}>
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+          >
             Cancelar
-          </button>
-          <button
-            className="c-secondary"
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
             disabled={busy || !valid}
             onClick={() => void preview()}
             data-testid="button-preview-study-replan"
           >
             {previewing ? "Preparando prévia…" : "Atualizar prévia"}
-          </button>
-          <button
-            className="c-primary"
+          </Button>
+          <Button
+            type="button"
             disabled={busy || !prepared || changes.length === 0}
             onClick={() => void save()}
             data-testid="button-confirm-study-replan"
           >
             Confirmar reagendamento
-          </button>
+          </Button>
         </div>
       }
     >
-      <p className="c-item-sub">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Todas as atividades deste bloco serão movidas juntas. A tarefa vinculada
         acompanha o planejamento; datas originais e relatos permanecem no
         histórico.
       </p>
-      <ul>
+      <ul className="grid gap-1 rounded-lg border border-border bg-muted/30 px-4 py-2.5 text-xs text-foreground list-disc list-inside">
         {block.activityIds.map((id) => (
-          <li key={id}>
+          <li key={id} className="break-words">
             {activities.find((activity) => activity.id === id)?.title ??
               "Atividade do bloco"}
           </li>
         ))}
       </ul>
-      <div className="c-row3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Field label="Nova data *">
           <DatePicker
             value={form.date}
@@ -240,8 +253,7 @@ export function StudyBlockPlan({
           />
         </Field>
         <Field label="Duração (min)">
-          <input
-            className="c-input"
+          <Input
             type="number"
             min={1}
             max={1440}
@@ -249,54 +261,84 @@ export function StudyBlockPlan({
             value={form.minutes}
             onChange={(event) => edit({ minutes: event.target.value })}
             data-testid="input-replan-minutes"
+            className="font-mono tabular-nums"
           />
         </Field>
       </div>
       {form.time && minutes === null && (
-        <p role="alert">Informe a duração para reservar um horário.</p>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 py-2.5"
+        >
+          <AlertDescription className="text-xs text-foreground">
+            Informe a duração para reservar um horário.
+          </AlertDescription>
+        </Alert>
       )}
       {prepared && (
         <section
-          className="c-card c-pad"
+          className="grid gap-2.5 rounded-xl border border-border bg-card p-4"
           aria-label="Prévia do reagendamento"
           data-testid="study-replan-preview"
         >
-          <strong>Confira antes de confirmar</strong>
+          <strong className="text-sm font-semibold text-foreground">
+            Confira antes de confirmar
+          </strong>
           {changes.length ? (
-            changes.map((change) => (
-              <div key={change.id} style={{ marginTop: 10 }}>
-                <div className="c-item-sub">
-                  Antes: {scheduleLabel(blockShape(change.before))}
+            <div className="grid gap-2">
+              {changes.map((change) => (
+                <div
+                  key={change.id}
+                  className="grid gap-0.5 rounded-lg border border-border bg-muted/30 p-3 text-xs"
+                >
+                  <div className="font-mono text-muted-foreground tabular-nums">
+                    Antes: {scheduleLabel(blockShape(change.before))}
+                  </div>
+                  <div className="font-mono font-medium text-foreground tabular-nums">
+                    Depois: {scheduleLabel(blockShape(change.after))}
+                  </div>
+                  {change.reason && (
+                    <p className="mt-1 text-muted-foreground">{change.reason}</p>
+                  )}
                 </div>
-                <div>Depois: {scheduleLabel(blockShape(change.after))}</div>
-                {change.reason && <p className="c-item-sub">{change.reason}</p>}
-              </div>
-            ))
+              ))}
+            </div>
           ) : (
-            <p>Nenhuma mudança no planejamento.</p>
+            <p className="text-xs text-muted-foreground">
+              Nenhuma mudança no planejamento.
+            </p>
           )}
           {prepared.preview.warnings.length > 0 && (
-            <ul>
+            <ul className="grid gap-1 rounded-lg border border-chart-3/30 bg-chart-3/10 px-3.5 py-2.5 text-xs text-foreground list-disc list-inside">
               {prepared.preview.warnings.map((warning, index) => (
                 <li key={index}>{warning}</li>
               ))}
             </ul>
           )}
           {prepared.preview.newEndDate && (
-            <p className="c-item-sub">
+            <p className="font-mono text-xs text-muted-foreground tabular-nums">
               Último bloco do cronograma: {fmtDate(prepared.preview.newEndDate)}
             </p>
           )}
         </section>
       )}
       {errorMessage && (
-        <div role="alert" data-testid="study-replan-error">
-          <p>{errorMessage}</p>
-          <p className="c-item-sub">
-            O preenchimento foi preservado. Gere uma nova prévia para conferir o
-            estado atual antes de confirmar.
-          </p>
-        </div>
+        <Alert
+          variant="destructive"
+          role="alert"
+          data-testid="study-replan-error"
+          className="border-destructive/40 bg-destructive/10"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertDescription className="grid gap-1 text-xs text-foreground">
+            <p className="font-medium">{errorMessage}</p>
+            <p className="text-muted-foreground">
+              O preenchimento foi preservado. Gere uma nova prévia para conferir
+              o estado atual antes de confirmar.
+            </p>
+          </AlertDescription>
+        </Alert>
       )}
     </Modal>
   );

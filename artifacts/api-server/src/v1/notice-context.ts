@@ -102,23 +102,17 @@ export async function collectNoticeContext(
   );
   for (const item of queue.items) {
     if (hasTaskNotice.has(item.task.id)) continue;
-    const pending =
-      item.treatment?.status !== "treated" || item.changedSinceReview;
-    if (!pending && !item.blockedBy.length) continue;
+    if (!item.pending) continue;
     const kind = item.changedSinceReview
       ? "source_changed"
-      : item.blockedBy.length
+      : item.need.code === "blocked"
         ? "task_blocked"
         : "treatment_pending";
     candidates.push({
       kind,
       triggerKey: `task_context:${item.task.id}:${today}`,
       title: item.task.title,
-      body: item.changedSinceReview
-        ? "A versão atual da tarefa ainda não foi revisada."
-        : item.blockedBy.length
-          ? "Confira as dependências antes de executar."
-          : "Disponível para revisão diária; isso não significa atraso.",
+      body: `${item.need.reason}. Precisa de uma decisão sua; isso não conclui a tarefa.`,
       sourceType: "task",
       sourceId: item.task.id,
       link: `/tarefas?id=${item.task.id}`,

@@ -131,7 +131,8 @@ export type PreparationResourceCommand =
     })
   | (Base & StudySubjectInput & { type: 'subject.create' })
   | (SubjectVersion & StudySubjectInput & { type: 'subject.update' })
-  | (SubjectVersion & { type: 'subject.archive' | 'subject.restore' | 'subject.delete' })
+  | (SubjectVersion & { type: 'subject.archive' | 'subject.restore' })
+  | (SubjectVersion & { type: 'subject.delete'; cascade?: boolean })
   | (SubjectVersion & {
       type: 'subject.project.link' | 'subject.project.unlink';
       projectId: string;

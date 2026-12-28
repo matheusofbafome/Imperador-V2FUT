@@ -1,7 +1,12 @@
 // G1 — fontes adicionais do calendário unificado: marcos de projetos e blocos de foco registrados.
 // Uma verdade, outra vista: cada item aponta o registro de origem pelo próprio ID, sem cópia.
 import type { CalendarItem, Scope } from '@imperador/contracts';
-import { civilTimeInTimeZone } from '@imperador/domain';
+import {
+  addDays,
+  civilDateInTimeZone,
+  civilTimeInTimeZone,
+  splitByCivilDay,
+} from '@imperador/domain';
 import { iso, type Queryable } from './read-model';
 import { civil } from './studies-storage';
 
@@ -106,28 +111,73 @@ export async function studySessionCalendarItems(
       `SELECT s.id, s.task_id, s.date, s.data, sub.name AS subject_name, s.data->>'topic' AS topic FROM study_sessions s
        LEFT JOIN study_subjects sub ON sub.owner_id=s.owner_id AND sub.scope=s.scope AND sub.id=s.subject_id
        WHERE s.owner_id=$1 AND s.scope=$2 AND s.status='completed' AND s.deleted_at IS NULL
-         AND s.date BETWEEN $3::date AND $4::date
+         AND (
+           (s.data->>'startedAt' IS NULL AND s.date BETWEEN $3::date AND $4::date)
+           OR (
+             s.data->>'startedAt' IS NOT NULL AND s.data->>'finishedAt' IS NOT NULL
+             AND (s.data->>'startedAt')::timestamptz < $6::timestamptz
+             AND (s.data->>'finishedAt')::timestamptz >= $5::timestamptz
+           )
+         )
        ORDER BY s.date, s.data->>'startedAt', s.id`,
-      [owner, scope, from, to],
+      [owner, scope, from, to, `${addDays(from, -1)}T00:00:00Z`, `${addDays(to, 2)}T00:00:00Z`],
     )
   ).rows;
-  return rows.map((row) => {
-    const data = (row.data ?? {}) as { startedAt?: string | null; effectiveSeconds?: number };
+  return rows.flatMap((row) => {
+    const data = (row.data ?? {}) as {
+      startedAt?: string | null;
+      finishedAt?: string | null;
+      effectiveSeconds?: number;
+      segments?: { startedAt?: string; endedAt?: string; seconds?: number }[];
+    };
     const started = data.startedAt ? iso(data.startedAt) : null;
     const subject = ((row.subject_name as string | null) || (row.topic as string | null) || '').trim();
-    return {
-      sourceType: 'study_session',
-      sourceId: row.id as string,
-      occurrenceKey: started ?? (row.id as string),
-      kind: 'focus',
-      date: civil(row.date)!,
-      time: started ? civilTime(started, timezone) : null,
-      minutes: Math.max(0, Math.round((data.effectiveSeconds ?? 0) / 60)),
-      title: subject ? `Estudo: ${subject}` : 'Estudo',
-      dueKind: null,
-      done: true,
-      projected: false,
-      linkedTaskId: (row.task_id as string | null) ?? null,
-    } satisfies CalendarItem;
+    const fallbackDate = civil(row.date)!;
+    const totalMinutes = Math.max(0, Math.round((data.effectiveSeconds ?? 0) / 60));
+    const dayWeights = new Map<string, number>();
+    const dayStarts = new Map<string, { instant: number; time: string }>();
+    for (const segment of data.segments ?? []) {
+      if (!segment.startedAt || !segment.endedAt || (segment.seconds ?? 0) <= 0) continue;
+      const segmentStart = Date.parse(segment.startedAt);
+      const segmentStartDate = civilDateInTimeZone(segment.startedAt, timezone);
+      for (const part of splitByCivilDay(segment.startedAt, segment.endedAt, timezone)) {
+        dayWeights.set(part.date, (dayWeights.get(part.date) ?? 0) + part.seconds);
+        const partStart = {
+          instant: segmentStart,
+          time: part.date === segmentStartDate ? civilTime(segment.startedAt, timezone) : '00:00',
+        };
+        if (!dayStarts.has(part.date) || partStart.instant < dayStarts.get(part.date)!.instant)
+          dayStarts.set(part.date, partStart);
+      }
+    }
+    if (dayWeights.size === 0) dayWeights.set(fallbackDate, 1);
+    const weightTotal = [...dayWeights.values()].reduce((sum, weight) => sum + weight, 0);
+    const allocation = [...dayWeights].map(([date, weight]) => {
+      const exact = (totalMinutes * weight) / weightTotal;
+      return { date, minutes: Math.floor(exact), remainder: exact - Math.floor(exact) };
+    });
+    let remaining = totalMinutes - allocation.reduce((sum, item) => sum + item.minutes, 0);
+    for (const item of [...allocation]
+      .sort((a, b) => b.remainder - a.remainder || a.date.localeCompare(b.date))
+      .slice(0, remaining))
+      item.minutes += 1;
+    return allocation
+      .filter((item) => item.date >= from && item.date <= to)
+      .map(({ date, minutes }) => ({
+        sourceType: 'study_session',
+        sourceId: row.id as string,
+        occurrenceKey: `${started ?? (row.id as string)}:${date}`,
+        kind: 'focus',
+        date,
+        time: dayStarts.has(date)
+          ? dayStarts.get(date)!.time
+          : started ? civilTime(started, timezone) : null,
+        minutes,
+        title: subject ? `Estudo: ${subject}` : 'Estudo',
+        dueKind: null,
+        done: true,
+        projected: false,
+        linkedTaskId: (row.task_id as string | null) ?? null,
+      } satisfies CalendarItem));
   });
 }

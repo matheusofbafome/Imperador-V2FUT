@@ -7,7 +7,8 @@ import { DEFAULT_TIME_ZONE, DomainError, parseExportModules, parseHealthExportRe
 import { iso, type Queryable } from './read-model';
 import { readSearch } from './search';
 import { buildExport, buildHealthExport } from './export';
-import { previewPortability, previewTrashRestore, readTrash } from './portability';
+import { previewPortability, previewTrashPurge, previewTrashRestore, readTrash } from './portability';
+import { previewDeletionImpact } from './deletion-impact';
 import { previewAutomation, readAutomations } from './automations';
 import { readGoals, readWeeklyReview } from './goals';
 
@@ -122,6 +123,10 @@ export async function readOwnerData(tx: Queryable, owner: string, scope: Scope, 
       return readTrash(tx, owner, scope, raw);
     case 'portabilityRestorePreview':
       return previewTrashRestore(tx, owner, scope, String(raw.table ?? ''), String(raw.id ?? ''), now);
+    case 'portabilityPurgePreview':
+      return previewTrashPurge(tx, owner, scope, raw.items);
+    case 'deletionImpact':
+      return previewDeletionImpact(tx, owner, scope, String(raw.entity ?? ''), String(raw.id ?? ''));
     case 'healthExport':
       if (scope !== 'pessoal')
         throw new DomainError('VALIDATION_ERROR', 'A Saúde existe somente no âmbito pessoal.');

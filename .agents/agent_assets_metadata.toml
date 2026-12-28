@@ -14,3 +14,31 @@ mtime_ms = 1796927551149
 storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/39029175-8953-4f46-85ab-96eed503c0f1/268d42cf-d562-44a0-ad1f-c63c9de2b517"
 storage_version_token = "1796927557829963"
 content_type = "text/markdown"
+
+[[outputs]]
+id = "3AWu7VZCjd6ibT5NRx3YT"
+uri = "file://docs/archives/git-old-history-2026-12-14.tar.gz"
+type = "unspecified"
+title = "Arquivo do histórico Git antigo"
+description = "Arquivo restaurável da cópia .git_old, com referências, reflogs e objetos históricos."
+logical_id = "10643caf-6510-4cbc-92c5-b128fdd452dd"
+content_hash = "sha256:9fe42eac599bc49d6a0784dd4b86074b16d42142f7500832301e646210979b88"
+size = 16711932
+mtime_ms = 1797281648354
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/10643caf-6510-4cbc-92c5-b128fdd452dd/26407b31-3457-4172-9b0a-1435cdf9237d"
+storage_version_token = "1797281725282359"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "0C50N8O9Wz3n0O6k4RbrS"
+uri = "file://generated-artifacts/imperador-v2.1-ui-evidence.zip"
+type = "unspecified"
+title = "Evidências visuais da V2.1"
+description = "Capturas de desktop, iPad e fluxos prioritários com dados sintéticos descartáveis."
+logical_id = "61dc9bab-b64f-4fa2-93d1-89fa280b4075"
+content_hash = "sha256:3fab0d5c40b07cda69a63e012392d3db05bbe8ffeed2ac960eea671dac9f46c4"
+size = 1802349
+mtime_ms = 1797513780348
+storage_uri = "gcs://replit-rams-assets-archer/rams/assets/repl:a76ac689-7889-4581-94cd-73754a19ba7d/61dc9bab-b64f-4fa2-93d1-89fa280b4075/b198b2a7-323a-4395-959b-b4ca973c8bf3"
+storage_version_token = "1797513810566508"
+content_type = "application/octet-stream"

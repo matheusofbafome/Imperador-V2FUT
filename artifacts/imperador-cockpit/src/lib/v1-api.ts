@@ -100,19 +100,53 @@ export function fmtDate(s: string | null | undefined, opts: Intl.DateTimeFormatO
   if (!s) return '—';
   return parseDate(s).toLocaleDateString('pt-BR', opts).replace('.', '');
 }
+export function fmtMonth(s: string | null | undefined) {
+  if (!s) return '—';
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(s);
+  if (!match) return 'Mês indisponível';
+  const [, year, month] = match;
+  return new Intl.DateTimeFormat('pt-BR', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(Number(year), Number(month) - 1, 1));
+}
+export function fmtMonthShort(s: string | null | undefined) {
+  if (!s) return '';
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(s);
+  if (!match) return '';
+  const [, year, month] = match;
+  const label = new Intl.DateTimeFormat('pt-BR', { month: 'short' })
+    .format(new Date(Number(year), Number(month) - 1, 1))
+    .replace('.', '');
+  return `${label}/${year}`;
+}
 export function fmtDateTime(s: string | null | undefined) {
   if (!s) return '—';
   return new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).replace('.', '');
 }
+export function fmtNumber(value: number, options: Intl.NumberFormatOptions = {}) {
+  return new Intl.NumberFormat('pt-BR', options).format(value);
+}
+export function fmtCount(value: number, singular: string, plural: string) {
+  return `${fmtNumber(value)} ${value === 1 ? singular : plural}`;
+}
+export function fmtCurrency(value: number, currency = 'BRL') {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency,
+  }).format(value);
+}
 export function fmtMinutes(min: number | null | undefined) {
   if (min == null) return '—';
   const m = Math.round(min);
+  if (m <= 0 && min > 0) return 'menos de 1 min';
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const r = m % 60;
   return r ? `${h}h ${String(r).padStart(2, '0')}m` : `${h}h`;
 }
 export function fmtSeconds(sec: number) {
+  if (sec > 0 && sec < 60) return 'menos de 1 min';
   return fmtMinutes(Math.round(sec / 60));
 }
 export function fmtClock(sec: number) {
@@ -124,6 +158,6 @@ export function fmtClock(sec: number) {
   return h ? `${h}:${mm}` : mm;
 }
 export function fmtMoney(cents: number, currency = 'BRL') {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency });
+  return fmtCurrency(cents / 100, currency);
 }
 export const scopeLabel = (s: string) => (s === 'pessoal' ? 'Pessoal' : 'Profissional');

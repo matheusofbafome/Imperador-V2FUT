@@ -37,6 +37,7 @@ export const studiesCommandTypes = [
   'studyCurriculum.undo',
   'studyActivity.report',
   'studyActivity.schedule',
+  'studyActivity.delete',
   'studySession.start',
   'studySession.record',
   'studySession.heartbeat',
@@ -725,6 +726,14 @@ export function parseStudiesCommand(value: unknown): StudiesCommand | null {
         };
       });
       out = { ...v, desiredRetention: retention(raw.desiredRetention), newCardsPerDay: perDay, maxReviewsPerDay: maxReviews, groups };
+      break;
+    }
+    case 'studyCurriculum.delete':
+    case 'studyActivity.delete': {
+      const v = parse([], ['cascade']);
+      if (raw.cascade !== undefined && typeof raw.cascade !== 'boolean')
+        fail('Cascata deve ser verdadeiro ou falso.');
+      out = { ...v, ...(raw.cascade ? { cascade: true } : {}) };
       break;
     }
     default:

@@ -8,6 +8,7 @@ import type {
   Scope,
   ProjectRelation,
   TrashItem,
+  TrashPurgePreview,
   TrashPage,
   TrashRestorePreview,
 } from "@imperador/contracts";
@@ -721,6 +722,200 @@ export async function readTrash(
     total: items.length,
   };
 }
+
+const MAX_PURGE_ITEMS = 500;
+
+async function selectedPurgeTargets(
+  tx: Queryable,
+  schema: Schema,
+  owner: string,
+  scope: Scope,
+  items: Array<{ table: string; id: string }>,
+) {
+  if (!items.length || items.length > MAX_PURGE_ITEMS)
+    throw new DomainError(
+      "VALIDATION_ERROR",
+      "Selecione de 1 a 500 registros para exclusão permanente.",
+    );
+  const targets: Array<{ table: PortableTable; row: Row }> = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const table = schema.tables.get(item.table);
+    if (!table || !purgeable(table, scope))
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        `Registro em ${item.table} não admite exclusão permanente pela lixeira.`,
+      );
+    const row = (
+      await tx.query<{ row: Row }>(
+        `SELECT to_jsonb(t) row FROM ${qi(table.name)} t WHERE owner_id=$1 AND scope=$2 AND id=$3 AND deleted_at IS NOT NULL`,
+        [owner, scope, item.id],
+      )
+    ).rows[0]?.row;
+    if (!row)
+      throw new DomainError(
+        "NOT_FOUND",
+        `Registro em ${table.name} não foi encontrado na lixeira deste âmbito.`,
+      );
+    const key = `${table.name}:${rowKey(table, row)}`;
+    if (seen.has(key))
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "A seleção contém registros repetidos.",
+      );
+    seen.add(key);
+    targets.push({ table, row });
+  }
+  return targets;
+}
+
+/** Read-only mirror of hardDeleteRow's cascade rules for a selective purge. */
+async function collectPurgeDependencies(
+  tx: Queryable,
+  schema: Schema,
+  table: PortableTable,
+  row: Row,
+  selected: Set<string>,
+  visited: Set<string>,
+  items: TrashPurgePreview["items"],
+): Promise<void> {
+  const key = `${table.name}:${rowKey(table, row)}`;
+  if (visited.has(key)) return;
+  visited.add(key);
+  for (const fk of schema.fks.filter((f) => f.target === table.name)) {
+    const childTable = schema.tables.get(fk.table);
+    if (!childTable) continue;
+    // Task dependency rows are removed as part of purging a task, not as
+    // independently selected trash records.
+    if (childTable.name === "task_dependencies") continue;
+    if (
+      PURGE_PROTECTED_TABLES.has(childTable.name) ||
+      PURGE_PROTECTED_PREFIXES.some((p) => childTable.name.startsWith(p))
+    )
+      continue;
+    const values = fk.targetColumns.map((column) => row[column]);
+    if (values.some((value) => value === null || value === undefined)) continue;
+    const where = fk.columns
+      .map((column, index) => `${qi(column)}=$${index + 1}`)
+      .join(" AND ");
+    const children = (
+      await tx.query<{ row: Row }>(
+        `SELECT to_jsonb(t) row FROM ${qi(childTable.name)} t WHERE ${where}`,
+        values,
+      )
+    ).rows.map((result) => result.row);
+    const refCols = fk.columns.filter(
+      (column) => column !== "owner_id" && column !== "scope",
+    );
+    const columnMap = new Map(
+      childTable.columns.map((column) => [column.column_name, column]),
+    );
+    const allRefNullable =
+      refCols.length > 0 &&
+      refCols.every((column) => columnMap.get(column)?.is_nullable === "YES");
+    const hasDeletedAt = columnMap.has("deleted_at");
+    for (const child of children) {
+      if (
+        childTable.name === table.name &&
+        rowKey(childTable, child) === rowKey(table, row)
+      )
+        continue;
+      if (allRefNullable && (!hasDeletedAt || child.deleted_at === null))
+        continue;
+      const childKey = `${childTable.name}:${rowKey(childTable, child)}`;
+      if (!visited.has(childKey)) {
+        await collectPurgeDependencies(
+          tx,
+          schema,
+          childTable,
+          child,
+          selected,
+          visited,
+          items,
+        );
+        if (!selected.has(childKey))
+          items.push({
+            table: childTable.name,
+            id: String(child.id),
+            title: trashItem(childTable.name, child).title,
+          });
+      }
+    }
+  }
+}
+
+async function prepareTrashPurge(
+  tx: Queryable,
+  owner: string,
+  scope: Scope,
+  input: unknown,
+  schema: Schema,
+): Promise<{
+  targets: Array<{ table: PortableTable; row: Row }>;
+  preview: TrashPurgePreview;
+}> {
+  if (!Array.isArray(input) || input.length < 1 || input.length > MAX_PURGE_ITEMS)
+    throw new DomainError(
+      "VALIDATION_ERROR",
+      "Selecione de 1 a 500 registros para conferir a exclusão permanente.",
+    );
+  const items = input.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+      throw new DomainError("VALIDATION_ERROR", "Item da lixeira inválido.");
+    const item = entry as Record<string, unknown>;
+    if (typeof item.table !== "string" || !/^[a-z_][a-z0-9_]*$/.test(item.table))
+      throw new DomainError("VALIDATION_ERROR", "Tipo de registro inválido.");
+    return { table: item.table, id: parseId(item.id, "Registro") };
+  });
+  const targets = await selectedPurgeTargets(tx, schema, owner, scope, items);
+  const selected = new Set(
+    targets.map(({ table, row }) => `${table.name}:${rowKey(table, row)}`),
+  );
+  const visited = new Set<string>();
+  const dependencies: TrashPurgePreview["items"] = [];
+  for (const { table, row } of targets)
+    await collectPurgeDependencies(
+      tx,
+      schema,
+      table,
+      row,
+      selected,
+      visited,
+      dependencies,
+    );
+  const selectedItems = targets
+    .map(({ table, row }) => ({
+      table: table.name,
+      key: rowKey(table, row),
+    }))
+    .sort((a, b) => a.table.localeCompare(b.table) || a.key.localeCompare(b.key));
+  const previewItems = [...dependencies].sort(
+    (a, b) => a.table.localeCompare(b.table) || a.id.localeCompare(b.id),
+  );
+  const previewToken = sha256(
+    canonicalJson({
+      owner,
+      scope,
+      selectedItems,
+      dependencies: previewItems,
+    }),
+  );
+  return {
+    targets,
+    preview: { scope, previewToken, items: previewItems },
+  };
+}
+
+export async function previewTrashPurge(
+  tx: Queryable,
+  owner: string,
+  scope: Scope,
+  input: unknown,
+): Promise<TrashPurgePreview> {
+  const schema = await portabilitySchema(tx);
+  return (await prepareTrashPurge(tx, owner, scope, input, schema)).preview;
+}
+
 async function restorePreparation(
   tx: Queryable,
   owner: string,
@@ -892,6 +1087,127 @@ export async function previewTrashRestore(
   p.preview.canRestore = !p.preview.problems.length;
   return p.preview;
 }
+const PURGE_PROTECTED_PREFIXES = ["finance_"];
+const PURGE_PROTECTED_TABLES = new Set([
+  "owners",
+  "owner_credentials",
+  "owner_sessions",
+  "workspace_revisions",
+  "command_receipts",
+  "domain_events",
+  "audit_entries",
+]);
+
+function purgeable(table: PortableTable, scope: Scope): boolean {
+  if (PURGE_PROTECTED_TABLES.has(table.name)) return false;
+  if (PURGE_PROTECTED_PREFIXES.some((p) => table.name.startsWith(p)))
+    return false;
+  return recoverable(table, scope);
+}
+
+async function hardDeleteRow(
+  tx: Queryable,
+  schema: Schema,
+  table: PortableTable,
+  row: Row,
+  visited: Set<string>,
+  removedTables = new Set<string>(),
+): Promise<number> {
+  const key = `${table.name}:${rowKey(table, row)}`;
+  if (visited.has(key)) return 0;
+  visited.add(key);
+
+  let removed = 0;
+  if (table.name === "tasks") {
+    await tx.query(
+      "DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=$3 OR depends_on_id=$3)",
+      [row.owner_id, row.scope, row.id],
+    );
+  }
+  const incoming = schema.fks.filter((f) => f.target === table.name);
+  for (const fk of incoming) {
+    const childTable = schema.tables.get(fk.table);
+    if (!childTable) continue;
+    const matchValues = fk.targetColumns.map((tc) => row[tc]);
+    if (matchValues.some((v) => v === null || v === undefined)) continue;
+
+    const where = fk.columns
+      .map((c, i) => `${qi(c)}=$${i + 1}`)
+      .join(" AND ");
+    if (PURGE_PROTECTED_TABLES.has(childTable.name)) {
+      // Keep audit history, but detach its nullable project reference before
+      // purging that project. Protected records must never be recursively deleted.
+      if (childTable.name === "domain_events" && fk.columns.includes("project_id")) {
+        await tx.query(
+          `UPDATE ${qi(childTable.name)} SET "project_id"=NULL WHERE ${where}`,
+          matchValues,
+        );
+      }
+      continue;
+    }
+    if (PURGE_PROTECTED_PREFIXES.some((p) => childTable.name.startsWith(p)))
+      continue;
+
+    const children = (
+      await tx.query<{ row: Row }>(
+        `SELECT to_jsonb(t) row FROM ${qi(childTable.name)} t WHERE ${where}`,
+        matchValues,
+      )
+    ).rows.map((r) => r.row);
+    if (!children.length) continue;
+
+    const refCols = fk.columns.filter(
+      (c) => c !== "owner_id" && c !== "scope",
+    );
+    const colMap = new Map(childTable.columns.map((c) => [c.column_name, c]));
+    const allRefNullable =
+      refCols.length > 0 &&
+      refCols.every((c) => colMap.get(c)?.is_nullable === "YES");
+    const hasDeletedAt = colMap.has("deleted_at");
+
+    for (const child of children) {
+      const childIsSelf =
+        childTable.name === table.name &&
+        rowKey(childTable, child) === rowKey(table, row);
+      if (childIsSelf) continue;
+
+      const pkWhere = childTable.primaryKey
+        .map((c, i) => `${qi(c)}=$${i + 1}`)
+        .join(" AND ");
+      const pkValues = childTable.primaryKey.map((c) => child[c]);
+
+      if (allRefNullable && (!hasDeletedAt || child.deleted_at === null)) {
+        // Preserva registros ativos: apenas limpa a coluna de vínculo anulável.
+        await tx.query(
+          `UPDATE ${qi(childTable.name)} SET ${refCols.map((c) => `${qi(c)}=NULL`).join(", ")} WHERE ${pkWhere}`,
+          pkValues,
+        );
+      } else {
+        removed += await hardDeleteRow(
+          tx,
+          schema,
+          childTable,
+          child,
+          visited,
+          removedTables,
+        );
+      }
+    }
+  }
+
+  const pkWhere = table.primaryKey
+    .map((c, i) => `${qi(c)}=$${i + 1}`)
+    .join(" AND ");
+  const pkValues = table.primaryKey.map((c) => row[c]);
+  const del = await tx.query(
+    `DELETE FROM ${qi(table.name)} WHERE ${pkWhere}`,
+    pkValues,
+  );
+  const deletedRows = del.affectedRows ?? 1;
+  if (deletedRows > 0) removedTables.add(table.name);
+  return removed + deletedRows;
+}
+
 export async function executePortability(
   tx: Queryable,
   owner: string,
@@ -902,8 +1218,123 @@ export async function executePortability(
   if (source !== "user")
     throw new DomainError(
       "FORBIDDEN_ACTION",
-      "Importação e restauração exigem confirmação humana nas Configurações.",
+      "Importação, restauração e exclusão permanente exigem confirmação humana nas Configurações.",
     );
+  if (command.type === "portability.purge") {
+    const schema = await portabilitySchema(tx);
+    const table = schema.tables.get(command.table);
+    if (!table || !purgeable(table, command.scope))
+      throw new DomainError(
+        "VALIDATION_ERROR",
+        "Este tipo de registro não admite exclusão permanente pela lixeira.",
+      );
+    const row = (
+      await tx.query<{ row: Row }>(
+        `SELECT to_jsonb(t) row FROM ${qi(table.name)} t WHERE owner_id=$1 AND scope=$2 AND id=$3 AND deleted_at IS NOT NULL`,
+        [owner, command.scope, command.id],
+      )
+    ).rows[0]?.row;
+    if (!row)
+      throw new DomainError(
+        "NOT_FOUND",
+        "Registro não encontrado na lixeira deste âmbito.",
+      );
+    if (Number(row.version) !== command.expectedVersion)
+      throw new DomainError(
+        "VERSION_CONFLICT",
+        "Este registro mudou. Atualize a lixeira antes de excluir permanentemente.",
+      );
+    const before = trashItem(table.name, row);
+    const removedRows = await hardDeleteRow(
+      tx,
+      schema,
+      table,
+      row,
+      new Set<string>(),
+    );
+    await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
+    await tx.query("SET CONSTRAINTS ALL DEFERRED");
+    return {
+      entityId: command.id,
+      projectId: typeof row.project_id === "string" ? row.project_id : null,
+      eventType: "portability.purged" as const,
+      before,
+      after: {
+        table: table.name,
+        id: command.id,
+        purged: true,
+        removedRows,
+      },
+    };
+  }
+  if (command.type === "portability.purgeAll") {
+    const schema = await portabilitySchema(tx);
+    let targets: Array<{ table: PortableTable; row: Row }> = [];
+    if (command.items !== undefined) {
+      const prepared = await prepareTrashPurge(
+        tx,
+        owner,
+        command.scope,
+        command.items,
+        schema,
+      );
+      if (prepared.preview.previewToken !== command.previewToken)
+        throw new DomainError(
+          "DEPENDENCY_CONFLICT",
+          "Os vínculos mudaram desde a prévia. Confira a lista atualizada e confirme novamente.",
+        );
+      targets = prepared.targets;
+    } else {
+      for (const table of schema.tables.values()) {
+        if (!purgeable(table, command.scope)) continue;
+        const rows = (
+          await tx.query<{ row: Row }>(
+            `SELECT to_jsonb(t) row FROM ${qi(table.name)} t WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NOT NULL`,
+            [owner, command.scope],
+          )
+        ).rows;
+        for (const r of rows) targets.push({ table, row: r.row });
+      }
+    }
+    const visited = new Set<string>();
+    let purgedCount = 0;
+    let removedRows = 0;
+    const removedTables = new Set<string>();
+    for (const { table, row } of targets) {
+      const key = `${table.name}:${rowKey(table, row)}`;
+      if (visited.has(key)) continue;
+      const stillThere = (
+        await tx.query<{ row: Row }>(
+          `SELECT to_jsonb(t) row FROM ${qi(table.name)} t WHERE owner_id=$1 AND scope=$2 AND id=$3 AND deleted_at IS NOT NULL`,
+          [owner, command.scope, row.id],
+        )
+      ).rows[0]?.row;
+      if (!stillThere) continue;
+      removedRows += await hardDeleteRow(
+        tx,
+        schema,
+        table,
+        stillThere,
+        visited,
+        removedTables,
+      );
+      purgedCount += 1;
+    }
+    await tx.query("SET CONSTRAINTS ALL IMMEDIATE");
+    await tx.query("SET CONSTRAINTS ALL DEFERRED");
+    return {
+      entityId: owner,
+      projectId: null,
+      eventType: "portability.purged_all" as const,
+      before: { scope: command.scope, requested: targets.length },
+      after: {
+        scope: command.scope,
+        purgedCount,
+        removedRows,
+        tables: [...removedTables].sort(),
+      },
+    };
+  }
   if (command.type === "portability.import") {
     const prepared = await prepare(
       tx,

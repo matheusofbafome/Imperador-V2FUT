@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useSearch } from "wouter";
 import {
   AlertTriangle,
@@ -12,6 +12,19 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@workspace/imperador-design-system/components/ui/card";
+import { Input } from "@workspace/imperador-design-system/components/ui/input";
+import { cn } from "@workspace/imperador-design-system/lib/utils";
 import type {
   FocusActivity,
   FocusReport,
@@ -32,9 +45,11 @@ import {
   PageHead,
   Skeleton,
   Stat,
+  ToneBadge,
 } from "@/components/kit";
-
 import { StudyFocusPanel } from "@/components/study-focus";
+
+const FocusDailyChart = lazy(() => import("@/components/focus-daily-chart"));
 
 type FocusMode = FocusActivity | "study";
 
@@ -79,7 +94,8 @@ export default function Focus() {
   useEffect(() => {
     const params = new URLSearchParams(search);
     if (params.get("tarefa") && params.get("modo") !== "estudo") {
-      setMode("task");setCfg(c=>({...c,taskId:params.get("tarefa")!}));
+      setMode("task");
+      setCfg((c) => ({ ...c, taskId: params.get("tarefa")! }));
     }
     if (params.get("atividade") || params.get("modo") === "estudo") {
       setScope("pessoal");
@@ -128,44 +144,64 @@ export default function Focus() {
           : 0
     : 1500;
   const progress = target ? Math.min(1, focus.elapsed / target) : 0;
-  const R = 112;
+  const R = 114;
   const C = 2 * Math.PI * R;
-  const maxDay = Math.max(
-    1,
-    ...(report.data?.days.map((d) => d.focusSeconds) ?? [1]),
+
+  const dailyChartData = useMemo(
+    () =>
+      (report.data?.days ?? []).map((d) => ({
+        day: fmtDate(d.date, { weekday: "short" }).slice(0, 3),
+        date: fmtDate(d.date),
+        minutes: Math.round(d.focusSeconds / 60),
+      })),
+    [report.data?.days],
   );
 
+  const ringStroke =
+    focus.kind === "break"
+      ? "hsl(var(--chart-4))"
+      : focus.kind === "interruption"
+        ? "hsl(var(--chart-3))"
+        : "hsl(var(--chart-2))";
+
   return (
-    <>
+    <div className="grid gap-5">
       <PageHead
         kicker="Ambiente · Pomodoro e Lazer"
         title="Foco e Lazer"
         sub="Cronometre a execução e registre o resultado ao encerrar. O tempo, por si só, não conclui uma atividade."
       >
-        <button
-          className="c-secondary"
+        <Button
+          type="button"
+          variant="outline"
           onClick={() => setManual(true)}
           data-testid="button-manual-record"
         >
-          <PenLine size={13} /> Lançar tempo
-        </button>
+          <PenLine className="h-4 w-4" /> Lançar tempo
+        </Button>
       </PageHead>
 
       {!ex && !focus.active?.studySession && (
         <div
-          className="c-filter"
+          className="inline-flex w-fit flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/40 p-1"
           role="group"
           aria-label="Modalidade de foco"
-          style={{ marginBottom: 16 }}
         >
           {(["study", "task", "free", "leisure"] as FocusMode[]).map(
             (value) => (
               <button
                 key={value}
+                type="button"
                 data-active={mode === value}
                 aria-pressed={mode === value}
                 onClick={() => setMode(value)}
                 data-testid={`button-activity-${value}`}
+                className={cn(
+                  "rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
+                  mode === value
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
               >
                 {modeLabel[value]}
               </button>
@@ -173,333 +209,349 @@ export default function Focus() {
           )}
         </div>
       )}
-      <div className="c-split">
-        <section className="c-card c-pad" style={{ paddingBlock: 22 }}>
-          {(!ex && mode === "study") || focus.active?.studySession ? (
-            <StudyFocusPanel />
-          ) : focus.query.isLoading ? (
-            <Skeleton rows={1} h={250} />
-          ) : focus.query.isError ? (
-            <ErrorState
-              error={focus.query.error}
-              onRetry={() => focus.query.refetch()}
-            />
-          ) : focus.active?.otherScope ? (
-            <Empty
-              icon={<AlertTriangle size={18} />}
-              title="Execução ativa no outro âmbito"
-            >
-              Há uma execução cronometrada em andamento no outro âmbito. Alterne
-              o âmbito no topo para controlá-la.
-            </Empty>
-          ) : (
-            <>
-              <div className="c-timer-ring">
-                <svg width="250" height="250" viewBox="0 0 250 250" aria-hidden>
-                  <circle
-                    cx="125"
-                    cy="125"
-                    r={R}
-                    fill="none"
-                    stroke="#1d2a35"
-                    strokeWidth="6"
-                  />
-                  <circle
-                    cx="125"
-                    cy="125"
-                    r={R}
-                    fill="none"
-                    stroke={
-                      focus.kind === "break"
-                        ? "var(--sky)"
-                        : focus.kind === "interruption"
-                          ? "var(--gold)"
-                          : "var(--mint)"
-                    }
-                    strokeWidth="6"
-                    strokeLinecap="round"
-                    strokeDasharray={C}
-                    strokeDashoffset={C * (1 - progress)}
-                    style={{ transition: "stroke-dashoffset 1s linear" }}
-                  />
-                </svg>
-                <div>
-                  <div className="c-timer-kind" data-testid="text-focus-kind">
-                    {ex?.current
-                      ? segmentLabel[ex.current]
-                      : "Pronto para começar"}
-                  </div>
-                  <div className="c-timer-value" data-testid="text-focus-clock">
-                    {focus.overdue ? "+" : ""}
-                    {fmtClock(
-                      focus.overdue ? -(focus.remaining ?? 0) : focus.display,
-                    )}
-                  </div>
-                  <div className="c-panel-sub" style={{ textAlign: "center" }}>
-                    {ex
-                      ? `${ex.cyclesCompleted} ciclos · ${activityLabel[ex.activity]}`
-                      : `${cfg.focus} / ${cfg.brk} min`}
+
+      <div
+        className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px]"
+        data-testid="focus-main-layout"
+      >
+        <Card>
+          <CardContent className="p-5">
+            {(!ex && mode === "study") || focus.active?.studySession ? (
+              <StudyFocusPanel />
+            ) : focus.query.isLoading ? (
+              <Skeleton rows={1} h={280} />
+            ) : focus.query.isError ? (
+              <ErrorState
+                error={focus.query.error}
+                onRetry={() => focus.query.refetch()}
+              />
+            ) : focus.active?.otherScope ? (
+              <Empty
+                icon={<AlertTriangle className="h-4 w-4" />}
+                title="Execução ativa no outro âmbito"
+              >
+                Há uma execução cronometrada em andamento no outro âmbito.
+                Alterne o âmbito no topo para controlá-la.
+              </Empty>
+            ) : (
+              <div className="mx-auto grid max-w-[520px] gap-5">
+                <div className="relative mx-auto flex h-[260px] w-[260px] items-center justify-center">
+                  <svg
+                    width="260"
+                    height="260"
+                    viewBox="0 0 260 260"
+                    aria-hidden="true"
+                    className="-rotate-90"
+                  >
+                    <circle
+                      cx="130"
+                      cy="130"
+                      r={R}
+                      fill="none"
+                      stroke="hsl(var(--border))"
+                      strokeWidth="6"
+                    />
+                    <circle
+                      cx="130"
+                      cy="130"
+                      r={R}
+                      fill="none"
+                      stroke={ringStroke}
+                      strokeWidth="6"
+                      strokeLinecap="round"
+                      strokeDasharray={C}
+                      strokeDashoffset={C * (1 - progress)}
+                      style={{ transition: "stroke-dashoffset 1s linear" }}
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+                    <div
+                      className="font-mono text-label font-medium uppercase tracking-kicker text-muted-foreground"
+                      data-testid="text-focus-kind"
+                    >
+                      {ex?.current
+                        ? segmentLabel[ex.current]
+                        : "Pronto para começar"}
+                    </div>
+                    <div
+                      className="mt-1.5 font-mono text-4xl font-semibold tracking-tight text-foreground tabular-nums"
+                      data-testid="text-focus-clock"
+                    >
+                      {focus.overdue ? "+" : ""}
+                      {fmtClock(
+                        focus.overdue ? -(focus.remaining ?? 0) : focus.display,
+                      )}
+                    </div>
+                    <div className="mt-2 font-mono text-label text-muted-foreground tabular-nums">
+                      {ex
+                        ? `${ex.cyclesCompleted} ciclos · ${activityLabel[ex.activity]}`
+                        : `${cfg.focus} / ${cfg.brk} min`}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {ex && (
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontWeight: 700,
-                    fontSize: 15,
-                    marginBottom: 12,
-                  }}
-                  data-testid="text-focus-label"
-                >
-                  {ex.label}
-                </div>
-              )}
+                {ex && (
+                  <div className="text-center">
+                    <div
+                      className="break-words text-base font-semibold tracking-tight text-foreground"
+                      data-testid="text-focus-label"
+                    >
+                      {ex.label}
+                    </div>
+                  </div>
+                )}
 
-              {ex && ex.gapSeconds > 0 && (
-                <div
-                  className="c-error"
-                  style={{
-                    marginBottom: 12,
-                    borderColor: "#664d33",
-                    background: "#2b2117",
-                    color: "#e5bf8a",
-                  }}
-                >
-                  <AlertTriangle size={16} />
-                  <span style={{ flex: 1 }}>
-                    {fmtSeconds(ex.gapSeconds)} sem sinal. Confirme como contar
-                    esse trecho.
-                  </span>
-                  <button
-                    className="c-primary c-sm"
-                    onClick={() =>
-                      void run(
-                        {
-                          type: "focus.confirmGap",
-                          scope,
-                          executionId: ex.id,
-                          expectedVersion: ex.version,
-                          countedMinutes: Math.round(ex.gapSeconds / 60),
-                          note: "",
-                        },
-                        "Lacuna contada.",
-                      )
-                    }
-                    data-testid="button-gap-count"
-                  >
-                    Contar
-                  </button>
-                  <button
-                    className="c-secondary c-sm"
-                    onClick={() =>
-                      void run(
-                        {
-                          type: "focus.confirmGap",
-                          scope,
-                          executionId: ex.id,
-                          expectedVersion: ex.version,
-                          countedMinutes: 0,
-                          note: "",
-                        },
-                        "Lacuna descartada.",
-                      )
-                    }
-                    data-testid="button-gap-ignore"
-                  >
-                    Não contar
-                  </button>
-                </div>
-              )}
-
-              {ex ? (
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    justifyContent: "center",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  {ex.current !== "focus" && (
-                    <button
-                      className="c-primary"
-                      onClick={() => transition("focus")}
-                      disabled={pending}
-                      data-testid="button-to-focus"
-                    >
-                      <Play size={13} /> Foco
-                    </button>
-                  )}
-                  {ex.current !== "short_break" &&
-                    ex.activity !== "leisure" && (
-                      <button
-                        className="c-secondary"
-                        onClick={() => transition("short_break")}
-                        disabled={pending}
-                        data-testid="button-to-short"
-                      >
-                        <Coffee size={13} /> Pausa curta
-                      </button>
-                    )}
-                  {ex.current !== "long_break" && ex.activity !== "leisure" && (
-                    <button
-                      className="c-secondary"
-                      onClick={() => transition("long_break")}
-                      disabled={pending}
-                      data-testid="button-to-long"
-                    >
-                      <Coffee size={13} /> Pausa longa
-                    </button>
-                  )}
-                  {ex.current !== "interruption" && (
-                    <button
-                      className="c-secondary"
-                      onClick={() => transition("interruption")}
-                      disabled={pending}
-                      data-testid="button-to-interruption"
-                    >
-                      <Pause size={13} /> Interrupção
-                    </button>
-                  )}
-                  <button
-                    className="c-secondary"
-                    onClick={() => void focus.finish()}
-                    disabled={pending}
-                    data-testid="button-finish-focus"
-                  >
-                    <Square size={12} /> Encerrar
-                  </button>
-                  {ex.taskId && (
-                    <button
-                      className="c-secondary"
-                      disabled={pending}
-                      onClick={() => {
-                        const t = state?.tasks.find((x) => x.id === ex.taskId);
-                        if (t)
+                {ex && ex.gapSeconds > 0 && (
+                  <Alert className="flex flex-wrap items-center gap-3 border-chart-3/40 bg-chart-3/10">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-chart-3" />
+                    <AlertDescription className="min-w-0 flex-1 text-xs text-foreground">
+                      <span className="font-mono font-semibold tabular-nums">
+                        {fmtSeconds(ex.gapSeconds)}
+                      </span>{" "}
+                      sem sinal. Confirme como contar esse trecho.
+                    </AlertDescription>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() =>
                           void run(
                             {
-                              type: "focus.finish",
+                              type: "focus.confirmGap",
                               scope,
                               executionId: ex.id,
                               expectedVersion: ex.version,
-                              completeTask: {
-                                expectedVersion: t.version,
-                                note: "",
-                              },
+                              countedMinutes: Math.round(ex.gapSeconds / 60),
+                              note: "",
                             },
-                            "Foco encerrado e tarefa concluída.",
-                          );
-                      }}
-                      data-testid="button-finish-complete"
+                            "Lacuna contada.",
+                          )
+                        }
+                        data-testid="button-gap-count"
+                      >
+                        Contar
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          void run(
+                            {
+                              type: "focus.confirmGap",
+                              scope,
+                              executionId: ex.id,
+                              expectedVersion: ex.version,
+                              countedMinutes: 0,
+                              note: "",
+                            },
+                            "Lacuna descartada.",
+                          )
+                        }
+                        data-testid="button-gap-ignore"
+                      >
+                        Não contar
+                      </Button>
+                    </div>
+                  </Alert>
+                )}
+
+                {ex ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {ex.current !== "focus" && (
+                      <Button
+                        type="button"
+                        onClick={() => transition("focus")}
+                        disabled={pending}
+                        data-testid="button-to-focus"
+                      >
+                        <Play className="h-4 w-4" /> Foco
+                      </Button>
+                    )}
+                    {ex.current !== "short_break" &&
+                      ex.activity !== "leisure" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => transition("short_break")}
+                          disabled={pending}
+                          data-testid="button-to-short"
+                        >
+                          <Coffee className="h-4 w-4" /> Pausa curta
+                        </Button>
+                      )}
+                    {ex.current !== "long_break" &&
+                      ex.activity !== "leisure" && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => transition("long_break")}
+                          disabled={pending}
+                          data-testid="button-to-long"
+                        >
+                          <Coffee className="h-4 w-4" /> Pausa longa
+                        </Button>
+                      )}
+                    {ex.current !== "interruption" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => transition("interruption")}
+                        disabled={pending}
+                        data-testid="button-to-interruption"
+                      >
+                        <Pause className="h-4 w-4" /> Interrupção
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => void focus.finish()}
+                      disabled={pending}
+                      data-testid="button-finish-focus"
                     >
-                      <Zap size={12} /> Encerrar e concluir tarefa
-                    </button>
-                  )}
-                  <button
-                    className="c-secondary c-danger"
-                    onClick={() =>
-                      void run(
-                        {
-                          type: "focus.discard",
-                          scope,
-                          executionId: ex.id,
-                          expectedVersion: ex.version,
-                        },
-                        "Execução descartada.",
-                      )
-                    }
-                    disabled={pending}
-                    data-testid="button-discard-focus"
-                  >
-                    <Trash2 size={12} /> Descartar
-                  </button>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    display: "grid",
-                    gap: 11,
-                    maxWidth: 520,
-                    margin: "0 auto",
-                  }}
-                >
-                  {mode === "task" && (
-                    <DarkSelect
-                      value={cfg.taskId}
-                      onChange={(v) => setCfg({ ...cfg, taskId: v })}
-                      options={[
-                        { value: "", label: "Escolha uma tarefa" },
-                        ...tasks.map((t) => ({ value: t.id, label: t.title })),
-                      ]}
-                      testId="select-focus-task"
-                    />
-                  )}
-
-                  <input
-                    className="c-input"
-                    value={cfg.label}
-                    onChange={(e) => setCfg({ ...cfg, label: e.target.value })}
-                    placeholder="Rótulo personalizado (opcional)"
-                    data-testid="input-focus-label"
-                  />
-
-                  <div className="c-row">
-                    <Field label="Foco (min)">
-                      <input
-                        className="c-input"
-                        type="number"
-                        min={1}
-                        value={cfg.focus}
-                        onChange={(e) =>
-                          setCfg({ ...cfg, focus: e.target.value })
-                        }
-                        data-testid="input-focus-minutes"
-                      />
-                    </Field>
-                    <Field label="Pausa (min)">
-                      <input
-                        className="c-input"
-                        type="number"
-                        min={1}
-                        value={cfg.brk}
-                        onChange={(e) =>
-                          setCfg({ ...cfg, brk: e.target.value })
-                        }
-                        data-testid="input-break-minutes"
-                      />
-                    </Field>
+                      <Square className="h-3.5 w-3.5" /> Encerrar
+                    </Button>
+                    {ex.taskId && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={pending}
+                        onClick={() => {
+                          const t = state?.tasks.find(
+                            (x) => x.id === ex.taskId,
+                          );
+                          if (t)
+                            void run(
+                              {
+                                type: "focus.finish",
+                                scope,
+                                executionId: ex.id,
+                                expectedVersion: ex.version,
+                                completeTask: {
+                                  expectedVersion: t.version,
+                                  note: "",
+                                },
+                              },
+                              "Foco encerrado e tarefa concluída.",
+                            );
+                        }}
+                        data-testid="button-finish-complete"
+                      >
+                        <Zap className="h-3.5 w-3.5" /> Encerrar e concluir
+                        tarefa
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() =>
+                        void run(
+                          {
+                            type: "focus.discard",
+                            scope,
+                            executionId: ex.id,
+                            expectedVersion: ex.version,
+                          },
+                          "Execução descartada.",
+                        )
+                      }
+                      disabled={pending}
+                      data-testid="button-discard-focus"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Descartar
+                    </Button>
                   </div>
+                ) : (
+                  <div className="grid gap-3.5">
+                    {mode === "task" && (
+                      <Field label="Tarefa">
+                        <DarkSelect
+                          value={cfg.taskId}
+                          onChange={(v) => setCfg({ ...cfg, taskId: v })}
+                          options={[
+                            { value: "", label: "Escolha uma tarefa" },
+                            ...tasks.map((t) => ({
+                              value: t.id,
+                              label: t.title,
+                            })),
+                          ]}
+                          testId="select-focus-task"
+                        />
+                      </Field>
+                    )}
 
-                  <button
-                    className="c-primary"
-                    onClick={() => void start()}
-                    disabled={
-                      pending ||
-                      (mode === "task" && !cfg.taskId) ||
-                      !(Number(cfg.focus) > 0) ||
-                      !(Number(cfg.brk) > 0)
-                    }
-                    data-testid="button-start-execution"
-                  >
-                    <Play size={14} fill="currentColor" />{" "}
-                    {`Iniciar ${modeLabel[mode].toLowerCase()}`}
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
+                    <Field label="Rótulo personalizado (opcional)">
+                      <Input
+                        value={cfg.label}
+                        onChange={(e) =>
+                          setCfg({ ...cfg, label: e.target.value })
+                        }
+                        placeholder="Ex.: Revisão de arquitetura, Leitura profunda..."
+                        data-testid="input-focus-label"
+                      />
+                    </Field>
 
-        <aside style={{ display: "grid", gap: 12 }}>
-          <div
-            className="c-overview"
-            style={{ gridTemplateColumns: "1fr 1fr", margin: 0 }}
-          >
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field
+                        label={
+                          mode === "leisure" ? "Lazer (min)" : "Foco (min)"
+                        }
+                      >
+                        <Input
+                          type="number"
+                          min={1}
+                          className="font-mono tabular-nums"
+                          value={cfg.focus}
+                          onChange={(e) =>
+                            setCfg({ ...cfg, focus: e.target.value })
+                          }
+                          data-testid="input-focus-minutes"
+                        />
+                      </Field>
+                      <Field label="Pausa (min)">
+                        <Input
+                          type="number"
+                          min={1}
+                          className="font-mono tabular-nums"
+                          value={cfg.brk}
+                          onChange={(e) =>
+                            setCfg({ ...cfg, brk: e.target.value })
+                          }
+                          data-testid="input-break-minutes"
+                        />
+                      </Field>
+                    </div>
+
+                    <Button
+                      type="button"
+                      size="lg"
+                      className="mt-1 w-full"
+                      onClick={() => void start()}
+                      disabled={
+                        pending ||
+                        (mode === "task" && !cfg.taskId) ||
+                        !(Number(cfg.focus) > 0) ||
+                        !(Number(cfg.brk) > 0)
+                      }
+                      data-testid="button-start-execution"
+                    >
+                      <Play className="h-4 w-4 fill-current" />
+                      {`Iniciar ${modeLabel[mode].toLowerCase()}`}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <aside className="grid gap-4" data-testid="focus-inspector">
+          <div className="grid grid-cols-2 gap-3">
             <Stat
               tone="mint"
-              icon={<Timer size={13} />}
+              icon={<Timer className="h-3.5 w-3.5" />}
               label="Foco 7 dias"
               value={
                 report.data ? fmtSeconds(report.data.totals.focusSeconds) : "··"
@@ -508,7 +560,7 @@ export default function Focus() {
             />
             <Stat
               tone="sky"
-              icon={<Coffee size={13} />}
+              icon={<Coffee className="h-3.5 w-3.5" />}
               label="Pausas"
               value={
                 report.data ? fmtSeconds(report.data.totals.breakSeconds) : "··"
@@ -517,7 +569,7 @@ export default function Focus() {
             />
             <Stat
               tone="gold"
-              icon={<Pause size={13} />}
+              icon={<Pause className="h-3.5 w-3.5" />}
               label="Interrupções"
               value={
                 report.data
@@ -528,7 +580,7 @@ export default function Focus() {
             />
             <Stat
               tone="violet"
-              icon={<Zap size={13} />}
+              icon={<Zap className="h-3.5 w-3.5" />}
               label="Lazer"
               value={
                 report.data
@@ -538,65 +590,81 @@ export default function Focus() {
               testid="stat-leisure"
             />
           </div>
-          <article className="c-card c-pad">
-            <div className="c-panel-heading">
-              <Timer size={14} color="var(--mint)" />
-              <h3>Foco por dia</h3>
-            </div>
-            {report.isLoading ? (
-              <Skeleton rows={1} h={120} />
-            ) : report.isError ? (
-              <ErrorState
-                error={report.error}
-                onRetry={() => report.refetch()}
-              />
-            ) : (
-              <div className="c-bar">
-                {report.data!.days.map((d) => (
-                  <div
-                    key={d.date}
-                    title={`${fmtDate(d.date)}: ${fmtSeconds(d.focusSeconds)}`}
-                  >
-                    <i
-                      style={{ height: `${(d.focusSeconds / maxDay) * 100}%` }}
-                    />
-                    <span>
-                      {fmtDate(d.date, { weekday: "short" }).slice(0, 3)}
-                    </span>
-                  </div>
-                ))}
+
+          <Card>
+            <CardHeader className="flex flex-row items-center gap-2 pb-2">
+              <Timer className="h-4 w-4 text-chart-2" />
+              <CardTitle className="text-sm font-semibold">
+                Foco por dia
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 pt-0">
+              {report.isLoading ? (
+                <Skeleton rows={1} h={130} />
+              ) : report.isError ? (
+                <ErrorState
+                  error={report.error}
+                  onRetry={() => report.refetch()}
+                />
+              ) : dailyChartData.some((day) => day.minutes > 0) ? (
+                <Suspense fallback={<Skeleton rows={1} h={130} />}>
+                  <FocusDailyChart data={dailyChartData} />
+                </Suspense>
+              ) : (
+                <Empty
+                  icon={<Timer className="h-4 w-4" />}
+                  title="Sem sessões de foco no período"
+                >
+                  Registre uma sessão para acompanhar seu foco por dia.
+                </Empty>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-chart-4" />
+                <CardTitle className="text-sm font-semibold">
+                  Execuções recentes
+                </CardTitle>
               </div>
-            )}
-          </article>
-          <article className="c-card c-pad">
-            <div className="c-panel-heading">
-              <History size={14} color="var(--sky)" />
-              <h3>Execuções recentes</h3>
-            </div>
-            {(report.data?.executions ?? []).length === 0 ? (
-              <p style={{ color: "var(--muted-c)", fontSize: 12.5 }}>
-                Nenhuma execução no período.
-              </p>
-            ) : (
-              report.data!.executions.slice(0, 6).map((e) => (
-                <div className="c-kv" key={e.id}>
-                  <span>
-                    {e.label}
-                    <br />
-                    <small style={{ color: "var(--quiet)" }}>
-                      {fmtDate(e.date)} · {activityLabel[e.activity]}
-                      {e.manual ? " · manual" : ""}
-                    </small>
-                  </span>
-                  <b className="c-mono">
-                    {fmtSeconds(
-                      e.totals.focusSeconds + e.totals.leisureSeconds,
-                    )}
-                  </b>
+              <ToneBadge tone="neutral">
+                {(report.data?.executions ?? []).length}
+              </ToneBadge>
+            </CardHeader>
+            <CardContent>
+              {(report.data?.executions ?? []).length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Nenhuma execução no período.
+                </p>
+              ) : (
+                <div className="divide-y divide-border/60">
+                  {report.data!.executions.slice(0, 6).map((e) => (
+                    <div
+                      className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                      key={e.id}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-medium text-foreground">
+                          {e.label}
+                        </div>
+                        <div className="truncate font-mono text-label text-muted-foreground tabular-nums">
+                          {fmtDate(e.date)} · {activityLabel[e.activity]}
+                          {e.manual ? " · manual" : ""}
+                        </div>
+                      </div>
+                      <strong className="shrink-0 font-mono text-xs font-semibold text-foreground tabular-nums">
+                        {fmtSeconds(
+                          e.totals.focusSeconds + e.totals.leisureSeconds,
+                        )}
+                      </strong>
+                    </div>
+                  ))}
                 </div>
-              ))
-            )}
-          </article>
+              )}
+            </CardContent>
+          </Card>
         </aside>
       </div>
 
@@ -606,12 +674,16 @@ export default function Focus() {
         kicker="Registro manual"
         title="Lançar tempo"
         footer={
-          <>
-            <button className="c-secondary" onClick={() => setManual(false)}>
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setManual(false)}
+            >
               Cancelar
-            </button>
-            <button
-              className="c-primary"
+            </Button>
+            <Button
+              type="button"
               disabled={
                 pending ||
                 !(Number(m.minutes) > 0) ||
@@ -638,16 +710,23 @@ export default function Focus() {
               data-testid="button-submit-record"
             >
               Lançar
-            </button>
-          </>
+            </Button>
+          </div>
         }
       >
-        <div className="c-filter" style={{ width: "fit-content" }}>
+        <div className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-muted/40 p-1">
           {(Object.keys(activityLabel) as FocusActivity[]).map((a) => (
             <button
               key={a}
+              type="button"
               data-active={m.activity === a}
               onClick={() => setM({ ...m, activity: a })}
+              className={cn(
+                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+                m.activity === a
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
             >
               {activityLabel[a]}
             </button>
@@ -667,14 +746,13 @@ export default function Focus() {
           </Field>
         )}
         <Field label="Rótulo">
-          <input
-            className="c-input"
+          <Input
             value={m.label}
             onChange={(e) => setM({ ...m, label: e.target.value })}
             data-testid="input-record-label"
           />
         </Field>
-        <div className="c-row">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label="Data">
             <DatePicker
               value={m.date}
@@ -684,10 +762,10 @@ export default function Focus() {
             />
           </Field>
           <Field label="Minutos">
-            <input
-              className="c-input"
+            <Input
               type="number"
               min={1}
+              className="font-mono tabular-nums"
               value={m.minutes}
               onChange={(e) => setM({ ...m, minutes: e.target.value })}
               data-testid="input-record-minutes"
@@ -695,14 +773,13 @@ export default function Focus() {
           </Field>
         </div>
         <Field label="Nota">
-          <input
-            className="c-input"
+          <Input
             value={m.note}
             onChange={(e) => setM({ ...m, note: e.target.value })}
             data-testid="input-record-note"
           />
         </Field>
       </Modal>
-    </>
+    </div>
   );
 }

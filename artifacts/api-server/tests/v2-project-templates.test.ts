@@ -394,6 +394,106 @@ it("V2 #26 snapshot, aplicações e manutenção preservam independência, prazo
   }
 });
 
+it("mantém catálogos de modelos separados entre âmbitos após recarregar o armazenamento", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "imperador-template-scopes-"));
+  let store = await createStore({
+    dataDir: dir,
+    clock: () => new Date("2026-12-10T10:00:00Z"),
+  });
+  const owner = store.owner.id;
+  const run = (command: Command) =>
+    store.execute(owner, { operationId: randomUUID(), command });
+  const savedByScope = new Map<string, string>();
+
+  try {
+    for (const [scope, taskTitle] of [
+      ["pessoal", "Tarefa pessoal exclusiva"],
+      ["profissional", "Tarefa profissional exclusiva"],
+    ] as const) {
+      const projectId = (
+        await run({
+          type: "project.create",
+          scope,
+          name: "Projeto compartilhando o mesmo nome",
+          outcome: `Resultado ${scope}`,
+        })
+      ).receipt.entityId;
+      await run({
+        type: "task.create",
+        scope,
+        projectId,
+        title: taskTitle,
+        dueDate: null,
+      });
+      const project = (await store.getState(owner, scope)).projects.find(
+        (item) => item.id === projectId,
+      )!;
+      const result = await run({
+        type: "projectTemplate.save",
+        scope,
+        projectId,
+        expectedVersion: project.version,
+        name: "Modelo de projeto",
+        description: `Modelo ${scope}`,
+      });
+      savedByScope.set(scope, result.receipt.entityId);
+    }
+
+    await store.close();
+    store = await createStore({
+      dataDir: dir,
+      clock: () => new Date("2026-12-10T10:00:00Z"),
+    });
+    assert.equal(store.owner.id, owner);
+
+    for (const [scope, expectedTask, expectedDescription] of [
+      ["pessoal", "Tarefa pessoal exclusiva", "Modelo pessoal"],
+      ["profissional", "Tarefa profissional exclusiva", "Modelo profissional"],
+    ] as const) {
+      const id = savedByScope.get(scope)!;
+      const catalog = (await store.queryProjectTemplates(owner, scope, {
+        view: "templates",
+      })) as { items: ProjectTemplate[]; nextCursor: string | null };
+      assert.equal(catalog.nextCursor, null);
+      assert.equal(catalog.items.length, 1);
+      assert.equal(catalog.items[0].id, id);
+      assert.equal(catalog.items[0].name, "Modelo de projeto");
+      assert.equal(catalog.items[0].description, expectedDescription);
+
+      const reopened = (await store.queryProjectTemplates(owner, scope, {
+        view: "template",
+        id,
+      })) as ProjectTemplate;
+      assert.equal(reopened.scope, scope);
+      assert.equal(reopened.content.outcome, `Resultado ${scope}`);
+      assert.deepEqual(
+        reopened.content.tasks.map((task) => task.title),
+        [expectedTask],
+      );
+    }
+
+    await assert.rejects(
+      () =>
+        store.queryProjectTemplates(owner, "profissional", {
+          view: "template",
+          id: savedByScope.get("pessoal"),
+        }),
+      code("NOT_FOUND"),
+    );
+    await assert.rejects(
+      () =>
+        store.queryProjectTemplates(owner, "pessoal", {
+          view: "template",
+          id: savedByScope.get("profissional"),
+        }),
+      code("NOT_FOUND"),
+    );
+  } finally {
+    await store.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 it("V2 #26 REST aplica versão, idempotência e grants sem permitir escrita com leitura", async () => {
   const dir = await mkdtemp(join(tmpdir(), "imperador-template-http-"));
   const store = await createStore({

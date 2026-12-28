@@ -808,17 +808,90 @@ export async function executePreparationResource(
     } else {
       if (c.type === 'subject.restore') await subjectName(tx, owner, row!.name, entityId);
       if (c.type === 'subject.delete') {
-        const used = (
+        if (c.cascade) {
           await tx.query(
-            `SELECT 1 FROM study_subject_projects WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 UNION ALL SELECT 1 FROM tasks WHERE owner_id=$1 AND scope=$2 AND study_subject_id=$3 UNION ALL SELECT 1 FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 LIMIT 1`,
+            'DELETE FROM study_subject_projects WHERE owner_id=$1 AND scope=$2 AND subject_id=$3',
             [owner, scope, entityId],
-          )
-        ).rows.length;
-        if (used)
-          fail(
-            'DEPENDENCY_CONFLICT',
-            'A matéria possui vínculos ou histórico. Arquive para preservá-los.',
           );
+          await tx.query(
+            'DELETE FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND subject_id=$3',
+            [owner, scope, entityId],
+          );
+          const taskRows = (
+            await tx.query<{ id: string }>(
+              `SELECT id FROM tasks WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NULL
+               AND (study_subject_id=$3 OR id IN (
+                 SELECT b.task_id FROM study_blocks b
+                 JOIN study_curricula c ON c.id=b.curriculum_id AND c.owner_id=b.owner_id
+                 WHERE b.owner_id=$1 AND b.scope=$2 AND c.subject_id=$3 AND b.task_id IS NOT NULL AND b.deleted_at IS NULL
+               ))`,
+              [owner, scope, entityId],
+            )
+          ).rows;
+          const taskIds = taskRows.map((r) => r.id);
+          if (taskIds.length) {
+            await tx.query(
+              'DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=ANY($3::uuid[]) OR depends_on_id=ANY($3::uuid[]))',
+              [owner, scope, taskIds],
+            );
+            await tx.query(
+              'DELETE FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[])',
+              [owner, scope, taskIds],
+            );
+            await tx.query(
+              'UPDATE tasks SET parent_task_id=NULL, deleted_at=$4, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND id=ANY($3::uuid[]) AND deleted_at IS NULL',
+              [owner, scope, taskIds, now],
+            );
+          }
+          await tx.query(
+            `UPDATE study_blocks SET deleted_at=$4,updated_at=$4,version=version+1
+             WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NULL
+               AND curriculum_id IN (SELECT id FROM study_curricula WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL)`,
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            `UPDATE study_activities SET deleted_at=$4,updated_at=$4,version=version+1
+             WHERE owner_id=$1 AND scope=$2 AND deleted_at IS NULL
+               AND curriculum_id IN (SELECT id FROM study_curricula WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL)`,
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_curricula SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_programs SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_materials SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_reviews SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_evaluations SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+          await tx.query(
+            'UPDATE study_sessions SET deleted_at=$4,updated_at=$4,version=version+1 WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 AND deleted_at IS NULL',
+            [owner, scope, entityId, now],
+          );
+        } else {
+          const used = (
+            await tx.query(
+              `SELECT 1 FROM study_subject_projects WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 UNION ALL SELECT 1 FROM tasks WHERE owner_id=$1 AND scope=$2 AND study_subject_id=$3 UNION ALL SELECT 1 FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND subject_id=$3 LIMIT 1`,
+              [owner, scope, entityId],
+            )
+          ).rows.length;
+          if (used)
+            fail(
+              'DEPENDENCY_CONFLICT',
+              'A matéria possui vínculos ou histórico. Arquive para preservá-los.',
+            );
+        }
       }
       if (c.type === 'subject.archive') {
         before = {

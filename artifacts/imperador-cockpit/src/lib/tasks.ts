@@ -1,7 +1,41 @@
-import type { Command, Project, Scope, Task, TaskPriority, WorkspaceState } from '@imperador/contracts';
+import type {
+  Command,
+  Project,
+  Scope,
+  Task,
+  TaskDateFilter,
+  TaskPriority,
+  WorkspaceState,
+} from '@imperador/contracts';
 
 export const priorityRank: Record<TaskPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3, none: 4 };
 export const isOpen = (t: Task) => t.status !== 'completed' && t.status !== 'cancelled' && !t.archivedAt;
+export const kanbanStatuses: readonly Task['status'][] = [
+  'inbox',
+  'open',
+  'in_progress',
+  'waiting',
+];
+
+export function kanbanVisibleTasks(tasks: readonly Task[]): Task[] {
+  return tasks.filter(
+    (task) => !task.archivedAt && kanbanStatuses.includes(task.status),
+  );
+}
+
+export function taskMatchesDateFilters(
+  task: Task,
+  dueDateFilter: TaskDateFilter,
+  plannedDateFilter: TaskDateFilter,
+  today: string,
+): boolean {
+  const matches = (date: string | null, filter: TaskDateFilter) => {
+    if (filter.mode === 'all') return true;
+    if (filter.mode === 'overdue') return isOpen(task) && !!date && date < today;
+    return !!filter.date && date === filter.date;
+  };
+  return matches(task.dueDate, dueDateFilter) && matches(task.plannedDate, plannedDateFilter);
+}
 
 export function sortQueue(tasks: Task[]) {
   return [...tasks].sort((a, b) => {
@@ -13,13 +47,35 @@ export function sortQueue(tasks: Task[]) {
   });
 }
 
-export function projectProgress(state: WorkspaceState | undefined, p: Project) {
-  const tasks = (state?.tasks ?? []).filter((t) => t.projectId === p.id && t.status !== 'cancelled' && !t.archivedAt);
+/** Fórmula vigente: tarefas elegíveis excluem canceladas e arquivadas; percentual = concluídas / elegíveis. */
+export const isExecutionEligible = (t: Task) => t.status !== 'cancelled' && !t.archivedAt;
+
+export function projectProgressFromTasks(allTasks: Task[], milestones: { status: string }[]) {
+  const tasks = allTasks.filter(isExecutionEligible);
   const done = tasks.filter((t) => t.status === 'completed').length;
-  const ms = (state?.milestones ?? []).filter((m) => m.projectId === p.id);
-  const msDone = ms.filter((m) => m.status === 'achieved').length;
+  const msDone = milestones.filter((m) => m.status === 'achieved').length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-  return { tasks: tasks.length, done, pct, milestones: ms.length, milestonesDone: msDone };
+  return { tasks: tasks.length, done, pct, milestones: milestones.length, milestonesDone: msDone };
+}
+
+export function projectProgressLabel(progress: { tasks: number; pct: number }) {
+  return progress.tasks === 0 ? 'Sem tarefas definidas' : `${progress.pct}%`;
+}
+
+export function projectProgress(state: WorkspaceState | undefined, p: Project) {
+  return projectProgressFromTasks(
+    (state?.tasks ?? []).filter((t) => t.projectId === p.id),
+    (state?.milestones ?? []).filter((m) => m.projectId === p.id),
+  );
+}
+
+/** Indicadores de uma etapa (ou do grupo sem etapa quando stageId é null). Etapa vazia fica em 0%, nunca concluída automaticamente. */
+export function stageExecutionStats(allTasks: Task[], stageId: string | null, stages: { id: string }[]) {
+  const tasks = allTasks.filter(isExecutionEligible).filter((t) =>
+    stageId === null ? !t.stageId || !stages.some((s) => s.id === t.stageId) : t.stageId === stageId,
+  );
+  const done = tasks.filter((t) => t.status === 'completed').length;
+  return { total: tasks.length, done, open: tasks.length - done, pct: tasks.length ? Math.round((done / tasks.length) * 100) : 0 };
 }
 
 export const completeCmd = (scope: Scope, t: Task): Command => ({

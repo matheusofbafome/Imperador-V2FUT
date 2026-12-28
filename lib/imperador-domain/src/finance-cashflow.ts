@@ -10,8 +10,7 @@ import type {
 import { sumCents } from "./finance";
 import { addCivilDays, addCivilMonthsClamped, requireCivilDate } from "./time";
 
-/** Read-only cash chronology. Each immutable movement counts on its own effective date,
- * including contrary reversals; never retroactively erase a previous month's cash. */
+/** Balances follow each movement's effective date, including reversals; realized totals omit reversed movements. */
 export function financeCashflow(input: {
   scope: Scope;
   month: string;
@@ -39,28 +38,33 @@ export function financeCashflow(input: {
     m.flow === "in" ? m.amountCents : -m.amountCents;
   const amounts = (
     selected: readonly FinanceMovement[],
-  ): FinanceCashflowAmounts => ({
-    realizedInCents: sumCents(
-      selected
-        .filter((m) => !transfer(m) && m.flow === "in")
-        .map((m) => m.amountCents),
-    ),
-    realizedOutCents: sumCents(
-      selected
-        .filter((m) => !transfer(m) && m.flow === "out")
-        .map((m) => m.amountCents),
-    ),
-    transferInCents: sumCents(
-      selected
-        .filter((m) => transfer(m) && m.flow === "in")
-        .map((m) => m.amountCents),
-    ),
-    transferOutCents: sumCents(
-      selected
-        .filter((m) => transfer(m) && m.flow === "out")
-        .map((m) => m.amountCents),
-    ),
-  });
+  ): FinanceCashflowAmounts => {
+    const realized = selected.filter(
+      (m) => m.kind !== "reversal" && !m.reversedById,
+    );
+    return {
+      realizedInCents: sumCents(
+        realized
+          .filter((m) => !transfer(m) && m.flow === "in")
+          .map((m) => m.amountCents),
+      ),
+      realizedOutCents: sumCents(
+        realized
+          .filter((m) => !transfer(m) && m.flow === "out")
+          .map((m) => m.amountCents),
+      ),
+      transferInCents: sumCents(
+        selected
+          .filter((m) => transfer(m) && m.flow === "in")
+          .map((m) => m.amountCents),
+      ),
+      transferOutCents: sumCents(
+        selected
+          .filter((m) => transfer(m) && m.flow === "out")
+          .map((m) => m.amountCents),
+      ),
+    };
+  };
   const inPeriod = (m: FinanceMovement) => m.date >= first && m.date <= last;
   const accounts = input.accounts
     .filter(

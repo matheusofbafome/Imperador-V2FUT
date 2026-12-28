@@ -1,4 +1,11 @@
 import { useState } from "react";
+import { AlertTriangle } from "lucide-react";
+import {
+  Alert,
+  AlertDescription,
+} from "@workspace/imperador-design-system/components/ui/alert";
+import { Button } from "@workspace/imperador-design-system/components/ui/button";
+import { Textarea } from "@workspace/imperador-design-system/components/ui/textarea";
 import type { StudyReview } from "@imperador/contracts";
 import { useV1 } from "@/lib/v1-context";
 import { messageOf } from "@/lib/v1-api";
@@ -63,26 +70,31 @@ export function StudyReviewResult({
       kicker="Estudos · Revisão realizada"
       title={review.title}
       footer={
-        <div className="c-study-modal-actions">
-          <button className="c-secondary" disabled={pending} onClick={onClose}>
+        <div className="flex w-full flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={onClose}
+          >
             Voltar sem registrar
-          </button>
+          </Button>
           {!revealed ? (
-            <button
-              className="c-primary"
+            <Button
+              type="button"
               disabled={pending}
               onClick={() => setRevealed(true)}
             >
               Conferir resposta
-            </button>
+            </Button>
           ) : review.mode === "manual" ? (
-            <button
-              className="c-primary"
+            <Button
+              type="button"
               disabled={pending || !review.eligibility?.canReview}
               onClick={() => void save(null)}
             >
               Confirmar revisão realizada
-            </button>
+            </Button>
           ) : (
             (
               [
@@ -92,24 +104,27 @@ export function StudyReviewResult({
                 [4, "Fácil"],
               ] as const
             ).map(([rating, label]) => (
-              <button
+              <Button
                 key={rating}
-                className={rating === 3 ? "c-primary" : "c-secondary"}
+                type="button"
+                variant={rating === 3 ? "default" : "outline"}
                 disabled={pending || !review.eligibility?.canReview}
                 onClick={() => void save(rating)}
                 data-testid={`button-rate-${review.id}-${rating}`}
               >
                 {label}
-              </button>
+              </Button>
             ))
           )}
         </div>
       }
     >
-      <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{review.prompt}</p>
+      <div className="rounded-lg border border-border bg-muted/40 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
+        {review.prompt}
+      </div>
       <Field label="Sua resposta ou observação (opcional)">
-        <textarea
-          className="c-input"
+        <Textarea
+          className="min-h-[88px]"
           autoFocus
           value={response}
           onChange={(event) => setResponse(event.target.value)}
@@ -117,11 +132,11 @@ export function StudyReviewResult({
       </Field>
       {revealed && (
         <>
-          <div className="c-card c-pad" style={{ whiteSpace: "pre-wrap" }}>
+          <div className="rounded-lg border border-chart-2/30 bg-chart-2/10 p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-foreground">
             {review.answer ||
               "Sem resposta de referência. Compare com seu material antes de avaliar."}
           </div>
-          <p className="c-item-sub">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {review.mode === "fsrs"
               ? "Escolha como foi lembrar agora."
               : "Confirme apenas se realizou esta revisão."}{" "}
@@ -130,13 +145,22 @@ export function StudyReviewResult({
         </>
       )}
       {failed && (
-        <div role="alert">
-          <p>{errorMessage || "A revisão não foi confirmada."}</p>
-          <p className="c-item-sub">
-            Sua resposta continua aqui. Se os registros mudaram, volte e
-            atualize antes de tentar novamente.
-          </p>
-        </div>
+        <Alert
+          variant="destructive"
+          role="alert"
+          className="border-destructive/40 bg-destructive/10"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertDescription className="grid gap-1 text-xs text-foreground">
+            <p className="font-medium">
+              {errorMessage || "A revisão não foi confirmada."}
+            </p>
+            <p className="text-muted-foreground">
+              Sua resposta continua aqui. Se os registros mudaram, volte e
+              atualize antes de tentar novamente.
+            </p>
+          </AlertDescription>
+        </Alert>
       )}
     </Modal>
   );

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Transaction } from "@electric-sql/pglite";
 import type {
+  CalendarConflict,
   CalendarEvent,
   CalendarInteractionChange,
   CalendarInteractionPreview,
@@ -310,6 +311,10 @@ async function simulate(
   };
   await tx.query("SAVEPOINT calendar_interaction");
   try {
+    // Conflicts that already exist before the change, so the preview can separate them from the ones this operation causes.
+    const baseline = await readCalendar(tx, owner, scope, from, to, now);
+    const conflictKey = (c: CalendarConflict) => [c.kind, c.date, c.a, c.b, c.start, c.end, c.foreign ? 1 : 0].join("|");
+    const existing = new Set(baseline.conflicts.map(conflictKey));
     const result = await persist(
       run,
       tx,
@@ -321,10 +326,10 @@ async function simulate(
     );
     preview.changes[0]!.after = result.item;
     const calendar = await readCalendar(tx, owner, scope, from, to, now);
-    preview.conflicts = calendar.conflicts;
-    if (calendar.conflicts.length)
+    preview.conflicts = calendar.conflicts.map((c) => ({ ...c, preexisting: existing.has(conflictKey(c)) }));
+    if (preview.conflicts.some((c) => !c.preexisting))
       warnings.push(
-        "Há sobreposições no período. Confira os horários antes de confirmar.",
+        "Esta operação provoca sobreposições no período. Confira os horários antes de confirmar.",
       );
     const input = await planningInputs(tx, owner, scope, now, { from, to });
     for (let day = from; day <= to; day = addCivilDays(day, 1))

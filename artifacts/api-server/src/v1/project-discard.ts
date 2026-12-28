@@ -52,10 +52,9 @@ export async function executeProjectDiscard(
     throw new DomainError('VERSION_CONFLICT', 'Este registro mudou. Consulte a versão atual antes de alterar.');
   if (!discardNameMatches(project.name, command.confirmName))
     throw new DomainError('VALIDATION_ERROR', 'Digite o nome do projeto exatamente como aparece para confirmar a exclusão.');
-  if (await projectHasProgress(tx, owner, scope, projectId)) conflict(DISCARD_PROGRESS_MESSAGE);
+  if (!command.allowHistory && (await projectHasProgress(tx, owner, scope, projectId)))
+    conflict(DISCARD_PROGRESS_MESSAGE);
 
-  // Vínculos com outros módulos continuam protegidos pelas mesmas recusas de hoje.
-  await assertPreparationTargetDeletion(tx, owner, scope, 'project', projectId);
   const q = async <T>(sql: string, params: unknown[] = []) =>
     (await tx.query<T & Record<string, unknown>>(sql, [owner, scope, projectId, ...params])).rows;
   const tasks = await q<{ id: string }>(
@@ -64,28 +63,97 @@ export async function executeProjectDiscard(
   const milestones = await q<{ id: string }>(
     'SELECT * FROM project_milestones WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL ORDER BY id',
   );
-  for (const task of tasks) await assertPreparationTargetDeletion(tx, owner, scope, 'task', task.id);
-  for (const milestone of milestones)
-    await assertPreparationTargetDeletion(tx, owner, scope, 'milestone', milestone.id);
   const ids = tasks.map((task) => task.id);
-  if (
-    (await q('SELECT 1 FROM study_curricula WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL LIMIT 1')).length ||
-    (await q('SELECT 1 FROM study_programs WHERE owner_id=$1 AND scope=$2 AND project_id=$3 LIMIT 1')).length ||
-    (await q('SELECT 1 FROM study_blocks WHERE owner_id=$1 AND scope=$2 AND $3::uuid IS NOT NULL AND task_id=ANY($4::uuid[]) LIMIT 1', [ids])).length
-  )
-    conflict('O projeto possui vínculos com Estudos. Desvincule os registros ou arquive o projeto.');
-  // Tarefas de fora do projeto não podem perder a tarefa principal ou um pré-requisito.
-  if (
-    (
-      await q(
-        `SELECT 1 FROM tasks o WHERE o.owner_id=$1 AND o.scope=$2 AND o.deleted_at IS NULL AND o.project_id IS DISTINCT FROM $3::uuid AND o.parent_task_id=ANY($4::uuid[])
-         UNION ALL SELECT 1 FROM task_dependencies d JOIN tasks o ON o.owner_id=d.owner_id AND o.scope=d.scope AND o.id=d.task_id
-           WHERE d.owner_id=$1 AND d.scope=$2 AND d.depends_on_id=ANY($4::uuid[]) AND o.deleted_at IS NULL AND o.project_id IS DISTINCT FROM $3::uuid LIMIT 1`,
-        [ids],
-      )
-    ).length
-  )
-    conflict('Tarefas de outros projetos dependem de tarefas deste projeto. Remova esses vínculos antes de excluir.');
+
+  if (command.allowHistory) {
+    // Verifica apenas sessão de estudo ativa (nunca destrói sessão em andamento).
+    const activeStudy = await q(
+      `SELECT 1 FROM study_sessions s WHERE s.owner_id=$1 AND s.scope=$2 AND s.status IN ('active','paused','recovery_required') AND s.deleted_at IS NULL
+       AND (s.task_id=ANY($4::uuid[]) OR s.data->>'curriculumId' IN (SELECT id::text FROM study_curricula WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL)) LIMIT 1`,
+      [ids],
+    );
+    if (activeStudy.length)
+      conflict('Há uma sessão de estudo ativa vinculada a este projeto. Encerre-a antes de excluir.');
+
+    const activeFocus = ids.length
+      ? (
+          await tx.query(
+            "SELECT 1 FROM focus_executions WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND status IN ('active','paused','recovery_required') LIMIT 1",
+            [owner, scope, ids],
+          )
+        ).rows
+      : [];
+    if (activeFocus.length)
+      conflict('Há uma sessão de foco em andamento vinculada a uma tarefa deste projeto. Encerre-a antes de excluir.');
+
+    // Desvincula referências, matérias, cronogramas, programas e lançamentos financeiros (nunca apaga registros financeiros).
+    await tx.query(
+      'DELETE FROM knowledge_reference_links WHERE owner_id=$1 AND scope=$2 AND (project_id=$3 OR task_id=ANY($4::uuid[]) OR milestone_id=ANY($5::uuid[]))',
+      [owner, scope, projectId, ids, milestones.map((m) => m.id)],
+    );
+    await tx.query(
+      'DELETE FROM study_subject_projects WHERE owner_id=$1 AND scope=$2 AND project_id=$3',
+      [owner, scope, projectId],
+    );
+    await tx.query(
+      "UPDATE study_curricula SET project_id=NULL, data=jsonb_set(data, '{projectId}', 'null'::jsonb, true), updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL",
+      [owner, scope, projectId, now],
+    );
+    await tx.query(
+      'UPDATE study_programs SET project_id=NULL, stage_id=NULL, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL',
+      [owner, scope, projectId, now],
+    );
+    await tx.query(
+      'UPDATE finance_obligations SET project_ids=array_remove(project_ids, $3::uuid), updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND $3::uuid = ANY(project_ids)',
+      [owner, scope, projectId, now],
+    );
+    await tx.query(
+      'UPDATE finance_series SET project_ids=array_remove(project_ids, $3::uuid), updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND $3::uuid = ANY(project_ids)',
+      [owner, scope, projectId, now],
+    );
+    if (ids.length) {
+      await tx.query(
+        'UPDATE study_blocks SET deleted_at=$4, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND deleted_at IS NULL',
+        [owner, scope, ids, now],
+      );
+      await tx.query(
+        "UPDATE study_sessions SET task_id=NULL, data=jsonb_set(data, '{taskId}', 'null'::jsonb, true), updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND task_id=ANY($3::uuid[]) AND deleted_at IS NULL",
+        [owner, scope, ids, now],
+      );
+      await tx.query(
+        'DELETE FROM task_dependencies WHERE owner_id=$1 AND scope=$2 AND (task_id=ANY($3::uuid[]) OR depends_on_id=ANY($3::uuid[]))',
+        [owner, scope, ids],
+      );
+      await tx.query(
+        'UPDATE tasks SET parent_task_id=NULL, updated_at=$4, version=version+1 WHERE owner_id=$1 AND scope=$2 AND project_id IS DISTINCT FROM $3::uuid AND parent_task_id=ANY($5::uuid[]) AND deleted_at IS NULL',
+        [owner, scope, projectId, now, ids],
+      );
+    }
+  } else {
+    // Vínculos com outros módulos continuam protegidos pelas mesmas recusas de hoje.
+    await assertPreparationTargetDeletion(tx, owner, scope, 'project', projectId);
+    for (const task of tasks) await assertPreparationTargetDeletion(tx, owner, scope, 'task', task.id);
+    for (const milestone of milestones)
+      await assertPreparationTargetDeletion(tx, owner, scope, 'milestone', milestone.id);
+    if (
+      (await q('SELECT 1 FROM study_curricula WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL LIMIT 1')).length ||
+      (await q('SELECT 1 FROM study_programs WHERE owner_id=$1 AND scope=$2 AND project_id=$3 LIMIT 1')).length ||
+      (await q('SELECT 1 FROM study_blocks WHERE owner_id=$1 AND scope=$2 AND $3::uuid IS NOT NULL AND task_id=ANY($4::uuid[]) LIMIT 1', [ids])).length
+    )
+      conflict('O projeto possui vínculos com Estudos. Desvincule os registros ou arquive o projeto.');
+    // Tarefas de fora do projeto não podem perder a tarefa principal ou um pré-requisito.
+    if (
+      (
+        await q(
+          `SELECT 1 FROM tasks o WHERE o.owner_id=$1 AND o.scope=$2 AND o.deleted_at IS NULL AND o.project_id IS DISTINCT FROM $3::uuid AND o.parent_task_id=ANY($4::uuid[])
+           UNION ALL SELECT 1 FROM task_dependencies d JOIN tasks o ON o.owner_id=d.owner_id AND o.scope=d.scope AND o.id=d.task_id
+             WHERE d.owner_id=$1 AND d.scope=$2 AND d.depends_on_id=ANY($4::uuid[]) AND o.deleted_at IS NULL AND o.project_id IS DISTINCT FROM $3::uuid LIMIT 1`,
+          [ids],
+        )
+      ).length
+    )
+      conflict('Tarefas de outros projetos dependem de tarefas deste projeto. Remova esses vínculos antes de excluir.');
+  }
 
   const stages = await q('SELECT * FROM project_stages WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL ORDER BY id');
   const followups = await q('SELECT * FROM followups WHERE owner_id=$1 AND scope=$2 AND project_id=$3 AND deleted_at IS NULL ORDER BY id');
